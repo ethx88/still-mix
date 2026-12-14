@@ -47,6 +47,7 @@ class Session:
         self.peaks_gate = threading.Lock()
         self.peaks = self.peaks_track = None
         self.receipt = self.media = self.snap = None
+        self.previewed = False
         self.range_preview_id = self.range_result = None
         self.export_receipt = self.measurement = None
         self.measurement_available = meter.trusted_ffmpeg() is not None  # No process launch.
@@ -101,6 +102,7 @@ class Session:
                             "message": "Bản xuất đã thay đổi. Hãy xuất lại trước khi đo."}
         if snap != self.snap:
             self.snap = snap
+            self.previewed = False
             self.discard_preview()
             self.export = self.report = None
             self.export_receipt = self.measurement = None
@@ -112,10 +114,14 @@ class Session:
             if self.receipt is receipt:
                 # Failed proof: never delete this file or revoke a newer receipt.
                 self.forget_preview()
+            if self.export_receipt is receipt:
+                self.export_receipt = self.export = self.measurement = None
+                if self.receipt is None:
+                    self.report = None
 
-    def run_job(self, kind, snap, preview):
+    def run_job(self, kind, snap, preview, master=None):
         try:
-            result, report, receipt = self.store._publish(kind, snap, session=True, preview=preview,
+            result, report, receipt = self.store._publish(kind, snap, session=True, preview=preview, master=master,
                                                          on_miss=self.revoke, cancel=self.closing.is_set,
                                                          commit_gate=self.commit_gate)
             with self.lock:
@@ -128,6 +134,7 @@ class Session:
                         self.discard_preview()
                         raise Conflict("Project changed. Render again.")
                     self.media = f"/media/{result.name}?token={secrets.token_hex(32)}"
+                    self.previewed = True
                     self.range_preview_id = secrets.token_hex(16)
                 elif self.snap == snap and receipt.matches():
                     self.export = str(result)
@@ -282,7 +289,9 @@ class Session:
                                                    name="stillmix-meter", daemon=False)
                 else:
                     require_tracks(self.snap.project)
-                    self.worker = threading.Thread(target=self.run_job, args=(op, self.snap, self.receipt),
+                    # "Dựng lại" always re-renders, including after a preview was revoked.
+                    master = self.export_receipt if op == "preview" and not self.previewed else None
+                    self.worker = threading.Thread(target=self.run_job, args=(op, self.snap, self.receipt, master),
                                                    name="stillmix-render", daemon=False)
                 self.job = {"state": "running", "kind": op, "message": ""}
                 self.worker.start()

@@ -195,3 +195,8 @@
 ## 15/12/2026 · 0.1.38, chỉ đúng kênh cần sửa clip
 - Cảnh báo clip rỗng thêm số kênh. Nếu đang mở kênh khác, nhắc chọn kênh đúng trên Dòng thời gian; chỉ gợi ý **Bỏ cắt** khi cảnh báo thuộc đúng kênh đang chọn. Nhiều cảnh báo thì chỉ dẫn chọn từng kênh. Không chọn kênh hay sửa clip thay người dùng.
 - NSH Web/Linux 1024 × 660 kiểm tên trùng, tên dài, 16 kênh và cả hai hướng dẫn. Vùng timeline không đổi chỗ, không ghi dự án, không tua hoặc dựng. Chưa thử VoiceOver và macOS native.
+
+## 15/12/2026 · 0.1.39, nghe thử sau khi đã xuất master
+- **Dựng thử** lần đầu trong phiên có thể sao chép master vừa xuất sang một WAV riêng sau khi xác minh dự án, nguồn, báo cáo và dữ liệu WAV. Không đổi đường **Dựng lại**, quyền MCP hay cách xuất đoạn. Nếu không chứng minh được hai bản khớp thì dùng đường dựng thường hoặc báo xung đột; không công bố tệp dở.
+- Ba cặp đo xen kẽ qua HTTP trên Linux: 8 WAV tổng hợp, bản phối 1,2 giây, trung vị 0,673 → 0,035 giây; 12 WAV, 4,8 giây, 3,883 → 0,047 giây. WAV, báo cáo chuẩn hóa và 1.586 khung của đoạn trích trùng byte. Chỉ đo lượt dựng đầu sau khi đã xuất, không phải tăng tốc bộ trộn hoặc số đo từ macOS.
+- Kiểm bản nguồn hoặc master đổi lúc sao chép, báo cáo không hợp lệ, đổi dự án, tên trùng và hủy. Tiếp theo: thử phát qua thiết bị macOS và đo với master dài; không suy từ các ca tổng hợp ngắn.
