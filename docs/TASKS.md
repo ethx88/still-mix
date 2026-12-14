@@ -69,3 +69,4 @@
 - [x] 0.1.47: giữ tâm mẫu khi đổi mức phóng, kiểm đảo chiều, biên bài và mốc xuất.
 - [x] 0.1.48: đối chiếu nhãn phách với biên mẫu trên thước, kiểm BPM lẻ và giữ nguyên lệnh tua/xuất.
 - [x] 0.1.49: bấm tên kênh trong Bàn mix chuyển focus đến đúng kênh, kiểm lệnh Mute và đồng bộ nền với 16 kênh.
+- [x] 0.1.50: giữ ô nhịp khi xuất toàn bài hoặc đo LUFS trên cùng bản nghe thử; kiểm hủy nháp khi danh tính đổi hoặc tác vụ bị ngắt.

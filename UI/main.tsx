@@ -266,7 +266,28 @@ function savedRange(m:Session) {
 function BarExport(p:{m:Session}) {
   const m=p.m, empty={from:"",through:"",key:""};
   const draft=signal(empty);
-  const key=()=>[m.state()?.rangePreviewId,m.state()?.revision,m.project()?.bars,m.project()?.bpm].join("/");
+  // Keep only local text across a temporary suspension of the zoom reader.
+  // This identity is never permission to export: rangeReady/rangeTarget still
+  // gate the controls and the request. Compare only on applied snapshots.
+  const owner=computed(()=>{
+    const s=m.state(), r=s?.report;
+    if(!s || m.offline() || !s.previewUrl || !s.rangePreviewId || !r || s.rangeExportAvailable!==true) return null;
+    return {url:s.previewUrl,job:s.job,key:JSON.stringify([s.revision,s.rangePreviewId,s.project,
+      r.frames,r.duration,r.sampleRate,r.channels,r.bits,r.peaks?.length])};
+  });
+  let previous=owner();
+  effect(()=>{
+    const old=previous, now=owner();
+    previous=now;
+    // Erase on a break, not just hide: A → B → A must not recover A's text.
+    if(!old || !now || old.url!==now.url || old.key!==now.key) { draft.set(empty); return; }
+    const {kind,state}=now.job;
+    const waiting=old.job.state==="running" && (old.job.kind==="export" || old.job.kind==="measure");
+    if((waiting && (kind!==old.job.kind || (state!=="running" && state!=="done"))) ||
+       (state==="running" && kind!=="export" && kind!=="measure" && kind!=="export-range") ||
+       (state==="error" && kind!=="export-range" && (state!==old.job.state || kind!==old.job.kind))) draft.set(empty);
+  });
+  const key=()=>owner()?.key||"";
   const fields=()=>draft().key===key()?draft():empty;
   const busy=()=>m.locked() || m.starting() || m.peaksBusy();
   const bars=()=>m.project()!.bars;
@@ -287,7 +308,11 @@ function BarExport(p:{m:Session}) {
   };
   const field={...mono,width:56,height:32,paddingHorizontal:8,borderRadius:5,borderWidth:1,
     borderColor:edge,backgroundColor:"#101013",placeholderColor:soft,caretColor:accent};
-  return <View style={{gap:9,padding:12,borderRadius:6,backgroundColor:"#16171b"}}>
+  return <If when={m.rangeReady()} else={
+    <Text testID="excerpt-unavailable" style={{fontSize:13,color:soft}}>
+      {m.locked()?"Chờ đồng bộ bản nghe thử.":"Nhấn Dựng thử ở Dòng thời gian để xuất theo ô nhịp."}
+    </Text>}>
+  <View style={{gap:9,padding:12,borderRadius:6,backgroundColor:"#16171b"}}>
     <View style={{...row,gap:10}}>
       <Text style={{fontSize:13,color:ink}}>Từ ô</Text>
       <Input testID="excerpt-from" accessibilityLabel="Từ ô nhịp" value={fields().from} placeholder="1"
@@ -304,7 +329,8 @@ function BarExport(p:{m:Session}) {
     </View>
     <Text testID="excerpt-info" accessibilityLiveRegion="polite"
       style={{...mono,color:target()?accent:soft,fontSize:12}}>{detail()}</Text>
-  </View>;
+  </View>
+  </If>;
 }
 
 function Output(p:{m:Session}) {
@@ -326,12 +352,7 @@ function Output(p:{m:Session}) {
         </If>
       </View>
       <If when={expanded() && m.state()?.rangeExportAvailable===true}>
-        <If when={m.rangeReady()} else={
-          <Text testID="excerpt-unavailable" style={{fontSize:13,color:soft}}>
-            {m.locked()?"Chờ đồng bộ bản nghe thử.":"Nhấn Dựng thử ở Dòng thời gian để xuất theo ô nhịp."}
-          </Text>}>
-          <BarExport m={m}/>
-        </If>
+        <BarExport m={m}/>
       </If>
       <Text style={{fontSize:14,color:soft}}>PCM stereo · 48 kHz · 24-bit · Tạo tệp mới trong Exports/</Text>
       <If when={!!m.state()?.exportPath} else={

@@ -251,3 +251,8 @@
 - Khi bấm nút tên kênh trong **Bàn mix**, đưa focus đến chính nút đang bấm như trong Dòng thời gian. Không tự dời focus khi đổi trang, đồng bộ nền hoặc nhấn Mute/Solo. Bấm tên không ghi dự án.
 - NSH Web/Linux 1024 × 660, dữ liệu tổng hợp: khi Mute của Drums đang có focus, chọn Bass bằng chuột rồi Enter hoặc Space. Bản cũ gửi lệnh tắt Drums; bản mới không gửi. Tab rồi Enter chủ động gửi đúng một lệnh cho Bass. Kiểm 16 kênh và tên trùng: chọn lại, đồng bộ nền và vị trí cuộn ổn định; dùng Tab đúng kênh.
 - Không đổi phối, DSP, đầu ra hoặc thứ tự kênh. Chưa kiểm focus native, VoiceOver hoặc phát âm thanh macOS.
+
+## 15/12/2026 · 0.1.50, giữ dải ô nhịp khi xuất WAV hoặc đo LUFS
+- Giữ chữ trong hai ô **Xuất theo ô nhịp** qua lúc chờ xuất toàn bài hoặc đo âm lượng, nếu dự án và bản nghe thử còn khớp. Chỉ giữ nháp trong bảng đang mở, giữ nguyên điều kiện bật nút và xác thực khi gửi. Không tự xuất. Khi dự án, lưới, bản nghe thử đổi, mất xác thực hoặc tác vụ bị ngắt thì bỏ bản nháp.
+- NSH Web/Linux với cầu nối thật và nguồn tổng hợp 199 BPM: dải 2→2 giữ sau xuất toàn bài; dạng nhập 02→2 giữ sau Đo LUFS. Chỉ sau lần bấm rõ ràng mới xuất dải [57889,115779) hoặc [0,57889); hai đoạn ghép khớp từng byte với PCM master. Không đọc thêm nguồn để xuất đoạn và chỉ dựng lần nghe thử ban đầu.
+- Kiểm hồi quy khi mở lại bảng, đổi dự án/bản nghe thử, lỗi, mất kết nối, thay lưới và nhập dở. Không đổi bộ trộn, phát, xuất hoặc quyền MCP. Chưa kiểm native macOS.
