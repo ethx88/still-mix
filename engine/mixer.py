@@ -1,6 +1,7 @@
 """Offline stereo mix. Optional master compression precedes constant peak protection."""
 from array import array
 from contextlib import ExitStack
+from itertools import chain, islice, repeat
 import math
 import os
 from pathlib import Path
@@ -174,7 +175,7 @@ class _Channel:
         if self.sources is None:
             return
         block = next(self.sources)
-        if block is None:  # Entire block precedes this WAV's placement.
+        if block is None:  # Entire block lies outside this WAV by construction.
             return
         x, y = block
         self.eq_l.apply(x)
@@ -270,6 +271,14 @@ def _prepare(project, frames, stack, asset_root, cancel=None):
                 data = _fade(data, placed, fades.get("fadeInFrames", 0), fades.get("fadeOutFrames", 0))
             if start:
                 data = _place(data, start, stereo)
+            if (instrument == "wav" and not track["lowDb"] and not track["highDb"]
+                    and not track["send"]):
+                # Keep the block straddling EOF, including any non-aligned placement.
+                # Later blocks have neither dry samples nor EQ history to contribute.
+                through = (start + placed + _CHUNK - 1) // _CHUNK
+                total = (frames + _CHUNK - 1) // _CHUNK
+                if through < total:
+                    data = chain(islice(data, through), repeat(None, total - through))
         yield _Channel(track, data, stereo), {
             "id": track["id"], "active": active, "sourceFrames": source_frames,
             "trimmedFrames": timeline_frames - placed,

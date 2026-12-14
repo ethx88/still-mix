@@ -256,3 +256,8 @@
 - Giữ chữ trong hai ô **Xuất theo ô nhịp** qua lúc chờ xuất toàn bài hoặc đo âm lượng, nếu dự án và bản nghe thử còn khớp. Chỉ giữ nháp trong bảng đang mở, giữ nguyên điều kiện bật nút và xác thực khi gửi. Không tự xuất. Khi dự án, lưới, bản nghe thử đổi, mất xác thực hoặc tác vụ bị ngắt thì bỏ bản nháp.
 - NSH Web/Linux với cầu nối thật và nguồn tổng hợp 199 BPM: dải 2→2 giữ sau xuất toàn bài; dạng nhập 02→2 giữ sau Đo LUFS. Chỉ sau lần bấm rõ ràng mới xuất dải [57889,115779) hoặc [0,57889); hai đoạn ghép khớp từng byte với PCM master. Không đọc thêm nguồn để xuất đoạn và chỉ dựng lần nghe thử ban đầu.
 - Kiểm hồi quy khi mở lại bảng, đổi dự án/bản nghe thử, lỗi, mất kết nối, thay lưới và nhập dở. Không đổi bộ trộn, phát, xuất hoặc quyền MCP. Chưa kiểm native macOS.
+
+## 15/12/2026 · 0.1.51, giảm công xử lý đuôi WAV đã hết mẫu
+- Chỉ với kênh WAV có EQ phẳng và không gửi vào vang, bỏ phép cộng từ khối hoàn toàn nằm sau mẫu cuối. Giữ nguyên khối có điểm kết thúc, cắt và mờ, đuôi EQ/vang, nhạc cụ tổng hợp, xác minh nguồn và kiểm hủy.
+- Tám cặp chạy xen kẽ trên cùng máy Linux: khoảnh 2 giây chứa 16 WAV stereo (một nền phủ kín và 15 stem ngắn chồng nhau từ 0,40 s, 44,1/48/96 kHz) giảm trung vị CPU 365,50→275,22 ms và thời gian 365,87→275,24 ms, khoảng 25% trong ca này. Đo đường xuất tệp mới gồm kiểm SHA và ghi đĩa, không gồm HTTP. Hai đối chứng 16 stem phủ kín và 4 kênh thường không có mức tăng tốc đáng kể.
+- Kiểm WAV, báo cáo và 96 đỉnh khớp từng byte, cùng lượng mẫu đọc và số lần kiểm hủy. Xác minh nguồn, lỗi đọc/lỗi đĩa, trim/fade/phần đuôi và các mốc ngay trước/sau ranh giới khối, cả Python tiêu chuẩn và chế độ NumPy tùy chọn. Đây không phải số đo phát nhạc trực tiếp hay hiệu năng macOS.
