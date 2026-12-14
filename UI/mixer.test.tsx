@@ -721,6 +721,7 @@ test("history: conflict or observed external revision clears both stacks without
       Object.assign(data.project,body.changes);
       return {body:data};
     }}});
+  await app.waitFor("id:bpm-up");
   await app.press("id:bpm-up");
   await app.press("id:bars-up");
   await app.press("id:undo");
