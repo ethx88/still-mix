@@ -1,52 +1,117 @@
-import { Canvas, Scroll, Text, View, signal } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Action, Capsule, Fader, Mark, accent, card, db, edge, faint, focus, green,
   ink, label, mono, number, panText, percent, row, soft, time, tint } from "./controls";
 import type { Session, Track } from "./session";
 
+import { seekFrame } from "./wave";
+
 function Waveform(p:{m:Session}) {
-  const m=p.m;
+  const m=p.m, z=m.zoom;
+  cleanup(z.clear);
   let width=0;
   const loaded=()=>!!m.report()?.peaks?.length;
-  return <View style={{height:88,borderRadius:10,overflow:"hidden",justifyContent:"center",backgroundColor:"#101013"}}>
-    <Canvas testID="wave" accessibilityLabel="Đỉnh mẫu PCM theo thời gian"
-      style={{position:"absolute",left:0,top:0,right:0,bottom:0}}
-      onLayout={e=>{width=e.bounds.size.width;}}
-      onPress={e=>{ if(m.preview() && width>0) m.seek(e.position.x/width*m.duration()); }}
-      draw={(c,s)=>{
-        const w=s.width, h=s.height, bars=m.project()?.bars||4;
-        const elapsed=m.duration()?m.position()/m.duration():0;
-        // The beat grid is derived from the score. Only measured sample peaks
-        // from the last render can fill its cells; no synthesized placeholders.
-        // At longer durations, retain bar lines without crowding the waveform.
-        const grid=w/(bars*4)<5?4:1;
-        for(let i=grid;i<bars*4;i+=grid) {
-          c.fillStyle=i%4?"#1b1b21":"#2b2b35";
-          c.fillRect(Math.floor(i*w/(bars*4)),0,1,h);
-        }
-        const peaks=m.report()?.peaks || [], stride=w/peaks.length;
-        for(let i=0;i<peaks.length;i++) {
-          const x=i*stride+1;
-          const amplitude=Math.max(0,Math.min(1,peaks[i]));
-          const blocks=Math.round(Math.sqrt(amplitude)*9);
-          c.fillStyle=i/peaks.length<elapsed?accent:"#ac9ce7";
-          for(let k=0;k<blocks;k++) {
-            c.fillRect(x,h/2-4*(k+1),Math.max(1,stride-2),3);
-            c.fillRect(x,h/2+1+4*k,Math.max(1,stride-2),3);
+  const stamp=(frame:number)=>(frame/rate).toFixed(3).replace(".",",");
+  const windowText=()=>{
+    const a=z.detail();
+    return a?stamp(a.first)+" – "+stamp(a.first+a.count)+" s":"";
+  };
+  const stereo=()=> "L "+db(z.detail()?.leftDb)+"   R "+db(z.detail()?.rightDb)+" dBFS";
+  return <View style={{gap:10}}>
+    <View style={{height:88,borderRadius:10,overflow:"hidden",justifyContent:"center",backgroundColor:"#101013"}}>
+      <Canvas testID="wave" accessibilityLabel={z.detail()?
+        "Đỉnh mẫu PCM "+windowText()+", trái ở trên, phải ở dưới. "+stereo()+". Nhấn để tua.":
+        "Đỉnh mẫu PCM theo thời gian"}
+        style={{position:"absolute",left:0,top:0,right:0,bottom:0}}
+        onLayout={e=>{width=e.bounds.size.width;}}
+        onPress={e=>{
+          if(!m.preview() || width<=0 || z.loading()) return;
+          const a=z.detail();
+          m.seek(a?seekFrame(a,e.position.x,width)/rate:e.position.x/width*m.duration());
+        }}
+        draw={(c,s)=>{
+          const w=s.width, h=s.height, a=z.detail();
+          const elapsed=a?(m.position()*rate-a.first)/a.count:m.duration()?m.position()/m.duration():0;
+          if(a) {
+            // A fixed window, not a scrolling playback buffer. One column per
+            // measured stereo bin. Zero remains zero, including hard pans.
+            const stride=w/a.left.length;
+            for(let k=1;k<5;k++) {
+              c.fillStyle="#2b2b35"; c.fillRect(Math.floor(k*w/5),0,1,h);
+            }
+            for(let i=0;i<a.left.length;i++) {
+              const x=i*stride, l=Math.sqrt(a.left[i])*39, r=Math.sqrt(a.right[i])*39;
+              c.fillStyle=i/a.left.length<elapsed?accent:"#ac9ce7";
+              if(l) c.fillRect(x,h/2-1-l,Math.max(1,stride-1),l);
+              c.fillStyle=i/a.left.length<elapsed?accent:green;
+              if(r) c.fillRect(x,h/2+1,Math.max(1,stride-1),r);
+            }
+          } else {
+            // The overview retains the report's 96 measured columns. At longer
+            // durations, keep just the bar lines instead of crowding the view.
+            const bars=m.project()?.bars||4, grid=w/(bars*4)<5?4:1;
+            for(let i=grid;i<bars*4;i+=grid) {
+              c.fillStyle=i%4?"#1b1b21":"#2b2b35";
+              c.fillRect(Math.floor(i*w/(bars*4)),0,1,h);
+            }
+            const peaks=m.report()?.peaks || [], stride=w/peaks.length;
+            for(let i=0;i<peaks.length;i++) {
+              const x=i*stride+1;
+              const blocks=Math.round(Math.sqrt(Math.max(0,Math.min(1,peaks[i])))*9);
+              c.fillStyle=i/peaks.length<elapsed?accent:"#ac9ce7";
+              for(let k=0;k<blocks;k++) {
+                c.fillRect(x,h/2-4*(k+1),Math.max(1,stride-2),3);
+                c.fillRect(x,h/2+1+4*k,Math.max(1,stride-2),3);
+              }
+            }
           }
-        }
-        if(loaded()) {
-          c.fillStyle="#43434c"; c.fillRect(0,h/2-.5,w,1);
-          if(m.preview()) {
-            c.fillStyle=ink; c.fillRect(Math.floor(elapsed*(w-2)),0,2,h);
+          if(loaded()) {
+            c.fillStyle="#43434c"; c.fillRect(0,h/2-.5,w,1);
+            if(m.preview() && elapsed>=0 && elapsed<=1) {
+              c.fillStyle=ink; c.fillRect(Math.floor(elapsed*(w-2)),0,2,h);
+            }
           }
-        }
-      }}/>
-    <If when={!loaded()}>
-      <Text style={{textAlign:"center",color:soft,fontSize:13,fontWeight:520}}>
-        {m.running()?"Đang dựng âm thanh…":"Dựng thử để xem dạng sóng và nghe bản phối."}
-      </Text>
-    </If>
+        }}/>
+      <If when={!loaded()}>
+        <Text style={{textAlign:"center",color:soft,fontSize:13,fontWeight:520}}>
+          {m.running()?"Đang dựng âm thanh…":"Dựng thử để xem dạng sóng và nghe bản phối."}
+        </Text>
+      </If>
+    </View>
+    <View style={{...row,gap:10}}>
+      <If when={z.available()}>
+        <View style={{...row,gap:5}}>
+          <Action id="wave-all" title="Tổng quan" selected={!z.area()} run={z.clear}/>
+          <Action id="wave-500" title="0,5 s" hint="Xem nửa giây quanh điểm phát" selected={z.area()?.count===24_000}
+            disabled={m.locked()} run={()=>z.show(24_000,m.position())}/>
+          <Action id="wave-250" title="0,25 s" hint="Xem một phần tư giây quanh điểm phát" selected={z.area()?.count===12_000}
+            disabled={m.locked()} run={()=>z.show(12_000,m.position())}/>
+          <If when={!!z.area()}>
+            <Action id="wave-prev" title="Xem vùng trước" icon="back" hiddenLabel
+              disabled={m.locked() || !z.area()?.first} run={()=>z.move(-1)}/>
+            <Action id="wave-next" title="Xem vùng sau" icon="next" hiddenLabel
+              disabled={m.locked() || !z.hasNext()} run={()=>z.move(1)}/>
+          </If>
+        </View>
+      </If>
+      <If when={!!z.detail()}>
+        <Text testID="wave-window" accessibilityLiveRegion="polite" style={{...mono,flex:1}}>{windowText()}</Text>
+        <Text testID="wave-stereo" style={{...mono,color:soft}}>{stereo()}</Text>
+      </If>
+      <If when={z.loading() || z.failed()}>
+        <Text testID="wave-status" accessibilityLiveRegion="polite" style={{...mono,flex:1,color:z.failed()?accent:soft}}>
+          {z.loading()?"Đang đọc mẫu âm thanh…":"Không đọc được chi tiết. Đang hiện tổng quan."}
+        </Text>
+      </If>
+      <If when={!z.area() && !z.failed()}>
+        <Text style={{...mono,color:soft,flex:1}}>
+          {m.preview()?"Nghe thử · r"+m.state()!.revision+"   /   Nhấn để tua":
+            m.running()?"Đang xử lý…":"Chưa có bản nghe thử cho r"+(m.state()?.revision??0)}
+        </Text>
+        <Text testID="mix-sample-peak" style={{...mono,color:soft}}>{"Đỉnh mẫu "+db(m.report()?.peakDb)+" dBFS"}</Text>
+        <Text testID="mix-reduction" style={{...mono,color:soft}}>{"Giảm đều "+(m.report()?.reductionDb.toFixed(1)??"—")+" dB"}</Text>
+      </If>
+    </View>
   </View>;
 }
 
@@ -114,14 +179,6 @@ function Transport(p:{m:Session}) {
       </View>
     </If>
     <Waveform m={m}/>
-    <View style={{...row,gap:12}}>
-      <Text style={{...mono,color:soft,flex:1}}>
-        {m.preview()?"Nghe thử · r"+m.state()!.revision+"   /   Nhấn dạng sóng để tua":
-          m.running()?"Đang xử lý…":"Chưa có bản nghe thử cho r"+(m.state()?.revision??0)}
-      </Text>
-      <Text testID="mix-sample-peak" style={{...mono,color:soft}}>{"Đỉnh mẫu "+db(m.report()?.peakDb)+" dBFS"}</Text>
-      <Text testID="mix-reduction" style={{...mono,color:soft}}>{"Giảm đều "+(m.report()?.reductionDb.toFixed(1)??"—")+" dB"}</Text>
-    </View>
   </View>;
 }
 

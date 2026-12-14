@@ -72,3 +72,8 @@
 - Hai nút giữ tối đa 20 lần chỉnh mix đã được dịch vụ xác nhận trong phiên đang mở. Không lưu lịch sử vào dự án, không hoàn tác thêm/gỡ track và không thay engine, quyền MCP hay tệp WAV nguồn. Chỉnh mới sau khi hoàn tác xóa nhánh làm lại.
 - Thay đổi từ nơi khác hoặc đổi cấu trúc làm mới lịch sử. Hoàn tác gửi cùng kiểm tra revision với các chỉnh sửa thường. Bản nghe thử cũ không được dùng nếu mix đã đổi.
 - Kiểm NSH headless với dự án demo và dự án WAV trống; thử thao tác không hợp lệ, vị trí xa và cặp mốc cắt. Qua cầu nối thật, chỉnh gain/pan làm WAV đổi; đảo thay đổi cho WAV trùng từng byte bản gốc, làm lại trùng bản đã chỉnh. Sau ghi từ MCP, lệnh đảo dùng revision cũ bị từ chối. Chưa thử trên thiết bị macOS.
+
+## 14/12/2026 · 0.1.14, phóng dạng sóng từ bản nghe thử
+- Giữ tổng quan 96 cột. Chọn vùng 0,25 hoặc 0,5 giây để xem hai kênh trái/phải và đỉnh mẫu riêng, chuyển vùng trước/sau hoặc tua trực tiếp trong vùng. Chỉ đọc bản nghe thử hiện hành, không đọc tệp stem. Đổi bản phối hoặc lỗi đọc thì trở về tổng quan.
+- Một lượt đọc tối đa 144.000 byte PCM; các lần bấm liên tiếp chỉ giữ lựa chọn mới nhất. Bộ đọc kiểm định dạng 48 kHz/24-bit stereo, biên byte và revision; tính đỉnh theo khối và không giữ PCM sau đó. Không đổi engine, MCP hay tệp WAV xuất.
+- Kiểm headless với cầu nối thật trên Linux: mẫu mono pan hết sang trái/phải chỉ hiện tín hiệu đúng bên; kiểm vùng im lặng, mép bản xuất, tua và kết quả đến muộn. Chưa thử phát hay hiệu năng UI trên macOS.

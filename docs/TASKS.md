@@ -24,6 +24,7 @@
 - [x] 0.1.11: kiểm dung lượng trước khi dựng WAV hoặc sao chép bản nghe thử.
 - [x] 0.1.12: kiểm giới hạn 64 ô nhịp với tín hiệu ở cuối, chính xác số mẫu và biên đọc WAV.
 - [x] 0.1.13: hoàn tác/làm lại chỉnh mix trong phiên; kiểm WAV khôi phục đúng từng byte và không ghi đè thay đổi từ MCP.
-- [ ] Cải thiện khả năng xem chi tiết waveform; giữ luồng nghe thử và xuất nhất quán.
+- [x] 0.1.14: phóng dạng sóng trái/phải từ PCM thật; kiểm đầu, cuối, tua, lỗi và tệp nghe thử hết hiệu lực.
+- [ ] Cải thiện điều khiển mức âm và hiệu ứng có thể đối chiếu bằng bản xuất; đo trước khi đổi cách dựng.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.
