@@ -186,3 +186,8 @@
 - **Nguồn WAV** vẫn liệt kê kênh đang liên kết nếu tên nguồn không xuất hiện trong danh sách. Nhắc khôi phục tên cũ và làm mới nếu muốn giữ thiết lập; có nút **Gỡ kênh** riêng. Không coi việc vắng trong danh sách là tệp đã mất, không xóa WAV và không gỡ tự động.
 - Kiểm trên NSH Web/Linux 1024 × 660 và dịch vụ thật: sau đổi tên WAV trống, gỡ đúng kênh cũ một lần, ba tệp nguồn và đoạn xuất 4.800 khung mẫu giữ nguyên. Kiểm thêm đủ 16 kênh, hai liên kết cũ trỏ cùng tệp, nguồn quay lại danh sách và trường hợp phiên bản dự án đã đổi.
 - Không thêm API hoặc đổi cách dựng và xuất; chưa kiểm trên macOS.
+
+## 15/12/2026 · 0.1.37, cảnh báo clip bị cắt hết vì nguồn ngắn
+- Khi điểm đầu cắt chạm hoặc vượt cuối tệp WAV đã xác minh, Stillmix chỉ cách chỉnh hoặc bỏ cắt. Chỉ hiện cho kênh tham gia phối trong phạm vi bản nhạc, không đoán từ mức đỉnh hoặc độ im lặng. Không sửa dự án, chặn xuất hay tự dựng.
+- Kiểm qua NSH Web/Linux và dịch vụ thật: Guitar có điểm cắt ở 0,25 giây. Sau khi thay WAV cùng tên từ vừa đúng 12.000 mẫu quy đổi lên 12.001 mẫu, cảnh báo biến mất ở lượt kiểm kế. Không thêm thao tác đọc PCM; báo cáo và tệp xem trước/xuất vẫn trùng bản đối chiếu.
+- Đã kiểm thêm WAV 44,1/48/96 kHz, mute, solo, tệp thay cùng tên và dữ liệu không đủ để kết luận. Chưa thử trên macOS hoặc nghe trên phần cứng thật.

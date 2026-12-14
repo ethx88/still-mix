@@ -1,5 +1,6 @@
 import { Text, View, computed, signal } from "nsh";
 import { Action, accent, row, soft } from "./controls";
+import { barFrame } from "./arrangement-geometry";
 import type { Project, Report, Session } from "./session";
 
 type Tail={id:string;name:string;frames:number;movable:boolean};
@@ -56,6 +57,27 @@ export function estimatedTails(project:Project,raw:unknown):Tail[] {
   return rows;
 }
 
+// An empty saved cut is not the same as a silent peak or a partial tail.
+// The bridge supplies the converted length on the 48 kHz project clock,
+// including after a render. Unknown or contradictory snapshots are not advice.
+export function emptyTrims(project:Project,raw:unknown) {
+  if(!Array.isArray(raw) || !raw.length || raw.length>project.tracks.length) return [];
+  const rows:{id:string;name:string;number:number}[]=[];
+  const total=barFrame(project,project.bars), solo=project.tracks.some(t=>t.solo);
+  let last=-1;
+  for(const item of raw) {
+    if(!item || typeof item.id!=="string" || !whole(item.sourceFrames48) || !item.sourceFrames48) return [];
+    const index=project.tracks.findIndex(t=>t.id===item.id);
+    if(index<=last) return []; // Missing, repeated or out of project order.
+    last=index;
+    const t=project.tracks[index], start=t.startFrame??0, first=t.trimInFrame??0;
+    if(t.instrument!=="wav" || t.mute || (solo && !t.solo) || !whole(start) || start>=total ||
+       !whole(first) || first>180*rate || first<item.sourceFrames48) return [];
+    rows.push({id:t.id,name:t.name,number:index+1});
+  }
+  return rows;
+}
+
 function lengthText(frames:number,spoken=false) {
   if(frames<48) return spoken?"dưới 1 mili giây":"<1 ms";
   const ms=frames<rate;
@@ -74,6 +96,16 @@ export function ClipWarning(p:{m:Session}) {
     return {estimated:true,rows:estimatedTails(s.project,s.preflightTails)};
   });
   const tails=()=>notice()?.rows??[];
+  const empty=computed(()=>{
+    const s=m.state();
+    if(!s || m.locked() || m.problem() || s.job.state==="error") return [];
+    return emptyTrims(s.project,s.preflightEmptyTrims).filter(t=>!tails().some(r=>r.id===t.id));
+  });
+  const emptyTitle=()=>{
+    const rows=empty();
+    const who=rows.length===1?rows[0].name:"Kênh "+rows.map(t=>t.number).join(", ");
+    return who+": Điểm bắt đầu cắt đã tới hoặc vượt cuối WAV.";
+  };
   const prefix=()=>notice()?.estimated?"Ước tính trước khi dựng · ":"";
   const title=(spoken=false)=>{
     const rows=tails(), first=rows[0];
@@ -83,27 +115,38 @@ export function ClipWarning(p:{m:Session}) {
   };
   const advice=()=>tails().some(t=>t.movable)?
     "Có thể thêm ô nhịp hoặc đưa clip vào sớm hơn.":"Có thể thêm ô nhịp để giữ trọn phần đã chọn.";
-  return <If when={tails().length>0}>
+  return <If when={empty().length>0 || tails().length>0}>
     <View style={{gap:6,borderRadius:9,backgroundColor:"#30251f",paddingHorizontal:12,paddingVertical:8}}>
-      <View style={{...row,gap:10}}>
-        <View style={{flex:1,gap:3}}>
-          <Text testID="clip-warning" accessibilityLiveRegion="polite" accessibilityLabel={title(true)}
-            style={{fontSize:13,lineHeight:17,fontWeight:620,color:accent}}>{title()}</Text>
-          <Text testID="clip-advice" style={{fontSize:12,lineHeight:16,color:soft}}>{advice()}</Text>
-        </View>
-        <If when={tails().length>1}>
-          <Action id="clip-details" title={expanded()?"Thu gọn":"Xem từng clip"} selected={expanded()}
-            run={()=>expanded.set(!expanded())}/>
-        </If>
-      </View>
-      <If when={tails().length>1 && expanded()}>
-        <Each of={tails()} key={item=>item.id}>{item=>
-          <Text testID={"clip-tail-"+item().id}
-            accessibilityLabel={prefix()+item().name+": "+lengthText(item().frames,true)+" cuối clip nằm ngoài bản phối."}
-            style={{fontSize:13,lineHeight:17,color:accent}}>
-            {item().name+" · "+lengthText(item().frames)}
+      <If when={empty().length>0}>
+        <View style={{gap:3}}>
+          <Text testID="empty-trim-warning" accessibilityLiveRegion="polite" accessibilityLabel={emptyTitle()}
+            style={{fontSize:13,lineHeight:17,fontWeight:620,color:accent}}>{emptyTitle()}</Text>
+          <Text testID="empty-trim-advice" style={{fontSize:12,lineHeight:16,color:soft}}>
+            Mở Cắt clip để sửa hoặc chọn Bỏ cắt.
           </Text>
-        }</Each>
+        </View>
+      </If>
+      <If when={tails().length>0}>
+        <View style={{...row,gap:10}}>
+          <View style={{flex:1,gap:3}}>
+            <Text testID="clip-warning" accessibilityLiveRegion="polite" accessibilityLabel={title(true)}
+              style={{fontSize:13,lineHeight:17,fontWeight:620,color:accent}}>{title()}</Text>
+            <Text testID="clip-advice" style={{fontSize:12,lineHeight:16,color:soft}}>{advice()}</Text>
+          </View>
+          <If when={tails().length>1}>
+            <Action id="clip-details" title={expanded()?"Thu gọn":"Xem từng clip"} selected={expanded()}
+              run={()=>expanded.set(!expanded())}/>
+          </If>
+        </View>
+        <If when={tails().length>1 && expanded()}>
+          <Each of={tails()} key={item=>item.id}>{item=>
+            <Text testID={"clip-tail-"+item().id}
+              accessibilityLabel={prefix()+item().name+": "+lengthText(item().frames,true)+" cuối clip nằm ngoài bản phối."}
+              style={{fontSize:13,lineHeight:17,color:accent}}>
+              {item().name+" · "+lengthText(item().frames)}
+            </Text>
+          }</Each>
+        </If>
       </If>
     </View>
   </If>;

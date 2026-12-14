@@ -300,9 +300,9 @@ class Session:
                     state["sourcePeaks"] = self.peaks.wire(item)
                 elif item is None or item.asset != self.peaks.source.asset:
                     self.peaks = self.peaks_track = None
-            tails = self.preflight.tails(self.store, self.snap, self.closing.is_set)
-            if tails is not None:
-                state["preflightTails"] = tails
+            warnings = self.preflight.warnings(self.store, self.snap, self.closing.is_set)
+            if warnings is not None:
+                state["preflightTails"], state["preflightEmptyTrims"] = warnings
             return state
 
     def open_media(self, path):

@@ -30,6 +30,7 @@ type State = {
   previewUrl:string|null; exportPath:string|null; report:Report|null;
   rangeExportAvailable?:boolean; rangePreviewId?:string|null;
   rangeExport?:(RangeRequest & {path:string})|null;
+  preflightEmptyTrims?:{id:string;sourceFrames48:number}[];
   preflightTails?:{id:string;frames:number}[];
   sourcePeaksAvailable?:boolean; sourcePeaks?:SourcePeaks;
   measurementAvailable?:boolean; exportId?:string|null;
@@ -336,6 +337,7 @@ export function session() {
          next.sourcePeaksAvailable!==state()?.sourcePeaksAvailable ||
          JSON.stringify(next.sourcePeaks)!==JSON.stringify(state()?.sourcePeaks) ||
          // Replacing a WAV does not necessarily change the project revision.
+         JSON.stringify(next.preflightEmptyTrims)!==JSON.stringify(state()?.preflightEmptyTrims) ||
          JSON.stringify(next.preflightTails)!==JSON.stringify(state()?.preflightTails) ||
          JSON.stringify(next.measurement)!==JSON.stringify(state()?.measurement) ||
          JSON.stringify(next.inputs)!==JSON.stringify(state()?.inputs)) apply(next);
