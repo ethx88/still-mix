@@ -200,3 +200,8 @@
 - **Dựng thử** lần đầu trong phiên có thể sao chép master vừa xuất sang một WAV riêng sau khi xác minh dự án, nguồn, báo cáo và dữ liệu WAV. Không đổi đường **Dựng lại**, quyền MCP hay cách xuất đoạn. Nếu không chứng minh được hai bản khớp thì dùng đường dựng thường hoặc báo xung đột; không công bố tệp dở.
 - Ba cặp đo xen kẽ qua HTTP trên Linux: 8 WAV tổng hợp, bản phối 1,2 giây, trung vị 0,673 → 0,035 giây; 12 WAV, 4,8 giây, 3,883 → 0,047 giây. WAV, báo cáo chuẩn hóa và 1.586 khung của đoạn trích trùng byte. Chỉ đo lượt dựng đầu sau khi đã xuất, không phải tăng tốc bộ trộn hoặc số đo từ macOS.
 - Kiểm bản nguồn hoặc master đổi lúc sao chép, báo cáo không hợp lệ, đổi dự án, tên trùng và hủy. Tiếp theo: thử phát qua thiết bị macOS và đo với master dài; không suy từ các ca tổng hợp ngắn.
+
+## 15/12/2026 · 0.1.40, giữ tên kênh đang chỉnh
+- Ghim số và tên kênh phía trên vùng cuộn của bảng **Chỉnh kênh** trên Dòng thời gian và Bàn mix. Không thêm nút, không đổi tiêu điểm, không cuộn thay người dùng. Số kênh theo thứ tự hiện tại; khi hai kênh trùng tên vẫn phân biệt được.
+- Kiểm NSH Web/Linux 1024 × 660 với 16 WAV tổng hợp: Air số 15 và Jazz số 16 vẫn nhận diện được dù cuộn hai vùng, nút Bỏ cắt vẫn hiện đủ và Master giữ nguyên. Tab vẫn tới các điều khiển; chỉ đọc trạng thái, dự án và WAV không thay đổi. Kiểm thêm tên dài, đổi thứ tự, gỡ kênh và dự án trống.
+- Không đổi engine, quyền MCP hay cách dựng/xuất. Tiếp theo: kiểm cuộn, tiêu điểm và đọc tên đầy đủ với VoiceOver trên macOS thật.

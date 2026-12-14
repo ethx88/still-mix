@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, cleanup, signal } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, computed, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Action, Capsule, Fader, Mark, accent, card, db, edge, faint, focus, green,
   ink, label, mono, number, panText, percent, revealOnEntry, row, soft, time, tint } from "./controls";
@@ -379,16 +379,29 @@ function Strip(p:{reveal:ReturnType<typeof revealOnEntry>;m:Session;t:Track;choo
   </View>;
 }
 
+// Keep the edit target visible even when both the track list and its controls
+// are scrolled. Derive the displayed number from the current ID, not a name.
+export function InspectorHeading(p:{m:Session}) {
+  const m=p.m;
+  const title=computed(()=>{
+    const t=m.current();
+    if(!t) return "";
+    const index=m.tracks().findIndex(row=>row.id===t.id);
+    return "Kênh "+(index+1)+" · "+t.name;
+  });
+  const instrument=()=>m.current()?.instrument??"wav";
+  return <View style={{...row,height:36,gap:8,paddingHorizontal:15,borderBottomWidth:1,borderColor:edge}}>
+    <Mark name={instrument()} color={tint(instrument())} size={18}/>
+    <Text testID="channel-name" role="header" accessibilityLabel={title()}
+      style={{flex:1,fontWeight:650,fontSize:16,color:ink,numberOfLines:1}}>{title()}</Text>
+  </View>;
+}
+
 export function Inspector(p:{m:Session;t:Track}) {
   const m=p.m;
   const t=()=>p.t, color=()=>tint(t().instrument);
   const edit=(key:string,v:number)=>{ void m.mix(t().id,{[key]:v}); };
-  return <View style={{paddingHorizontal:15,paddingVertical:12,gap:8}}>
-    <View style={{...row,gap:10}}>
-      <Capsule title={t().instrument} color={color()}/>
-      <Text testID="channel-name" style={{flex:1,fontWeight:650,fontSize:17,color:ink,numberOfLines:1}}>{t().name}</Text>
-    </View>
-    <View style={{height:1,backgroundColor:edge}}/>
+  return <View style={{paddingHorizontal:15,paddingTop:8,paddingBottom:12,gap:8}}>
     <If when={t().instrument==="wav"}><WavTools m={m} t={t()}/></If>
     <Fader id="pan" title="Trái / phải" min={-1} max={1} step={.01} value={t().pan}
       color={color()} format={panText} disabled={m.locked()} commit={n=>edit("pan",n)}/>
