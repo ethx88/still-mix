@@ -21,7 +21,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 ## Hướng giao diện
 - Mở dự án ở Dòng thời gian đa track. Cùng một thước ô nhịp và giây cho mọi lane; thanh phát luôn sẵn. Chọn track để mở bảng chỉnh, có thể gập bảng này. Bàn mix vẫn là chế độ riêng cho fader và điều khiển chuyên sâu.
 - Học cấu trúc làm việc từ [Logic Pro](https://support.apple.com/guide/logicpro/arranging-regions-lgcp4d686a1a/10.7/mac/11.0), [Ableton Live](https://www.ableton.com/en/manual/arrangement-view/) và [REAPER](https://www.reaper.fm/userguide.php); [Sweep](https://github.com/Lunarion31/Sweep) là tham chiếu về độ gọn, không phải cấu trúc app âm thanh. Không sao chép nhận diện hay tài sản. 
-- Ở kênh Synth, các vạch là mốc nốt từ engine, không phải dạng sóng hay dữ liệu MIDI người dùng. Khi chưa có độ dài xác minh của WAV, chỉ hiện mốc bắt đầu. Không hứa kéo/cắt trên timeline nếu chưa được triển khai và thử. Các điều khiển vị trí/cắt/fade hiện có vẫn có trong bảng chỉnh.
+- Ở kênh Synth, các vạch là mốc nốt từ engine, không phải dạng sóng hay dữ liệu MIDI người dùng. Khi chưa có độ dài xác minh của WAV, chỉ hiện mốc bắt đầu. Có thể kéo ngang clip WAV trên timeline, tùy chọn bám phách và hoàn tác cả lượt kéo. Cắt mép trực tiếp và kéo sang kênh khác chưa hỗ trợ; các điều khiển vị trí/cắt/fade hiện có vẫn có trong bảng chỉnh.
 
 ## Tiêu chí nghiệm thu
 1. Tạo dự án demo và nghe được bản mix thực. Khi giảm gain, đổi pan hoặc mute/solo, waveform hoặc các phép đo trên bản xuất phản ánh đúng thay đổi. Track không solo/mute hoạt động theo luật thống nhất.

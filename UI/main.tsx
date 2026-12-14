@@ -282,6 +282,7 @@ function Document(p:{id:string}) {
 
 function App() {
   const m=session(), page=signal("arrange"), panel=signal(true), compact=signal(false);
+  const snap=signal(false); // Local option, never a project edit.
   const editing=()=>page()==="mix" || page()==="arrange";
   const workspace=()=>editing() && m.tracks().length>0;
   function navigate(id:string) {
@@ -346,7 +347,7 @@ function App() {
             <EmptyWorkspace m={m} open={()=>navigate("sources")}/>
           </If>
           <If when={page()==="arrange" && m.tracks().length>0}>
-            <Arrangement m={m} choose={choose} add={()=>navigate("sources")} mixer={()=>navigate("mix")}/>
+            <Arrangement m={m} snap={snap()} toggleSnap={()=>snap.set(!snap())} panel={panel()} choose={choose} add={()=>navigate("sources")} mixer={()=>navigate("mix")}/>
           </If>
           <If when={page()==="mix" && m.tracks().length>0}><Mixer m={m} choose={choose}/></If>
           <If when={page()==="sources" && !!m.project()}>

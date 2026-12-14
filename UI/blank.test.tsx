@@ -3,7 +3,7 @@
 import { expect, open, test } from "nsh/test";
 import { synthetic } from "./fixture-marker";
 
-test("empty local project → one real WAV → 10 ms placement + fades → export → reset → remove → batch → trim → 64 bars",async()=>{
+test("empty local project → one real WAV → 10 ms placement + fades → export → reset → remove → batch → trim → 64 bars → drag + replay",async()=>{
   expect(synthetic).toBe(true);
   const app=await open("./main.tsx",{platform:"macos",network:"live",width:1024,height:660,colorScheme:"dark"});
   await app.waitFor("id:empty-workspace");
@@ -262,4 +262,37 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
   await app.press("id:start-zero");
   await app.waitFor("Chưa có bản nghe thử cho r26");
   expect(app.shows("id:clip-warning")).toBe(false);
-});
+
+  // The same real 100 ms selection is narrower than the lane. Press inside
+  // it, not at the center of empty space. At 96 BPM a beat is 30,000 frames.
+  await app.press("id:nav-arrange");
+  await app.press("id:preview");
+  await app.waitFor("Dựng lại",{timeout:45000});
+  const trackId=edits()[6].trackId, region="id:region-"+trackId;
+  expect(app.accessibility(region)?.label).toContain("Trong bản phối 0,1 s");
+  const lane=app.layout(region)!;
+  const before=edits().length;
+  await app.press("id:snap");
+  expect(app.accessibility("id:snap")?.selected).toBe(true);
+  await app.touch([{id:1,actions:[
+    {type:"down",target:region,position:{x:6,y:20}},
+    {type:"move",position:{x:6+lane.width*.24,y:20}}
+  ]}]);
+  expect(app.shows("id:ghost-"+trackId)).toBe(true);
+  expect(app.shows("Vào 0,625 s  ·  Bám phách")).toBe(true);
+  expect(edits().length).toBe(before);
+  await app.touch([{id:1,actions:[{type:"up"}]}]);
+  await app.waitFor("Chưa có bản nghe thử cho r27");
+  expect(app.enabled("id:play")).toBe(false);
+  expect(edits().slice(before)).toEqual([{revision:26,trackId,changes:{startFrame:30_000}}]);
+  await undo(28);
+  await app.press("id:redo");
+  await app.waitFor("Chưa có bản nghe thử cho r29");
+  expect(edits().slice(before+1)).toEqual([
+    {revision:27,trackId,changes:{startFrame:0}},{revision:28,trackId,changes:{startFrame:30_000}}
+  ]);
+  await app.press("id:preview");
+  await app.waitFor("Dựng lại",{timeout:45000});
+  expect(app.accessibility(region)?.label).toContain("Vào 0,625 s · Trong bản phối 0,1 s");
+  expect(app.enabled("id:play")).toBe(true);
+},90_000);

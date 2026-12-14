@@ -3,6 +3,8 @@ import { Button } from "nsh/base";
 import { Action, Fader, Mark, accent, db, edge, faint, focus, green, ink, label,
   mono, panText, row, soft, time, tint } from "./controls";
 import { arrangeSeek, barFrame, clipSpan, score } from "./arrangement-geometry";
+import { ghostCount } from "./drag-geometry";
+import { clipDrag } from "./clip-drag";
 import { ClipWarning } from "./clip-warning";
 import type { Project, Session, Track } from "./session";
 
@@ -51,13 +53,19 @@ function Playhead(p:{m:Session}) {
     }}/>;
 }
 
-function Ruler(p:{m:Session;add:()=>void}) {
+function Ruler(p:{m:Session;add:()=>void;snap:boolean;toggleSnap:()=>void}) {
   const m=p.m;
   let width=0;
+  const hasWav=()=>m.tracks().some(t=>t.instrument==="wav");
   return <View style={{flexDirection:"row",height:rulerHeight,backgroundColor:"#1b1c21",borderBottomWidth:1,borderColor:edge}}>
     <View style={{...row,width:header,paddingHorizontal:13,justifyContent:"space-between",borderRightWidth:1,borderColor:edge}}>
-      <Text style={{...label,letterSpacing:.65}}>{"KÊNH  /  "+String(m.tracks().length).padStart(2,"0")}</Text>
-      <Action id="add-track" title="Thêm WAV" icon="add" disabled={m.tracks().length>=16} run={p.add}/>
+      <If when={hasWav()} else={
+        <Text style={{...label,letterSpacing:.65}}>{"KÊNH  /  "+String(m.tracks().length).padStart(2,"0")}</Text>}>
+        <Action id="snap" title={p.snap?"Bám phách · Bật":"Bám phách · Tắt"} selected={p.snap}
+          hint="Bám phách khi kéo ngang WAV" run={p.toggleSnap}/>
+      </If>
+      <Action id="add-track" title={hasWav()?"WAV":"Thêm WAV"} hint="Thêm WAV" icon="add"
+        disabled={m.tracks().length>=16} run={p.add}/>
     </View>
     <Canvas testID="ruler" accessibilityLabel={"Thước ô nhịp và thời gian · "+m.project()!.bars+" ô, "+
       seconds(total(m.project()!))+(m.preview()?". Nhấn để tua.":". Dựng thử để bật tua.")}
@@ -68,13 +76,16 @@ function Ruler(p:{m:Session;add:()=>void}) {
   </View>;
 }
 
-function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)=>void}) {
+function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)=>void;
+  snap:boolean;panel:boolean;layout:number}) {
   const m=p.m, t=()=>p.t, project=()=>m.project()!;
   const selected=()=>m.current()?.id===t().id;
   const active=()=>!t().mute && (t().solo || !m.tracks().some(k=>k.solo));
   const color=()=>tint(t().instrument);
   const wav=()=>t().instrument==="wav";
   const span=computed(()=>clipSpan(project(),t(),m.currentBounce()?m.report():null));
+  const drag=clipDrag(m,t,span,()=>p.snap,()=>p.layout,()=>p.panel);
+  const ghost=()=>drag.frame()??0;
   // NSH state snapshots replace the whole project even when only one fader
   // changed. Keep at most one immutable set of synth onsets per visible lane.
   let key="",last:ReturnType<typeof score>=[];
@@ -120,10 +131,16 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
         </View>
       </If>
     </View>
-    <Button testID={"region-"+t().id} selected={selected()} onPress={choose} focusVisibleStyle={focus}
+    <View testID={"region-"+t().id} role="button" accessibilityState={{selected:selected()}}
+      onPress={e=>{if(drag.canClick(e.clickCount)) choose();}} focusVisibleStyle={focus}
+      onLayout={e=>drag.size(e.bounds.size.width,e.bounds.size.height)}
+      onTouchStart={drag.down} onTouchMove={drag.move} onTouchEnd={drag.up} onTouchCancel={drag.cancel}
+      onMouseMove={e=>drag.hover(e.position.x,e.position.y)} onMouseLeave={()=>drag.over.set(false)}
       accessibilityLabel={t().name+". "+info()+(active()?".":". Đang tắt.")}
-      style={{flex:1}} hoverStyle={{backgroundColor:"#ffffff09"}}>
-      <Canvas style={{...fill,opacity:active()?1:.4}} draw={(c,s)=>{
+      accessibilityHint={wav()?"Kéo ngang để đổi thời điểm vào hoặc nhấn để chỉnh kênh.":"Nhấn để chỉnh kênh."}
+      style={{flex:1,cursor:drag.frame()!==null?"grabbing":drag.over()?"grab":"pointer"}}
+      hoverStyle={{backgroundColor:"#ffffff09"}}>
+      <Canvas style={{...fill,pointerEvents:"none",opacity:drag.frame()!==null ? .35 : active()?1:.4}} draw={(c,s)=>{
         const w=s.width, h=s.height, r=span(), fg=color(), left=w*r.start/r.total;
         const width=w*(r.count??0)/r.total;
         const top=5, bottom=h-5, area=bottom-top;
@@ -169,7 +186,23 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
         c.strokeStyle=fg+(selected()?"ff":"99"); c.lineWidth=1;
         c.strokeRect(left+.5,top+.5,width-1,area-1); c.restore();
       }}/>
-    </Button>
+      <If when={drag.frame()!==null}>
+        <Canvas style={{...fill,pointerEvents:"none"}} draw={(c,s)=>{
+          const start=ghost(), length=ghostCount(project(),t(),m.currentBounce()?m.report():null,start);
+          const x=Math.min(s.width-1,Math.floor(s.width*start/span().total));
+          const w=s.width*(length??0)/span().total;
+          if(w>=1) {
+            c.fillStyle="#e790be45"; c.fillRect(x,5,w,s.height-10);
+            c.strokeStyle=tint("wav"); c.strokeRect(x+.5,5.5,w-1,s.height-11);
+          }
+          c.fillStyle=ink; c.fillRect(x,3,1,s.height-6);
+        }}/>
+        <Text testID={"ghost-"+t().id} style={{position:"absolute",left:10,top:10,pointerEvents:"none",
+          ...mono,color:ink,backgroundColor:"#311e30",paddingHorizontal:8,paddingVertical:4,borderRadius:4}}>
+          {"Vào "+seconds(ghost())+(p.snap?"  ·  Bám phách":"  ·  Tự do")}
+        </Text>
+      </If>
+    </View>
   </View>;
 }
 
@@ -246,22 +279,26 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
   </View>;
 }
 
-export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;mixer:()=>void}) {
-  const m=p.m, viewport=signal(400);
+export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;mixer:()=>void;
+  snap:boolean;toggleSnap:()=>void;panel:boolean}) {
+  const m=p.m, viewport=signal(400), layout=signal(0);
+  const invalidate=()=>layout.update(i=>i+1);
   const height=()=>Math.max(81,Math.min(148,Math.floor((viewport()-34)/Math.max(4,m.tracks().length))));
-  return <View testID="arrangement" style={{flex:1}}>
+  return <View testID="arrangement" style={{flex:1}} onLayout={invalidate}
+    onKeyDown={e=>{if(e.key==="Escape") invalidate();}}
+    onTouchStartCapture={e=>{if(e.touches.length>1) invalidate();}}>
     <View style={{maxHeight:144}}><Scroll><ClipWarning m={m}/></Scroll></View>
     <View style={{flex:1}}>
-      <Ruler m={m} add={p.add}/>
-      <Scroll testID="lane-scroll" style={{flex:1}} onLayout={e=>viewport.set(e.bounds.size.height)}>
+      <Ruler m={m} add={p.add} snap={p.snap} toggleSnap={p.toggleSnap}/>
+      <Scroll testID="lane-scroll" style={{flex:1}} onLayout={e=>viewport.set(e.bounds.size.height)} onScroll={invalidate}>
         <Each of={m.tracks()} key={t=>t.id}>{(t,i)=>
-          <Lane m={m} t={t()} index={i()} height={height()} choose={p.choose}/>
+          <Lane m={m} t={t()} index={i()} height={height()} choose={p.choose} panel={p.panel} snap={p.snap} layout={layout()}/>
         }</Each>
         <View style={{...row,height:34,paddingHorizontal:13,gap:13}}>
           <Text style={{fontSize:11,color:soft,width:header-13}}>M · Tắt tiếng      S · Solo</Text>
           <Text style={{fontSize:11,color:soft,flex:1,numberOfLines:1}}>
-            {(m.preview()?"Nhấn thước để tua. ":"")+(m.tracks().some(t=>t.instrument!=="wav")?
-              "Dấu trên kênh Synth là thời điểm bắt đầu nốt.":"Chọn kênh WAV để chỉnh vị trí, cắt clip hoặc đặt fade.")}
+            {(m.preview()?"Nhấn thước để tua. ":"")+(m.tracks().some(t=>t.instrument==="wav")?
+              "Kéo ngang clip hoặc vạch vào WAV để đổi vị trí.":"Dấu trên kênh Synth là thời điểm bắt đầu nốt.")}
           </Text>
         </View>
       </Scroll>
