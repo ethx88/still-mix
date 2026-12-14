@@ -51,4 +51,11 @@ test("NSH → local API → mixer → preview transport and master export",async
   expect(app.audio().at(-1)?.command).toBe("close");
   expect(app.enabled("id:play")).toBe(false);
   expect(app.shows("id:view-output")).toBe(false);
+  await app.press("id:undo");
+  await app.waitFor("Chưa có bản nghe thử cho r6");
+  expect(app.accessibility("id:solo-guitar")?.selected).toBe(true);
+  await app.press("id:redo");
+  await app.waitFor("Chưa có bản nghe thử cho r7");
+  expect(app.accessibility("id:solo-guitar")?.selected).toBe(false);
+  expect(app.enabled("id:redo")).toBe(false);
 });

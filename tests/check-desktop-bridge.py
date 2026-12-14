@@ -762,5 +762,65 @@ runpy.run_module("service.httpd",run_name="__main__")
             finally:
                 stop(service)
 
+    def test_reversing_mix_edit_restores_exact_wav_and_honors_mcp_revision(self):
+        with TemporaryDirectory(prefix="Stillmix-history-qa-") as d:
+            project=Path(d)/"project"
+            self.token=secrets.token_hex(32)
+            service=start_service(project,self.token,new_empty=True)
+            try:
+                self.base=f"http://127.0.0.1:{await_port(service)}"
+                state=self.json_request("/api/state")
+                state=self.json_request("/api/mix",{"revision":state["revision"],
+                    "trackId":"master","changes":{"bpm":200,"bars":1}})
+                src=project/"Inputs"/"Take.wav"
+                with wave.open(str(src),"wb") as f:
+                    f.setparams((2,2,48000,0,"NONE","not compressed"))
+                    f.writeframes(struct.pack("<hh",1200,4200)*4800)
+                original=sha256(src.read_bytes()).digest()
+                state=self.json_request("/api/import",{"revision":state["revision"],"name":src.name})
+                clip=state["project"]["tracks"][0]
+                stem=clip["id"]
+                old={k:clip[k] for k in ("pan","gainDb")}
+                edit={"pan":-1,"gainDb":-13}
+
+                def mix(revision, changes):
+                    return self.json_request("/api/mix",{"revision":revision,"trackId":stem,"changes":changes})
+
+                def wav_at(revision):
+                    self.json_request("/api/preview",{"revision":revision})
+                    result=self.done("preview")
+                    return result,self.media(result["previewUrl"])
+
+                before,wav=wav_at(state["revision"])
+                applied=mix(before["revision"],edit)
+                self.assertEqual(applied["revision"],before["revision"]+1)
+                self.assertIsNone(applied["previewUrl"])
+                changed,other=wav_at(applied["revision"])
+                self.assertNotEqual(wav,other)
+                with wave.open(io.BytesIO(other),"rb") as f:
+                    f.setpos(240)
+                    one=f.readframes(1)
+                    self.assertNotEqual(one[:3],bytes(3))
+                    self.assertEqual(one[3:],bytes(3))
+                reverted=mix(changed["revision"],old)
+                self.assertEqual(reverted["revision"],changed["revision"]+1)
+                restored,again=wav_at(reverted["revision"])
+                self.assertEqual(again,wav)
+                self.assertEqual(restored["report"],before["report"])
+                repeat=mix(restored["revision"],edit)
+                self.assertEqual(wav_at(repeat["revision"])[1],other)
+                peer=self.stdio(project,["--allow-edits"],[("tools/call",{"name":"set_mix",
+                    "arguments":{"trackId":stem,"revision":repeat["revision"],"changes":{"gainDb":-2}}})])
+                self.assertNotIn("error",peer[2],peer)
+                with self.assertRaises(HTTPError) as conflict:
+                    mix(repeat["revision"],old)
+                self.assertEqual(conflict.exception.code,409)
+                now=self.json_request("/api/state")
+                self.assertEqual(now["project"]["tracks"][0]["gainDb"],-2)
+                self.assertEqual(now["revision"],repeat["revision"]+1)
+                self.assertEqual(sha256(src.read_bytes()).digest(),original)
+            finally:
+                stop(service)
+
 if __name__=="__main__":
     unittest.main()

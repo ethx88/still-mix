@@ -11,6 +11,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Nguồn thử là âm thanh tổng hợp, không chứa bản ghi người dùng. Hỗ trợ stem WAV có sẵn qua đường dẫn tương đối trong dự án khi đã xác minh. Không hứa chọn file hoặc nhập thêm định dạng nếu đường đó chưa qua kiểm thử.
 - WAV 48 kHz, 24-bit PCM cho master. Xem trước và xuất đều dùng cùng tham số phối. Track WAV có thể đặt mốc bắt đầu tuyệt đối và chỉnh mờ riêng ở đầu và cuối; việc này không cắt tệp gốc, đổi tốc độ hoặc cho thay vị trí đoạn trong nguồn. Giao diện nói rõ khi cần dựng lại, không mô tả pipeline offline là hiệu ứng trực tiếp.
 - Giao diện NSH có không gian cho danh sách dự án/tài liệu, track và master. PRD, nhật ký và công việc mở trong cùng ứng dụng; bản đầu là tài liệu đọc, nguồn Markdown đi cùng mã.
+- Hoàn tác và làm lại tối đa 20 lần chỉnh mix đã lưu trong phiên đang mở, gồm các cặp mốc cắt và fade. Không hoàn tác thêm/gỡ track; làm mới lịch sử khi cấu trúc dự án hoặc revision bên ngoài thay đổi.
 - MCP qua stdio có phạm vi **một dự án local**. Mặc định chỉ đọc nếu có ranh giới này; sửa/xuất cần người dùng cho phép trong cấu hình hoặc qua hành động rõ ràng. Không có lệnh shell tự do, không gửi âm thanh ra mạng, không dùng token của app ở nơi khác. Skill nói rõ lúc nào dùng từng công cụ và các giới hạn.
 
 ## Hướng giao diện

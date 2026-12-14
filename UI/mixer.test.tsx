@@ -614,3 +614,188 @@ test("bars: 256 s placement accepts the final frame and does not expand the sepa
   expect(app.enabled("id:trim-save")).toBe(true);
   expect(edits().length).toBe(5);
 });
+
+test("history: compact toolbar, confirmed changes only, exact inverse, redo then branch",async()=>{
+  const app=await fixture();
+  await app.setViewport(1024,660);
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  for(const id of ["undo","redo","preview","export","heading"]) expect(app.layout("id:"+id)?.clipped).toBe(false);
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.enabled("id:redo")).toBe(false);
+  await app.press("id:mute-drums");
+  await app.press("id:flat"); // Only pan and send differ from the neutral values.
+  await app.press("id:undo");
+  expect(edits()[2]).toEqual({revision:9,trackId:"guitar",changes:{pan:.12,send:.2}});
+  expect(app.enabled("id:undo")).toBe(true);
+  expect(app.enabled("id:redo")).toBe(true);
+  await app.press("id:redo");
+  expect(edits()[3]).toEqual({revision:10,trackId:"guitar",changes:{pan:0,send:0}});
+  await app.press("id:undo");
+  await app.press("id:undo");
+  expect(edits()[5]).toEqual({revision:12,trackId:"drums",changes:{mute:false}});
+  expect(app.enabled("id:undo")).toBe(false);
+  await app.press("id:redo");
+  expect(app.accessibility("id:mute-drums")?.selected).toBe(true);
+  await app.press("id:bpm-up");
+  expect(app.enabled("id:redo")).toBe(false);
+  await app.press("id:undo");
+  expect(edits().at(-1)).toEqual({revision:15,trackId:"master",changes:{bpm:96}});
+});
+
+test("history: WAV trim endpoints stay paired and absent frame fields restore to zero",async()=>{
+  const app=await fixture(withStem());
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  await app.press("id:select-stem");
+  await app.press("id:start-later");
+  await app.press("id:wav-trim");
+  await app.type("id:trim-out","0.125");
+  expect(edits().length).toBe(1);
+  await app.press("id:trim-save");
+  await app.press("id:undo");
+  expect(edits()[2]).toEqual({revision:9,trackId:"stem",changes:{trimInFrame:0,trimOutFrame:0}});
+  expect(app.value("id:trim-out")).toBe("");
+  await app.press("id:undo");
+  expect(edits()[3]).toEqual({revision:10,trackId:"stem",changes:{startFrame:0}});
+  await app.press("id:redo");
+  await app.press("id:redo");
+  expect(edits()[5]).toEqual({revision:12,trackId:"stem",changes:{trimInFrame:0,trimOutFrame:6000}});
+  expect(app.value("id:trim-out")).toBe("0,125");
+});
+
+test("history: rejected reversal, failed new edit and no-op keep the existing stacks",async()=>{
+  const data=state();
+  let reject=false;
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":(q:StubRequest)=>{
+      if(reject) return {status:400,body:{error:"Không lưu được."}};
+      const body=JSON.parse(q.body!), t=data.project.tracks[0];
+      if(JSON.stringify({...t,...body.changes})!==JSON.stringify(t)) {
+        Object.assign(t,body.changes);data.revision++;
+      }
+      return {body:data};
+    }}});
+  await app.press("id:flat");
+  await app.press("id:mute-guitar");
+  reject=true;
+  await app.press("id:undo");
+  expect(app.enabled("id:redo")).toBe(false);
+  expect(app.accessibility("id:mute-guitar")?.selected).toBe(true);
+  reject=false;
+  await app.press("id:undo");
+  expect(app.enabled("id:redo")).toBe(true);
+  await app.press("id:flat"); // Already flat, same revision.
+  reject=true;
+  await app.press("id:solo-guitar");
+  expect(app.enabled("id:redo")).toBe(true);
+  reject=false;
+  await app.press("id:redo");
+  expect(app.accessibility("id:mute-guitar")?.selected).toBe(true);
+  await app.press("id:undo");
+  await app.press("id:undo");
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.texts()).toContain("R 12");
+});
+
+test("history: conflict or observed external revision clears both stacks without resubmitting",async()=>{
+  const data=state();
+  let conflict=false;
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":(q:StubRequest)=>{
+      const body=JSON.parse(q.body!);
+      data.revision++;
+      if(conflict) { data.project.bpm=123;return {status:409}; }
+      Object.assign(data.project,body.changes);
+      return {body:data};
+    }}});
+  await app.press("id:bpm-up");
+  await app.press("id:bars-up");
+  await app.press("id:undo");
+  expect(app.enabled("id:redo")).toBe(true);
+  conflict=true;
+  await app.press("id:undo");
+  expect(app.shows("123 BPM")).toBe(true);
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.enabled("id:redo")).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(4);
+  conflict=false;
+  await app.press("id:bpm-up");
+  await app.press("id:bars-up");
+  await app.press("id:undo");
+  data.project.bpm=105; data.revision++;
+  await app.press("id:refresh");
+  expect(app.shows("105 BPM")).toBe(true);
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.enabled("id:redo")).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(7);
+});
+
+test("history: structural imports and removals are not replayable",async()=>{
+  const data=state();
+  const stem={...data.project.tracks[0],id:"stem",name:"Stem",instrument:"wav",file:"Inputs/Stem.wav"};
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":(q:StubRequest)=>{
+      Object.assign(data.project,JSON.parse(q.body!).changes);
+      data.revision++;return {body:data};
+    },
+    "POST */api/import":()=>{data.project.tracks.push(stem);data.revision++;return {body:data};},
+    "POST */api/remove":()=>{data.project.tracks.pop();data.revision++;return {body:data};}
+  }});
+  await app.press("id:bpm-up");
+  await app.press("id:nav-sources");
+  await app.press("id:import-Stem.wav");
+  await app.press("id:nav-mix");
+  expect(app.enabled("id:undo")).toBe(false);
+  await app.press("id:bpm-up");
+  await app.press("id:undo");
+  expect(app.enabled("id:redo")).toBe(true);
+  await app.press("id:nav-sources");
+  await app.press("id:remove-Stem.wav");
+  await app.press("id:nav-mix");
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.enabled("id:redo")).toBe(false);
+});
+
+test("history: retains only the latest 20 confirmed edits",async()=>{
+  const app=await fixture();
+  for(let i=0;i<22;i++) await app.press("id:bpm-up");
+  for(let i=0;i<20;i++) await app.press("id:undo");
+  expect(app.shows("98 BPM")).toBe(true);
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.enabled("id:redo")).toBe(true);
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(42);
+});
+
+test("history: render locks both buttons and a successful undo invalidates playing audio",async()=>{
+  const data=state();
+  let rendered=false;
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>({body:rendered?{...data,previewUrl:host+"/media/fixture.wav"}:data}),
+    "POST */api/mix":(q:StubRequest)=>{
+      Object.assign(data.project,JSON.parse(q.body!).changes);
+      data.revision++; return {body:data};
+    },
+    "POST */api/preview":()=>({body:{...data,job:{state:"running",kind:"preview",message:""}}})
+  }});
+  await app.press("id:bpm-up");
+  await app.press("id:bpm-up");
+  await app.press("id:undo");
+  expect(app.enabled("id:undo")).toBe(true);
+  expect(app.enabled("id:redo")).toBe(true);
+  await app.press("id:preview");
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.enabled("id:redo")).toBe(false);
+  rendered=true;
+  await app.press("id:refresh");
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  rendered=false;
+  await app.press("id:undo");
+  expect(app.audio().at(-1)?.command).toBe("close");
+  expect(app.enabled("id:play")).toBe(false);
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.enabled("id:redo")).toBe(true);
+  expect(app.shows("96 BPM")).toBe(true);
+});
