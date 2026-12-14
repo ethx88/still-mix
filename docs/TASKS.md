@@ -32,7 +32,8 @@
 - [x] 0.1.19: màn Dựng đa track mặc định, thước và playhead chung, giữ Bàn mix riêng, chọn và chỉnh kênh thật.
 - [x] 0.1.20: kéo ngang WAV bằng hình xem trước cục bộ, tùy chọn bám phách và một lần Undo cho mỗi lượt kéo.
 - [x] 0.1.21: cắt mép WAV trực tiếp, hoàn tác một lần cho mỗi lượt, không nhầm mép bài với mép clip.
-- [ ] Tạo dạng sóng riêng từng clip từ PCM thật, không quét lại khi chỉ tua.
+- [x] 0.1.22: hiển thị dạng sóng PCM gốc theo yêu cầu cho clip WAV đang chọn, không quét khi chỉ tua.
+- [ ] Đo cách vẽ dạng sóng cho clip dài hoặc nhiều clip mà không làm chậm phát/dựng.
 - [ ] Đối chiếu bằng tai trên thiết bị thật, đo độ trễ và xem xét tùy biến ngưỡng/tỉ lệ sau khi có phản hồi.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.

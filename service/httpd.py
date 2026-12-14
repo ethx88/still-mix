@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from engine.mixer import RenderCancelled
 from engine.project import require_tracks
-from . import meter
+from . import clip_peaks, meter
 from .preflight import ClipPreflight
 from .project import Conflict, Store, _directory, _regular, check_revision, fields
 
@@ -44,6 +44,8 @@ class Session:
         self.closing = threading.Event()
         self.worker = None
         self.preflight = ClipPreflight()
+        self.peaks_gate = threading.Lock()
+        self.peaks = self.peaks_track = None
         self.receipt = self.media = self.snap = None
         self.export_receipt = self.measurement = None
         self.measurement_available = meter.trusted_ffmpeg() is not None  # No process launch.
@@ -153,6 +155,45 @@ class Session:
                 self.measurement = None
                 self.job = {"state": "error", "kind": "measure", "message": message}
 
+    def source_peaks(self, body):
+        fields(body, "revision", "trackId")
+        check_revision(body["revision"])
+        track_id = body["trackId"]
+        if not isinstance(track_id, str) or not 1 <= len(track_id) <= 64:
+            raise ValueError("Mã kênh không hợp lệ.")
+        if not self.peaks_gate.acquire(blocking=False):
+            raise Conflict("Đang đọc dạng sóng nguồn.")
+        try:
+            with self.lock:
+                self.refresh()
+                snap, worker = self.snap, self.worker
+                if self.closed or self.job["state"] == "running" or body["revision"] != snap.revision:
+                    raise Conflict("Phiên đang bận hoặc dự án đã đổi.")
+                item = clip_peaks.select(snap, track_id)
+                if item is None:
+                    raise ValueError("Không có clip WAV đang hoạt động cho kênh này.")
+                old = self.peaks
+                self.peaks_track = None
+
+            def cancelled():
+                return self.closed or self.worker is not worker or self.snap != snap
+
+            try:
+                result = old if old and old.matches(item) else clip_peaks.read(self.store.root, item, cancelled)
+            except (Conflict, RenderCancelled):
+                raise
+            except (ValueError, OSError):
+                raise ValueError("Không đọc được dạng sóng nguồn WAV.") from None
+            with self.lock:
+                self.refresh()
+                if cancelled():
+                    raise Conflict("Phiên đang bận hoặc dự án đã đổi.")
+                self.peaks, self.peaks_track = result, track_id if result else None
+                return {"revision": snap.revision,
+                        "sourcePeaks": result.wire(item) if result else None}
+        finally:
+            self.peaks_gate.release()
+
     def api(self, op=None, body=None):
         with self.lock:
             if self.closed:
@@ -189,9 +230,15 @@ class Session:
             state = {**self.snap.wire(), "inputs": self.store.available(), "job": self.job,
                      "previewUrl": f"http://{self.host}{self.media}" if self.media else None,
                      "exportPath": self.export, "report": self.report,
-                     "measurementAvailable": self.measurement_available,
+                     "measurementAvailable": self.measurement_available, "sourcePeaksAvailable": True,
                      "exportId": self.export_receipt.export_id if self.export_receipt else None,
                      "measurement": self.measurement}
+            if self.peaks is not None and self.peaks_track is not None:
+                item = clip_peaks.select(self.snap, self.peaks_track)
+                if self.peaks.matches(item):
+                    state["sourcePeaks"] = self.peaks.wire(item)
+                elif item is None or item.asset != self.peaks.source.asset:
+                    self.peaks = self.peaks_track = None
             tails = self.preflight.tails(self.store, self.snap, self.closing.is_set)
             if tails is not None:
                 state["preflightTails"] = tails
@@ -292,7 +339,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, s.api())
         if self.command == "POST" and self.path in (
                 "/api/mix", "/api/preview", "/api/export", "/api/measure",
-                "/api/import", "/api/import-batch", "/api/remove"):
+                "/api/import", "/api/import-batch", "/api/remove", "/api/clip-peaks"):
             if (self.headers.get_content_type() != "application/json"
                     or self.headers.get("Transfer-Encoding") is not None
                     or len(self.headers.get_all("Content-Length", [])) != 1):
@@ -301,6 +348,8 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < count <= 16 * 1024:
                 return self.reply(413, {"error": "Invalid request size"})
             body = json.loads(self.rfile.read(count).decode("utf-8"))
+            if self.path == "/api/clip-peaks":
+                return self.reply(200, s.source_peaks(body))
             return self.reply(200, s.api(self.path[5:], body))
         self.reply(404, {"error": "Unknown endpoint"})
 

@@ -1,4 +1,4 @@
-# Stillmix 0.1.21 · bản thử NSH
+# Stillmix 0.1.22 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -16,6 +16,10 @@ Chỉ chọn một thư mục dự án bạn muốn Stillmix đọc/ghi, không 
 2. Dựng bản nghe thử từ thiết lập hiện tại trước khi nghe. Khi chỉnh tiếp, dựng lại thay vì nghe nhầm bản cũ.
 3. Xuất file master WAV 48 kHz, 24-bit, stereo vào `Exports/` trong dự án. Bản nghe thử nằm trong `Previews/`; không thay thế file nguồn. Nếu bản nghe thử và dữ liệu chưa đổi trong phiên đó, **Xuất** sao chép đúng bản đã dựng vào tệp mới, không chạy lại bộ trộn. Nếu thư mục xuất hoặc ổ chứa phần dựng tạm không đủ chỗ, app báo trước khi dựng; không cần giải phóng dung lượng để lấy lại bản xuất cũ, tệp cũ vẫn còn.
 4. Với stem ngoài, dùng một tệp **PCM WAV 44,1 / 48 / 96 kHz**, mono/stereo, 16/24/32-bit trong `Inputs/` của dự án đã chọn. Giữ nguyên tệp nguồn; khi dựng, tệp khác 48 kHz được chuyển về 48 kHz. Chọn kênh WAV trong **Bàn mix** để đặt thời điểm vào, hoặc mở tab **Fade** để tăng/giảm âm lượng dần trong tối đa một giây, rồi dựng lại bản nghe thử. Tab **Cắt clip** giữ một khoảng từ/đến tính theo giây của tệp nguồn; không tự dời điểm clip vào bản phối. Bỏ trống mốc cuối để lấy tới hết WAV, hoặc dùng **Bỏ cắt** để lấy lại toàn bộ. Không thay đổi tệp nguồn; nếu bật vang, đuôi vang vẫn có thể còn. Đây chưa phải trình nhập đa định dạng hay thu trực tiếp. Đổi tần số nhiều stem cùng lúc có thể làm bước dựng lâu hơn.
+
+## Dạng sóng nguồn trên timeline
+
+Chọn một clip WAV đang hoạt động và bấm **Đọc dạng sóng nguồn** ở bảng bên phải. App đọc các đỉnh PCM thật của phần đang đặt trong bản phối, trước đổi tần số và các hiệu ứng. Đây không phải mức âm lượng sau mix. Không cần dựng thử để xem dạng sóng; nếu chưa dựng thì vùng này chỉ hiển thị và vạch bắt đầu vẫn là điểm kéo. Bản đầu chỉ đọc một clip chọn, phần có mẫu tối đa 16 giây. Chọn hoặc tua tự nó không quét âm thanh, không đổi tệp nguồn hay bản phối.
 
 ## Độ dài bản phối
 

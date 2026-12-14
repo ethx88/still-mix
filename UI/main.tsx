@@ -347,7 +347,7 @@ function App() {
             <EmptyWorkspace m={m} open={()=>navigate("sources")}/>
           </If>
           <If when={page()==="arrange" && m.tracks().length>0}>
-            <Arrangement m={m} snap={snap()} toggleSnap={()=>snap.set(!snap())} panel={panel()} choose={choose} add={()=>navigate("sources")} mixer={()=>navigate("mix")}/>
+            <Arrangement m={m} sourcePeaks={m.sourcePeaks()} snap={snap()} toggleSnap={()=>snap.set(!snap())} panel={panel()} choose={choose} add={()=>navigate("sources")} mixer={()=>navigate("mix")}/>
           </If>
           <If when={page()==="mix" && m.tracks().length>0}><Mixer m={m} choose={choose}/></If>
           <If when={page()==="sources" && !!m.project()}>
@@ -361,7 +361,21 @@ function App() {
             <If when={workspace() && !!m.current()}>
               <Scroll testID="inspector-scroll" style={{flex:1}} contentStyle={{paddingBottom:14}}>
                 <Inspector m={m} t={m.current()!}/>
-                <If when={page()==="arrange"}><SelectionInfo m={m} t={m.current()!}/></If>
+                <If when={page()==="arrange"}>
+                  <SelectionInfo m={m} t={m.current()!}/>
+                  <If when={m.current()?.instrument==="wav" && m.state()?.sourcePeaksAvailable===true}>
+                    <View style={{paddingHorizontal:15,gap:5}}>
+                      <Action id="load-source-peaks" title={m.peaksBusy()?"Đang đọc…":"Đọc dạng sóng nguồn"}
+                        disabled={m.locked() || m.peaksBusy() || !!m.current()?.mute ||
+                          (m.tracks().some(t=>t.solo) && !m.current()?.solo)}
+                        run={()=>{void m.loadSourcePeaks();}}/>
+                      <If when={m.sourcePeaksNote()}>
+                        <Text testID="source-peaks-note" accessibilityLiveRegion="polite"
+                          style={{color:soft,fontSize:11}}>{m.sourcePeaksNote()}</Text>
+                      </If>
+                    </View>
+                  </If>
+                </If>
               </Scroll>
             </If>
             <Master m={m}/>
