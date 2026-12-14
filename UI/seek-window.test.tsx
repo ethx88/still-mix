@@ -1,0 +1,174 @@
+import { expect, open, test, type OpenOptions } from "nsh/test";
+import { bridgePort } from "./connection";
+import type { Track, Report } from "./session";
+
+const opts:OpenOptions={platform:"linux",width:1024,height:660,colorScheme:"dark"};
+const key:Track={id:"keys",name:"Keys",instrument:"wav",file:"Inputs/Keys.wav",startFrame:162081,
+  mute:false,solo:false,pan:0,gainDb:-3,lowDb:0,highDb:0,send:0};
+const project={name:"Cue",bars:4,bpm:96,masterDb:-3,tracks:[key]};
+const report:Report={frames:480000,duration:10,sampleRate:48000,channels:2,bits:24,peakDb:-16,
+  peaks:Array(96).fill(.25),clippedSamples:0,reductionDb:0,overSamples:0,
+  tracks:[{id:"keys",startFrame:162081,active:true,sourceFrames:9600,placedFrames:9600,paddedFrames:470400,peakDb:-14}]};
+const previewUrl="http://127.0.0.1:"+bridgePort+"/media/Stillmix-preview-r7-aaaaaaaaaaaa.wav?token="+"b".repeat(64);
+const previewId="c".repeat(32);
+const state={revision:7,project,inputs:["Keys.wav"],job:{state:"idle",kind:null,message:""},
+  report,previewUrl,rangePreviewId:previewId,rangeExportAvailable:true,exportPath:null};
+const cue="id:seek-window", zoom="id:zoom-clip", start=151881;
+const launch=(patch:object={})=>open("./main.tsx",{...opts,network:{"GET */api/state":{body:{...state,...patch}}}});
+
+test("whole song has no cue; an exact sample request on a stopped preview never auto-plays and follows the current pan",async()=>{
+  const app=await launch();
+  await app.waitFor(zoom);
+  expect(app.shows(cue)).toBe(false);
+  expect(app.shows("Lặp cả bài")).toBe(true);
+  await app.press(zoom);
+  expect(app.shows("16×")).toBe(true);
+  expect(app.shows("Mẫu [151881, 181881)")).toBe(true);
+  expect(app.accessibility(cue)?.label).toContain("00:03,164, mẫu 151881");
+  await app.press(cue);
+  await app.waitUntil(()=>app.audio().some(a=>a.command==="seek"));
+  const seeks=()=>app.audio().filter(a=>a.command==="seek");
+  expect(seeks().length).toBe(1);
+  expect(Math.abs(seeks()[0].position!*48000-start)).toBeLessThan(.001);
+  expect(app.shows("00:03 / 00:10")).toBe(true);
+  expect(app.shows("Phát")).toBe(true);
+  expect(app.shows("Mẫu [151881, 181881)")).toBe(true);
+  await app.press("id:pan-right");
+  expect(app.accessibility(cue)?.label).toContain("00:03,476, mẫu 166881");
+  expect(seeks().length).toBe(1);
+  await app.press(cue);
+  await app.waitUntil(()=>seeks().length===2);
+  expect(Math.abs(seeks()[1].position!*48000-(start+15000))).toBeLessThan(.001);
+  await app.press("id:zoom-all");
+  expect(app.shows(cue)).toBe(false);
+  expect(app.audio().some(a=>a.command==="resume")).toBe(false);
+  expect(app.requests().map(q=>q.method)).toEqual(["GET","GET","GET"]);
+});
+
+test("playing and paused: one cue each, no player recreation, no toggle, no loop-range emulation",async()=>{
+  const app=await launch();
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press("id:loop");
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  await app.press("id:ruler",{position:{x:320,y:12}});
+  const calls=app.audio().length;
+  await app.press(cue);
+  await app.waitUntil(()=>app.audio().length>calls);
+  expect(app.audio().slice(calls).map(x=>x.command)).toEqual(["seek"]);
+  expect(Math.round(app.audio().at(-1)!.position!*48000)).toBe(start);
+  expect(app.shows("Tạm dừng")).toBe(true);
+  expect(app.accessibility("id:loop")?.selected).toBe(true);
+  await app.press("id:zoom-player");
+  expect(app.shows("Mẫu [136881, 166881)")).toBe(true);
+  await app.press("id:play");
+  await app.waitFor("Phát");
+  await app.press(cue);
+  await app.waitUntil(()=>app.audio().at(-1)?.command==="seek");
+  expect(Math.round(app.audio().at(-1)!.position!*48000)).toBe(136881);
+  expect(app.audio().slice(calls).map(a=>a.command)).toEqual(["seek","pause","seek"]);
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+});
+
+test("cancel on identity/revision/preview change, not merely duration; busy and unverified sources cannot cue",async()=>{
+  for(const changed of [{previewUrl:null,report:null},{revision:8},
+    {rangePreviewId:"d".repeat(32)},{previewUrl:previewUrl.replace("aaaaaaaaaaaa","bbbbbbbbbbbb")},
+    {report:{...report,bits:16}},{job:{state:"running",kind:"export",message:""}}]) {
+    let checks=0;
+    const app=await open("./main.tsx",{...opts,network:{
+      "GET */api/state":()=>({body:++checks===1?state:{...state,...changed}})
+    }});
+    await app.waitFor(zoom);
+    await app.press(zoom);
+    await app.press(cue);
+    await app.waitUntil(()=>checks>1 && app.enabled("id:refresh"));
+    expect(app.audio()).toEqual([]);
+    expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  }
+  for(const invalid of [{rangePreviewId:null},{previewUrl:null},{report:null},{rangeExportAvailable:false}]) {
+    const app=await launch(invalid);
+    await app.waitFor(zoom); await app.press("id:zoom-in");
+    expect(app.shows(cue) && app.enabled(cue)).toBe(false);
+    expect(app.audio()).toEqual([]);
+  }
+});
+
+test("pan and restore, leave the timeline or stop while rechecking: no late seek",async()=>{
+  for(const key of ["pan","nav-mix","stop"]) {
+    let checks=0;
+    const app=await open("./main.tsx",{...opts,network:{
+      "GET */api/state":()=>({body:state,delay:++checks===1?0:500})
+    }});
+    await app.waitFor(zoom);
+    await app.press(zoom);
+    await app.press(cue);
+    expect(app.enabled(cue)).toBe(false);
+    if(key==="pan") {await app.press("id:pan-left");await app.press("id:pan-right");}
+    else await app.press("id:"+key);
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+    expect(app.audio()).toEqual([]);
+    expect(app.requests().map(q=>q.method)).toEqual(["GET","GET"]);
+  }
+});
+
+test("compact and wide: maximum bar/tempo settings while playing; cue, overview, zoom and full-song loop stay distinct",async()=>{
+  const total=3686400;
+  const app=await launch({project:{...project,bpm:200,bars:64},report:{...report,frames:total,duration:total/48000,
+    tracks:[{...report.tracks[0],paddedFrames:total-9600}]}});
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press("id:loop");
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  for(const [width,height] of [[1024,660],[1440,960]]) {
+    await app.setViewport(width,height);
+    for(const name of [cue,"id:cue-time","id:clock","id:play","id:loop","id:inspector","id:bars-edit","id:overview-mix","id:export-range","id:zoom-all","id:zoom-range"]) {
+      const a=app.layout(name)!;
+      if(name==="id:inspector") expect(a.x+a.width<=width-10).toBe(true);
+      expect(a.clipped).toBe(false);
+      expect(a.x+a.width<=width && a.y+a.height<=height).toBe(true);
+    }
+    const b=app.layout(cue)!, mix=app.layout("id:overview-mix")!;
+    expect(mix.y+mix.height<=b.y).toBe(true);
+    expect(b.x+b.width<=app.layout("id:overview")!.x).toBe(true);
+    expect(app.layout("id:overview")!.width).toBe(app.layout("id:ruler")!.width);
+  }
+});
+
+test("seeking does not change the subsequently submitted export boundaries",async()=>{
+  const app=await open("./main.tsx",{...opts,network:{"GET */api/state":{body:state},
+    "POST */api/export-range":{body:{...state,job:{kind:"export-range",state:"done",message:""},
+      rangeExport:{path:"/Test/Exports/Slice.wav",startFrame:start,endFrame:start+30000,previewId}}}
+  }});
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press(cue);
+  await app.waitUntil(()=>app.enabled("id:export-range"));
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  await app.press("id:export-range");
+  await app.waitFor("id:view-output");
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,previewId,startFrame:start,endFrame:start+30000}
+  ]);
+  expect(app.audio().filter(q=>q.command==="seek").length).toBe(1);
+});
+
+test("editing a bar count: tab or repeated typing remains local; no implicit cue or playback",async()=>{
+  const app=await launch();
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press("id:bars-edit");
+  await app.clear("id:bars-input");
+  await app.type("id:bars-input","33");
+  expect(app.value("id:bars-input")).toBe("33");
+  await app.keyboard.press("tab");
+  await app.keyboard.press("shift+tab");
+  expect(app.value("id:bars-input")).toBe("33");
+  expect(app.enabled("id:bars-apply")).toBe(true);
+  await app.press("id:bars-cancel");
+  expect(app.shows("4 ô nhịp")).toBe(true);
+  expect(app.requests().map(q=>q.method)).toEqual(["GET"]);
+  expect(app.audio()).toEqual([]);
+});
+

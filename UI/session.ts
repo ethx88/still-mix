@@ -221,6 +221,17 @@ export function session() {
       position.set(next);
     } catch { failAudio(); }
   }
+  // A one-shot seek on the existing player, not an A/B loop. Ask the
+  // session to recheck the preview before using a cached file. A moved
+  // view or transport action while waiting always wins over the old cue.
+  async function cueWindow(v:TimeView,stillHere:()=>boolean) {
+    const target=rangeTarget(v);
+    if(!target || locked() || starting() || peaksBusy()) return;
+    const epoch=transportEpoch, active=playing();
+    if(!await run("state") || disposed || epoch!==transportEpoch || active!==playing() ||
+       !stillHere() || target.previewId!==rangeTarget(v)?.previewId) return;
+    seek(target.startFrame/48_000);
+  }
   function repeat() {
     loop.set(!loop());
     if(player) player.loop=loop();
@@ -374,6 +385,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
+    running,rangeBusy,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;
