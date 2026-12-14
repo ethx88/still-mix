@@ -43,6 +43,14 @@ Trạng thái: `revision`, `project`, `inputs: string[]`, `job: {state, kind, me
 
 Chỉ khi bật nén, báo cáo có thêm `masterCompReductionDb`: mức giảm lớn nhất do bộ nén trong suốt bản phối (dB không âm, có thể là 0). `reductionDb` vẫn là mức giảm cố định cho toàn bản để bảo vệ đỉnh mẫu. Hai số không thay thế nhau và không phải số đo true peak. Cả hai được giữ nguyên khi xuất từ bản nghe thử còn hợp lệ. Đây là các trường chỉ đọc, không phải tham số chỉnh.
 
+## Cảnh báo đuôi clip trước khi dựng
+
+Trạng thái HTTP có thể kèm `preflightTails: [{id, frames}]`, theo thứ tự track. `frames` là số khung 48 kHz ở cuối phần WAV được chọn vượt ra ngoài bản phối. Mảng rỗng nghĩa là không có track đang hoạt động bị tràn **một phần**. Thiếu trường nghĩa là chưa xác minh được, không phải đã kiểm tra và không có vấn đề. Khi đã có báo cáo dựng còn hiệu lực, dùng báo cáo thay cho cảnh báo dự tính, không hiển thị cả hai.
+
+- Chỉ xét WAV được bật theo mute/solo. Độ dài nguồn quy đổi là `ceil(sourceFrames × 48000 / sourceRate)`. Áp dụng hai mốc cắt trong phạm vi nguồn rồi so sánh với số khung từ vị trí vào đến cuối bản phối. Chỉ cảnh báo khi còn ít nhất một khung trong bài và ít nhất một khung nằm ngoài. Không tính phần cố ý cắt, đuôi hiệu ứng hay clip nằm hoàn toàn ngoài bài. Không suy ra phần dư có tiếng hay không.
+- Dịch vụ chỉ đọc phần đầu RIFF của WAV đã liên kết trong `Inputs/`, không đọc trước mẫu PCM và không theo liên kết tệp. Bộ đọc tìm tối đa 256 khối. Trong phiên, lưu tối đa 16 độ dài hoặc trạng thái chưa biết theo tên tệp, thiết bị, inode, kích thước, mtime và ctime. Khi nguồn không đổi, không mở lại WAV để kiểm tra đuôi. Sau lần đọc mới, đối chiếu lại dự án và nguồn; bỏ kết quả nếu có thay đổi. Đổi WAV bên ngoài ứng dụng có thể đổi cảnh báo mà không tăng `revision`, nên so sánh trường này cả khi phiên bản giữ nguyên.
+- Không thêm endpoint, quyền MCP hay trường lưu trong dự án hoặc `report`. Cảnh báo không sửa nguồn hoặc chặn xuất. Xem [kiểm thử dịch vụ](tests/service_preflight_test.py).
+
 ## Đo bản xuất ngay trong ứng dụng
 
 Chỉ bấm **Đo** khi muốn kiểm tra WAV đã xuất. Không đo tự động, cài FFmpeg, chỉnh âm lượng, phát tệp hoặc gửi âm thanh ra ngoài. Đây là thao tác đọc của giao diện; không thêm quyền hay công cụ MCP.

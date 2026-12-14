@@ -31,6 +31,31 @@ export function clipTails(project:Project,report:Report):Tail[] {
   return rows;
 }
 
+// Metadata is an optional, ordered snapshot, not a partial render report.
+// Reject the whole estimate if it disagrees with the active project. The WAV
+// can exceed the song length or the trim control's 180 s limit: its ceiling
+// here is a 32-bit RIFF chunk at 16-bit mono and the lowest supported rate.
+const maxSource=Math.ceil(Math.floor(0xffffffff/2)*rate/44_100);
+export function estimatedTails(project:Project,raw:unknown):Tail[] {
+  if(!Array.isArray(raw) || !raw.length || raw.length>project.tracks.length) return [];
+  const rows:Tail[]=[], solo=project.tracks.some(t=>t.solo);
+  const song=Math.round(rate*240*project.bars/project.bpm);
+  let previous=-1;
+  for(const value of raw) {
+    if(!value || typeof value.id!=="string" || !whole(value.frames) || !value.frames) return [];
+    const index=project.tracks.findIndex(t=>t.id===value.id);
+    if(index<=previous) return []; // Unknown ID, repeated ID or stale order.
+    previous=index;
+    const t=project.tracks[index];
+    if(t.instrument!=="wav" || t.mute || (solo && !t.solo)) return [];
+    const start=t.startFrame??0, remaining=song-start;
+    const longest=(t.trimOutFrame||maxSource)-(t.trimInFrame??0);
+    if(remaining<=0 || value.frames>longest-remaining) return [];
+    rows.push({id:t.id,name:t.name,frames:value.frames,movable:start>0});
+  }
+  return rows;
+}
+
 function lengthText(frames:number,spoken=false) {
   if(frames<48) return spoken?"dưới 1 mili giây":"<1 ms";
   const ms=frames<rate;
@@ -40,18 +65,21 @@ function lengthText(frames:number,spoken=false) {
 
 export function ClipWarning(p:{m:Session}) {
   const m=p.m, expanded=signal(false);
-  const tails=computed(()=>{
+  const notice=computed(()=>{
     const s=m.state();
-    // Reuse the session's current revision/preview identity, not a cached
-    // warning from an earlier render. No PCM read or zoom is requested here.
-    if(!s?.report || !m.currentBounce()) return [];
-    return clipTails(s.project,s.report);
+    if(!s || m.locked()) return null;
+    // A current report is authoritative, even when no tracks overflow.
+    // Otherwise use only metadata from the same confirmed state response.
+    if(s.report && m.currentBounce()) return {estimated:false,rows:clipTails(s.project,s.report)};
+    return {estimated:true,rows:estimatedTails(s.project,s.preflightTails)};
   });
+  const tails=()=>notice()?.rows??[];
+  const prefix=()=>notice()?.estimated?"Ước tính trước khi dựng · ":"";
   const title=(spoken=false)=>{
     const rows=tails(), first=rows[0];
     if(!first) return "";
-    return rows.length===1?first.name+": "+lengthText(first.frames,spoken)+" cuối clip nằm ngoài bản phối.":
-      rows.length+" clip WAV có phần cuối nằm ngoài bản phối.";
+    return prefix()+(rows.length===1?first.name+": "+lengthText(first.frames,spoken)+" cuối clip nằm ngoài bản phối.":
+      rows.length+" clip WAV có phần cuối nằm ngoài bản phối.");
   };
   const advice=()=>tails().some(t=>t.movable)?
     "Có thể thêm ô nhịp hoặc đưa clip vào sớm hơn.":"Có thể thêm ô nhịp để giữ trọn phần đã chọn.";
@@ -71,7 +99,7 @@ export function ClipWarning(p:{m:Session}) {
       <If when={tails().length>1 && expanded()}>
         <Each of={tails()} key={item=>item.id}>{item=>
           <Text testID={"clip-tail-"+item().id}
-            accessibilityLabel={item().name+": "+lengthText(item().frames,true)+" cuối clip nằm ngoài bản phối."}
+            accessibilityLabel={prefix()+item().name+": "+lengthText(item().frames,true)+" cuối clip nằm ngoài bản phối."}
             style={{fontSize:13,lineHeight:17,color:accent}}>
             {item().name+" · "+lengthText(item().frames)}
           </Text>

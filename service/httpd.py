@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from engine.mixer import RenderCancelled
 from engine.project import require_tracks
 from . import meter
+from .preflight import ClipPreflight
 from .project import Conflict, Store, _directory, _regular, check_revision, fields
 
 
@@ -42,6 +43,7 @@ class Session:
         self.commit_gate = threading.Lock()
         self.closing = threading.Event()
         self.worker = None
+        self.preflight = ClipPreflight()
         self.receipt = self.media = self.snap = None
         self.export_receipt = self.measurement = None
         self.measurement_available = meter.trusted_ffmpeg() is not None  # No process launch.
@@ -184,12 +186,16 @@ class Session:
                                                    name="stillmix-render", daemon=False)
                 self.job = {"state": "running", "kind": op, "message": ""}
                 self.worker.start()
-            return {**self.snap.wire(), "inputs": self.store.available(), "job": self.job,
-                    "previewUrl": f"http://{self.host}{self.media}" if self.media else None,
-                    "exportPath": self.export, "report": self.report,
-                    "measurementAvailable": self.measurement_available,
-                    "exportId": self.export_receipt.export_id if self.export_receipt else None,
-                    "measurement": self.measurement}
+            state = {**self.snap.wire(), "inputs": self.store.available(), "job": self.job,
+                     "previewUrl": f"http://{self.host}{self.media}" if self.media else None,
+                     "exportPath": self.export, "report": self.report,
+                     "measurementAvailable": self.measurement_available,
+                     "exportId": self.export_receipt.export_id if self.export_receipt else None,
+                     "measurement": self.measurement}
+            tails = self.preflight.tails(self.store, self.snap, self.closing.is_set)
+            if tails is not None:
+                state["preflightTails"] = tails
+            return state
 
     def open_media(self, path):
         with self.lock:

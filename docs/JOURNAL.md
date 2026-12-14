@@ -92,3 +92,7 @@
 - Dựng thử hoặc xuất có thể báo thời lượng cuối clip WAV đang hoạt động nằm ngoài bản phối. Có thể thêm ô nhịp hoặc đưa clip vào sớm hơn. Không chặn xuất, không thay đổi tệp và không khẳng định phần nằm ngoài có tiếng.
 - Dùng báo cáo lần dựng hiện hành trên đồng hồ 48 kHz. Không tính phần đã chủ ý cắt, không dùng báo cáo cũ sau chỉnh sửa. Phần dưới 1 ms vẫn được ghi rõ. Không đọc audio thêm chỉ để tìm cảnh báo.
 - Kiểm trên Linux với WAV 44,1 và 96 kHz, phần vượt 4.300 khung mẫu hoặc một khung. WAV xuất vẫn trùng từng byte với bản nghe thử; tệp nguồn không đổi. Chưa thử macOS.
+
+## 14/12/2026 · 0.1.18, ước tính đuôi clip trước khi dựng
+- Trước khi dựng, app có thể cho biết phần đuôi clip WAV đang hoạt động sẽ nằm ngoài bản phối. Chỉ đọc header cần thiết của tệp đã thêm, giữ thông tin trong phiên và không quét mẫu âm thanh. Sau dựng chuyển sang số đo thực; nếu chưa xác minh được metadata thì không đoán. Không thêm quyền MCP hay cản trở xuất.
+- Kiểm cả đổi tệp cùng kích cỡ mà dự án không đổi và phần vượt đúng một mẫu sau đổi tần số. Đã thử luồng giao diện thật trên Linux: cảnh báo 99,98 ms trước dựng, số thực khớp sau dựng; đưa clip về đầu thì cảnh báo biến mất. WAV và engine phối âm không thay đổi. Chưa thử macOS.
