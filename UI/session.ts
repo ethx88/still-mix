@@ -48,7 +48,22 @@ class RangeRejected extends Error {}
 class BatchValidation extends Error {}
 class Conflict extends Error {
   staleRange=false;
+  staleExport=false;
   batchSource=false;
+}
+// An old export ID can also mean a newer master exists. Keep the bridge's
+// advice only when refresh revoked this completed job's own receipt.
+function revokedMaster(before:State,next:State,id:string) {
+  return before.exportId===id && before.revision===next.revision &&
+    before.job.state==="done" && before.job.message==="" &&
+    (before.job.kind==="export" && before.measurement===null ||
+     before.job.kind==="measure" && before.measurement?.exportId===id) &&
+    next.job.kind===before.job.kind && next.job.state==="error" &&
+    next.job.message==="Bản xuất đã thay đổi. Hãy xuất lại trước khi đo." &&
+    next.measurementAvailable===true && next.measurement===null && next.exportId===null && next.exportPath===null &&
+    next.previewUrl===before.previewUrl && next.rangePreviewId===before.rangePreviewId &&
+    Array.isArray(next.inputs) && JSON.stringify(next.project)===JSON.stringify(before.project) &&
+    !!next.report && JSON.stringify(next.report)===JSON.stringify(before.report);
 }
 // A failed import can involve an existing stem, not necessarily a chosen one.
 // Only the refreshed list can establish that a particular basename is absent.
@@ -73,13 +88,15 @@ async function request(path:string, body?:object):Promise<State> {
   });
   if(response.status===409) {
     const conflict=new Conflict("Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.");
-    if(path==="export-range" || path==="import-batch") {
+    if(path==="export-range" || path==="import-batch" || path==="measure") {
       // A busy job can finish and lose its preview before our refresh.
       // Require the current bridge's exact rejection too. Never display
       // the response body; unfamiliar/legacy messages stay generic.
       try {
         const detail=await response.json() as {error?:unknown};
         conflict.staleRange=path==="export-range" && detail?.error==="Hãy chọn bản nghe thử hiện tại trước khi xuất đoạn.";
+        conflict.staleExport=path==="measure" && detail?.error==="Hãy chọn bản xuất mới nhất của phiên hiện tại." &&
+          Object.keys(detail).length===1;
         conflict.batchSource=path==="import-batch" &&
           detail?.error==="Tệp nguồn đã thay đổi. Hãy kiểm tra lại trước khi lưu." && Object.keys(detail).length===1;
       } catch { /* Still refresh once even if the 409 has no JSON body. */ }
@@ -408,6 +425,8 @@ export function session() {
           // A worker may already have committed a file. Preserve the
           // verified job error (including the Exports/ warning) from apply.
           if(slice && next.job.state==="error") return false;
+          if(e.staleExport && exportId && before && before.revision===revision &&
+             revokedMaster(before,next,exportId)) return false;
           if(e.batchSource && before && batchSnapshot(before) && before.revision===revision && next.revision===revision &&
              next.job.message==="" && (next.job.state==="idle" && next.job.kind===null ||
                next.job.state==="done" && ["preview","export","export-range","measure"].includes(next.job.kind??"")) &&

@@ -356,7 +356,7 @@ function Output(p:{m:Session}) {
       </If>
       <Text style={{fontSize:14,color:soft}}>PCM stereo · 48 kHz · 24-bit · Tạo tệp mới trong Exports/</Text>
       <If when={!!m.state()?.exportPath} else={
-        <Text style={{color:soft,fontSize:14}}>{m.rangeResult()?"Chưa xuất WAV toàn bài.":"Chưa xuất phiên bản này trong phiên làm việc hiện tại."}</Text>}>
+        <Text style={{color:soft,fontSize:14}}>{m.rangeResult()?"Chưa xuất WAV toàn bài.":"Chưa có bản xuất khả dụng cho phiên bản này."}</Text>}>
         <Text testID="export-path" style={{...mono,userSelect:"text"}}>{m.state()?.exportPath||""}</Text>
         <View style={{...row,gap:10}}>
           <Action title="Sao chép đường dẫn" id="copy" run={()=>{void m.copyPath();}}/>

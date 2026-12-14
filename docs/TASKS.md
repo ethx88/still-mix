@@ -71,3 +71,4 @@
 - [x] 0.1.49: bấm tên kênh trong Bàn mix chuyển focus đến đúng kênh, kiểm lệnh Mute và đồng bộ nền với 16 kênh.
 - [x] 0.1.50: giữ ô nhịp khi xuất toàn bài hoặc đo LUFS trên cùng bản nghe thử; kiểm hủy nháp khi danh tính đổi hoặc tác vụ bị ngắt.
 - [x] 0.1.51: bỏ cộng khung im lặng sau EOF của WAV không EQ/vang; đo ca 16 stem ngắn, hai đối chứng và so WAV/báo cáo.
+- [x] 0.1.52: giữ thông báo xuất lại sau lần đồng bộ xác nhận bản WAV cũ mất hiệu lực, không tự thử lại hoặc đổi quyền đo.
