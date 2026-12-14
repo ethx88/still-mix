@@ -181,3 +181,8 @@
 - Vừa clip và Mốc WAV đưa hàng của kênh đã chọn vào tầm nhìn, kể cả khi bấm lại ở đúng mức phóng. Không đổi focus, vị trí phát hoặc cách cuộn tay.
 - NSH Web/Linux 1024 × 660, 64 ô, 12 WAV: một clip 250 ms ở giây 251,75 hiện đúng ở 256× kể cả sau khi cuộn tay lên rồi bấm lại; hiển thị đúng 96 cột sóng đã đọc. Mốc WAV cũng hiện đúng hàng ở 8×. Không dựng, xuất, ghi dự án hay đọc lại dạng sóng ngoài lần đọc người dùng yêu cầu.
 - Chưa kiểm trên macOS; kiểm thêm bàn phím, VoiceOver và khi mở dự án nhiều kênh trên thiết bị thật.
+
+## 15/12/2026 · 0.1.36, gỡ liên kết WAV không hiện trong danh sách
+- **Nguồn WAV** vẫn liệt kê kênh đang liên kết nếu tên nguồn không xuất hiện trong danh sách. Nhắc khôi phục tên cũ và làm mới nếu muốn giữ thiết lập; có nút **Gỡ kênh** riêng. Không coi việc vắng trong danh sách là tệp đã mất, không xóa WAV và không gỡ tự động.
+- Kiểm trên NSH Web/Linux 1024 × 660 và dịch vụ thật: sau đổi tên WAV trống, gỡ đúng kênh cũ một lần, ba tệp nguồn và đoạn xuất 4.800 khung mẫu giữ nguyên. Kiểm thêm đủ 16 kênh, hai liên kết cũ trỏ cùng tệp, nguồn quay lại danh sách và trường hợp phiên bản dự án đã đổi.
+- Không thêm API hoặc đổi cách dựng và xuất; chưa kiểm trên macOS.
