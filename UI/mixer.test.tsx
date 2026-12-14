@@ -1288,6 +1288,82 @@ const meterExport={...state(),measurementAvailable:true,exportId:meterId,exportP
 const readingA={exportId:meterId,integratedLufs:-16.2,truePeakDbtp:.3};
 const measureJob=(status:string,message="")=>({kind:"measure",state:status,message});
 
+const meterChanged="Bản xuất đã thay đổi. Hãy xuất lại trước khi đo.";
+const meterGeneric="Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.";
+const meterConflictBody={error:"Hãy chọn bản xuất mới nhất của phiên hiện tại."};
+const measured={...meterExport,measurement:readingA,job:measureJob("done"),rangePreviewId:"c".repeat(32),
+  previewUrl:waveUrl()};
+const missingMaster={...measured,measurement:null,exportId:null,exportPath:null,job:measureJob("error",meterChanged)};
+type MeterReply={body?:object;status?:number;error?:string};
+async function meterConflict(refresh:MeterReply,expected=meterGeneric,body:object|null=meterConflictBody,initial:object=measured) {
+  let sent=false;
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>sent?refresh:{body:initial},
+    "POST */api/measure":()=>{sent=true;return {status:409,...(body && {body})};}
+  }});
+  await app.press("id:nav-output");
+  await app.waitFor("id:measure");
+  await app.press("id:measure");
+  await app.waitUntil(()=>app.enabled("id:refresh") && app.requests().length>=3);
+  expect(app.shows(expected)).toBe(true);
+  expect(app.shows(meterChanged)).toBe(expected===meterChanged);
+  expect(app.texts().some(t=>t.includes("RAW_METER") || t.includes(meterConflictBody.error))).toBe(false);
+  expect(app.requests().map(q=>q.method+" "+q.url.slice(host.length))).toEqual(
+    ["GET /api/state","POST /api/measure","GET /api/state"]);
+  expect(JSON.parse(app.requests()[1].body!)).toEqual({revision:7,exportId:meterId});
+  expect(app.audio()).toEqual([]);
+  return app;
+}
+
+test("export meter: 409 confirmed loss after measuring or before first measurement preserves the specific advice",async()=>{
+  const first={...meterExport,rangePreviewId:null,measurement:null,job:{kind:"export",state:"done",message:""}};
+  for(const initial of [first,measured]) {
+    const stale={...initial,exportId:null,exportPath:null,measurement:null,
+      job:{...initial.job,state:"error",message:meterChanged}};
+    const app=await meterConflict({body:stale},meterChanged,meterConflictBody,initial);
+    for(const id of ["copy","export-path","measure","measure-lufs","measure-truepeak"])
+      expect(app.shows("id:"+id)).toBe(false);
+    expect(app.enabled("id:export")).toBe(true);
+    expect(app.shows("Chưa có bản xuất khả dụng cho phiên bản này.")).toBe(true);
+    expect(app.layout("id:status")?.clipped).toBe(false);
+    await app.press("id:nav-arrange");
+    expect(app.enabled("id:play")).toBe(initial===measured);
+  }
+});
+
+test("export meter: 409 on a newly issued receipt keeps the replacement and never replays",async()=>{
+  const replacement={...meterExport,exportId:secondId,exportPath:"Exports/New.wav",measurement:null,
+    job:{kind:"export",state:"done",message:""}};
+  const app=await meterConflict({body:replacement});
+  expect(app.shows(replacement.exportPath)).toBe(true);
+  expect(app.enabled("id:measure")).toBe(true);
+  expect(app.enabled("id:copy")).toBe(true);
+  expect(app.shows("id:measure-lufs")).toBe(false);
+});
+
+test("export meter: 409 busy or unfamiliar bodies cannot identify a lost master even if the refresh reports loss",async()=>{
+  for(const body of [null,{error:"A render is already running"},{error:"RAW_METER"},{...meterConflictBody,extra:true}])
+    await meterConflict({body:missingMaster},meterGeneric,body);
+});
+
+test("export meter: 409 changed revision, unrelated job or incomplete proof stays generic",async()=>{
+  for(const patch of [{revision:8},{project:{...measured.project,bpm:100}},{previewUrl:null},
+    {rangePreviewId:"d".repeat(32)},{job:measureJob("running")},{job:measureJob("error","RAW_METER")},
+    {job:{...missingMaster.job,kind:"export"}},{exportId:meterId},{exportPath:measured.exportPath},
+    {measurement:readingA},{exportId:undefined},{exportPath:undefined},{measurement:undefined},
+    {measurementAvailable:false},{report:null},{inputs:undefined}])
+    await meterConflict({body:{...missingMaster,...patch}});
+},15000);
+
+test("export meter: 409 failed resync grants no retry or stale measurements",async()=>{
+  for(const reply of [{error:"offline"},{status:503,body:{error:"RAW_METER"}},{body:{}}]) {
+    const app=await meterConflict(reply);
+    expect(app.shows("id:measure")).toBe(false);
+    expect(app.shows("id:measure-lufs")).toBe(false);
+    expect(app.enabled("id:export")).toBe(false);
+  }
+});
+
 test("export meter: opt-in ID-only scan, busy lock, independent dBTP at compact size and re-export invalidation",async()=>{
   let exported=0, scanning=false, finish=false;
   const snapshot=()=>exported===0?state():exported===1?meterExport:

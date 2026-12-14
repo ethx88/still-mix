@@ -261,3 +261,8 @@
 - Chỉ với kênh WAV có EQ phẳng và không gửi vào vang, bỏ phép cộng từ khối hoàn toàn nằm sau mẫu cuối. Giữ nguyên khối có điểm kết thúc, cắt và mờ, đuôi EQ/vang, nhạc cụ tổng hợp, xác minh nguồn và kiểm hủy.
 - Tám cặp chạy xen kẽ trên cùng máy Linux: khoảnh 2 giây chứa 16 WAV stereo (một nền phủ kín và 15 stem ngắn chồng nhau từ 0,40 s, 44,1/48/96 kHz) giảm trung vị CPU 365,50→275,22 ms và thời gian 365,87→275,24 ms, khoảng 25% trong ca này. Đo đường xuất tệp mới gồm kiểm SHA và ghi đĩa, không gồm HTTP. Hai đối chứng 16 stem phủ kín và 4 kênh thường không có mức tăng tốc đáng kể.
 - Kiểm WAV, báo cáo và 96 đỉnh khớp từng byte, cùng lượng mẫu đọc và số lần kiểm hủy. Xác minh nguồn, lỗi đọc/lỗi đĩa, trim/fade/phần đuôi và các mốc ngay trước/sau ranh giới khối, cả Python tiêu chuẩn và chế độ NumPy tùy chọn. Đây không phải số đo phát nhạc trực tiếp hay hiệu năng macOS.
+
+## 15/12/2026 · 0.1.52, giữ lời nhắc xuất lại khi đo WAV cũ
+- Khi lượt **Đo LUFS** bị từ chối và ngay lần đồng bộ sẵn có xác nhận đúng bản xuất cũ không còn hợp lệ, giữ lời khuyên “Bản xuất đã thay đổi. Hãy xuất lại trước khi đo.” Phần thông tin bản xuất mô tả hiện không có tệp khả dụng, thay vì khẳng định chưa từng xuất. Không tự suy đoán nguyên nhân hoặc tự xuất, đo hay thử lại.
+- Kiểm NSH Web/Linux với cầu nối thật và WAV tổng hợp: dời bản xuất đang chờ đo, nhận thông báo đúng ngay. Kết quả cũ và nút sao chép bị gỡ, bản nghe thử giữ nguyên. Xuất lại và đo do người dùng bấm; WAV khớp từng byte, đo −20,2 LUFS ở ca thử.
+- Kiểm đối chứng bản xuất thay thế, lỗi chung, máy bận, mất kết nối, phản hồi thiếu dữ liệu hoặc khác dự án. Số yêu cầu, quyền MCP, âm thanh và cách đo giữ nguyên. Chưa kiểm trên macOS.
