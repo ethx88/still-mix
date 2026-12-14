@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, cleanup, computed, signal, type ViewRef, type KeyEvent, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, computed, fontScale, pixelRatio, signal, type ViewRef, type KeyEvent, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
 import { Button } from "nsh/base";
 import { Action, Fader, Mark, accent, db, edge, faint, focus, green, ink, label,
   mono, panText, revealOnEntry, row, soft, time, tint } from "./controls";
@@ -9,12 +9,15 @@ import { ghostCount } from "./drag-geometry";
 import { handleWidth, minClipWidth } from "./trim-geometry";
 import { paintSource, sourceDisplay, type SourcePeaks } from "./clip-wave";
 import { fadeEnvelope, fadePoints, fadeSummary } from "./clip-fade";
+import { clipTimeLabel, seconds } from "./clip-time";
 import { clipDrag } from "./clip-drag";
 import { ClipWarning } from "./clip-warning";
 import type { Project, Session, Track } from "./session";
 
 const header=224, rate=48_000;
-const seconds=(n:number)=>String(Number((n/rate).toFixed(5))).replace(".",",")+" s";
+function placedSamples(r:ReturnType<typeof clipSpan>) {
+  return r.count && !r.outside?". Từ mẫu "+r.start+" đến trước mẫu "+(r.start+r.count)+" trên bản phối":"";
+}
 const stamp=(n:number)=>time(n/rate)+","+String(Math.floor(n/48)%1000).padStart(3,"0");
 const total=(p:Project)=>barFrame(p,p.bars);
 const rulerHeight=49;
@@ -120,7 +123,7 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
   const wav=()=>t().instrument==="wav";
   const span=computed(()=>clipSpan(project(),t(),m.currentBounce()?m.report():null));
   const drag=clipDrag(m,t,span,()=>p.snap,()=>p.layout,()=>p.panel,()=>p.view);
-  const laneWidth=signal(0);
+  const laneWidth=signal(0), timing=clipTimeLabel();
   const source=computed(()=>{
     if(!wav() || !p.inView || !active() || m.locked() || m.starting() ||
        m.trimDraft(t().id) || drag.side() || drag.frame()!==null) return null;
@@ -164,6 +167,7 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
     if(wave && r.count===null) return "WAV · Vào "+seconds(r.start)+". Dạng sóng nguồn trước hiệu ứng · "+
       seconds(wave.frames)+". Chưa dựng. Kéo vạch để đặt vị trí.";
     return "WAV · Vào "+seconds(r.start)+(r.count===null?" · Chưa rõ độ dài":" · Trong bản phối "+seconds(r.count))+
+      (r.count?". Kết thúc "+seconds(r.start+r.count)+placedSamples(r):"")+
       (wave?". Dạng sóng nguồn trước hiệu ứng":neutral()?". Chưa có dữ liệu sóng":"")+
       (fade()?". Fade clip trước EQ và vang. "+fadeSummary(fade()!.f):"");
   };
@@ -304,8 +308,10 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
             const note=!curve?"":shown>=325?"Fade clip · trước EQ/vang":shown>=222?"Fade clip":"";
             const reserve=note?(shown>=325?160:62):0;
             c.font="550 12px sans-serif";
-            c.fillText(seconds(r.start)+"   →   "+seconds(r.start+r.count!),origin+10,
-              wave || curve?bottom-6:top+area/2+14,shown-20-reserve);
+            // maxWidth compresses glyphs. Fit the whole placed interval,
+            // then its duration; never use the viewport cut as a new end.
+            const text=timing(c,r.start,r.count,shown-20-reserve,fontScale(),pixelRatio());
+            if(text) c.fillText(text,origin+10,wave || curve?bottom-6:top+area/2+14);
             if(note) {
               c.fillStyle=gold; c.font="600 11px sans-serif"; c.textAlign="right";
               c.fillText(note,origin+shown-10,bottom-6,reserve-5);
@@ -453,7 +459,8 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
     ];
   };
   return <View testID="selection-info" style={{borderTopWidth:1,borderColor:edge,marginTop:4,padding:15,gap:10}}>
-    <Text style={label}>VÙNG ĐÃ CHỌN</Text>
+    <Text testID="selection-heading" style={label}
+      accessibilityLabel={"Vùng đã chọn"+(track().instrument==="wav"?placedSamples(span()):"")}>VÙNG ĐÃ CHỌN</Text>
     <Each of={detail()}>{item=>
       <View style={{...row,justifyContent:"space-between"}}>
         <Text style={{fontSize:12,color:soft}}>{item()[0]}</Text>

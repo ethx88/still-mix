@@ -1,4 +1,5 @@
 import { expect, open, test, type OpenOptions } from "nsh/test";
+import { clipTimeLabel } from "./clip-time";
 import { bridgePort } from "./connection";
 import { axis, fitClip, laneHit, maxScale, timeView, visibleHandles } from "./arrangement-view";
 import { clipSpan } from "./arrangement-geometry";
@@ -296,3 +297,82 @@ test("marker fit reveals its own lane only on request, not for +/- or sync, and 
   expect(app.audio()).toEqual([]);
 });
 
+
+test("WAV time strip: natural width, then whole duration, then nothing; one measured pair per lane",()=>{
+  const labels=Array.from({length:16},()=>clipTimeLabel());
+  const full="0,62581 s → 0,82581 s";
+  let reads=0;
+  const c={font:"550 12px sans-serif",measureText:(s:string)=>{reads++;return {width:s.includes("→")?130:42};}};
+  const one=axis(timeView(57600),554), two=axis(fitClip(57600,30039,9600),554);
+  for(let draw=0;draw<80;draw++) {
+    const room=(draw%2?two:one).visible(30039,9600)-20;
+    for(const fit of labels) expect(fit(c,30039,9600,room,1)).toBe(draw%2?full:"200 ms");
+  }
+  expect(reads).toBe(32);
+  const fit=labels[0];
+  expect(fit(c,30039,9600,130,1)).toBe(full);
+  expect(fit(c,30039,9600,42,1)).toBe("200 ms");
+  expect(fit(c,30039,9600,41.99,1)).toBe("");
+  expect(reads).toBe(32);
+  expect(fit(c,30039,9600,90,1.2)).toBe("200 ms");
+  expect(reads).toBe(34);
+  c.font="600 14px sans-serif";
+  expect(fit(c,30039,9600,90,1.2)).toBe("200 ms");
+  expect(reads).toBe(36);
+  expect(fit(c,30039,9600,90,1.2,2)).toBe("200 ms");
+  expect(reads).toBe(38);
+  expect(fit(c,30040,9600,180,1.2)).toBe("0,62583 s → 0,82583 s");
+  expect(fit(c,30040,9601,90,1.2)).toBe("0,20002 s");
+  expect(fit(c,12287999,1,90,1)).toBe("1 mẫu");
+  expect(fit(c,12287999,1,180,1)).toBe("255,99998 s → 256 s");
+  for(const n of [null,0,-1,.5]) expect(fit(c,0,n,200,1)).toBe("");
+  expect(fit({font:"550 12px sans-serif",measureText:()=>({width:NaN})},0,48,90,1)).toBe("");
+});
+
+test("cropping either edge never substitutes viewport endpoints or visible duration",()=>{
+  const fit=clipTimeLabel();
+  const c={font:"550 12px sans-serif",measureText:(s:string)=>({width:s.includes("→")?120:42})};
+  for(const first of [start+4800,start+4800-30000]) {
+    const v=timeView(total,256,first+15000);
+    const width=axis(v,554).visible(start,count);
+    expect(width).toBeLessThan(90);
+    expect(fit(c,start,count,width-20,1)).toBe("200 ms");
+    expect(fit(c,start,count,axis(v,970).visible(start,count)-20,1)).toBe("40 s → 40,2 s");
+  }
+});
+
+test("reported WAV endpoints stay accessible in project frames through zoom; never infer them from a raw reading",async()=>{
+  const sibling={...key,id:"second",file:"Inputs/Second.wav",startFrame:48_000};
+  const p={...project,tracks:[key,sibling]};
+  let data:object={...rendered,project:p};
+  const app=await open("./main.tsx",{...small,clock:{},network:{"GET */api/state":()=>({body:data})}});
+  const exact="Từ mẫu 1920000 đến trước mẫu 1929600 trên bản phối";
+  const label=()=>app.accessibility("id:selection-heading")?.label;
+  const check=()=>{
+    expect(label()).toContain(exact);
+    expect(app.accessibility(region)?.label).toContain("Kết thúc 40,2 s. "+exact);
+    expect(app.texts()).toContain("40 s");
+    expect(app.texts()).toContain("40,2 s");
+    expect(app.texts()).toContain("VÙNG ĐÃ CHỌN");
+  };
+  await app.waitFor("id:zoom-clip");
+  check();
+  await app.press("id:zoom-clip");
+  await app.press("id:pan-left");
+  check();
+  await app.press("id:pan-right");
+  await app.press("id:pan-right");
+  check();
+  await app.press(region);
+  await app.keyboard.press("down");
+  expect(label()).toBe("Vùng đã chọn");
+  await app.keyboard.press("up");
+  check();
+  data={...state,revision:8,project:p,sourcePeaks};
+  await app.clock!.fastForward(5500);
+  await app.waitFor("Chưa có bản nghe thử cho r8");
+  expect(label()).toBe("Vùng đã chọn");
+  expect(app.accessibility(region)?.label?.includes("đến trước mẫu")).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  expect(app.audio()).toEqual([]);
+});

@@ -60,3 +60,4 @@
 - [x] 0.1.38: chỉ rõ số kênh cần sửa clip rỗng và tránh nhắc Bỏ cắt khi đang chọn nhầm kênh.
 - [x] 0.1.39: nghe thử nhanh từ master hợp lệ; kiểm đúng byte, báo cáo, đoạn xuất, hủy và khi nguồn thay đổi.
 - [x] 0.1.40: ghim số và tên kênh trong bảng chỉnh; kiểm cửa sổ tối thiểu 16 kênh, tên trùng và điều hướng bàn phím.
+- [x] 0.1.41: nhãn clip ngắn tự rút gọn theo độ rộng, giữ biên mẫu và cách chọn, kéo, cắt.

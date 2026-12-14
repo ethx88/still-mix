@@ -1,4 +1,4 @@
-# Stillmix 0.1.40 · bản thử NSH
+# Stillmix 0.1.41 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -15,6 +15,8 @@ Cảnh báo clip rỗng chỉ rõ số kênh, kể cả khi trùng tên. Nếu �
 Nếu vừa xuất master và chưa có bản nghe thử ở phiên này, **Dựng thử** có thể dùng lại WAV đã xuất sau khi kiểm tra bản phối và nguồn còn khớp. **Dựng lại** vẫn chạy bộ trộn.
 
 Số và tên kênh đang chỉnh luôn hiện phía trên bảng **Chỉnh kênh**, kể cả khi cuộn danh sách và bảng chỉnh. Điều này giúp xác nhận đúng kênh khi nhiều kênh có cùng tên.
+
+Nhãn thời gian trên clip WAV giữ chiều rộng chữ bình thường. Khi clip quá hẹp cho hai mốc, app hiện thời lượng; nếu vẫn không vừa thì ẩn dòng này. Ô **Vùng đã chọn** vẫn giữ chi tiết.
 
 ## Thử bản phối
 

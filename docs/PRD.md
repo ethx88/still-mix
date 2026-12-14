@@ -64,3 +64,4 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Khi bản nghe thử hết hiệu lực, giải thích bước dựng lại; nếu chưa xác nhận được tệp đã xuất, yêu cầu kiểm tra Exports/ thay vì tự gửi lại. Chỉ bỏ khâu đóng gói từng mẫu khi toàn bộ khối đầu ra đã là zero.
 - Khi nghe thử lần đầu sau bản xuất master cùng phiên, chỉ dùng lại WAV đã xác minh cho đúng bản phối. Bản nghe thử vẫn là tệp riêng; Dựng lại phải chạy bộ trộn.
 - Bảng chỉnh luôn xác định kênh đang chỉnh bằng số và tên, kể cả khi hàng kênh không còn trong tầm nhìn.
+- Khi clip hẹp, giữ nhãn dễ đọc mà không đổi tọa độ hoặc mốc cắt. Thời lượng thay cho hai mốc là của clip trong bản phối, không phải phần đang thấy.
