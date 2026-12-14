@@ -124,3 +124,8 @@
 ## 14/12/2026 · 0.1.24, đọc dạng sóng cho clip dài hơn
 - Dạng sóng nguồn hỗ trợ phần clip đang đặt dài đến 40 giây. Đọc đỉnh theo mẫu PCM 16/24/32-bit đã lưu rồi chuẩn hóa một giá trị mỗi khối; không bỏ mẫu và không đổi bộ trộn, xuất, quyền MCP hay timeout 5 giây. Vẫn đọc theo yêu cầu cho một clip, không quét khi cập nhật trạng thái. Nếu có lượt dựng hoặc xuất mới, dừng lượt đọc dạng sóng.
 - Đo qua HTTP thật trên Linux với stereo 96 kHz/24-bit tổng hợp dài 40 giây: 5 lượt, trung vị 1,12 giây và chậm nhất 1,55 giây trong ca này. Chọn 40 giây thay vì 60 với khoảng đệm cho mức tải thay đổi. Không suy ra tốc độ nghe, phát thời gian thực hoặc máy macOS.
+
+## 14/12/2026 · 0.1.25, thấy vùng fade đã áp dụng trên timeline
+- Khi bản dựng xác nhận clip WAV đang chọn, timeline hiện đường Fade clip trước EQ/vang. Giữ nguyên dạng sóng PCM nguồn; không thêm tay nắm vào thân/mép clip, không đổi tệp và không đổi DSP. Nếu nguồn, bản dựng hoặc chỉnh sửa thay đổi thì không vẽ từ thông tin cũ.
+- Tính độ dài trên phần clip còn được giữ sau cắt hoặc sau giới hạn cuối bài. Fade một mẫu giảm mẫu đó về 0; hai fade chồng thì nhân hai mức chứ không ghép chéo. Với 110 cấu hình tổng hợp trên Linux, công thức hiển thị đối chiếu khớp hơn 5 triệu mẫu-kênh của engine. Đường vẽ gọn hơn số mẫu nhưng không dời vùng fade theo mép khung nhìn.
+- Kiểm luồng NSH và dịch vụ thật: cấu hình hai fade 1 giây, cắt clip chỉ còn 120,625 ms; sau dựng hai giá trị được hiển thị đúng độ dài thực. Chưa thử trên macOS.

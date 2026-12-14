@@ -342,4 +342,31 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
     sec(endFrame-moved.trimInFrame));
   expect(app.texts()).toContain(sec(30_000+endFrame-1_200)); // Left trim kept the right endpoint fixed.
   expect(app.enabled("id:play")).toBe(true);
+
+  // Both requested 1 s fades exceed this short, twice-trimmed sample.
+  // Display the actual overlap only after the new engine report arrives.
+  const beforeFades=edits().length;
+  await app.press("id:wav-fades");
+  await app.drag("label:Fade vào",{x:220});
+  await app.waitFor("Chưa có bản nghe thử cho r36");
+  await app.drag("label:Fade ra",{x:220});
+  await app.waitFor("Chưa có bản nghe thử cho r37");
+  expect(edits().slice(beforeFades)).toEqual([
+    {revision:35,trackId,changes:{fadeInFrames:48000}},
+    {revision:36,trackId,changes:{fadeOutFrames:48000}}
+  ]);
+  await app.scroll("id:inspector-scroll",600);
+  await app.press("id:load-source-peaks");
+  await app.waitUntil(()=>app.accessibility(region)?.label?.includes("Dạng sóng nguồn")===true);
+  expect(app.shows("id:fade-effective")).toBe(false);
+  await app.press("id:zoom-clip");
+  await app.press("id:preview");
+  await app.waitFor("id:fade-effective",{timeout:45000});
+  const ms=String(Number(((endFrame-moved.trimInFrame)/48).toFixed(3))).replace(".",",")+" ms";
+  expect(app.texts()).toContain("Vào "+ms+" · Ra "+ms);
+  expect(app.accessibility(region)?.label).toContain("Dạng sóng nguồn trước hiệu ứng");
+  expect(app.accessibility(region)?.label).toContain("Fade clip trước EQ và vang");
+  expect(edits().length).toBe(beforeFades+2);
+  expect(app.shows(left)).toBe(true);
+  expect(app.shows(right)).toBe(true);
 },90_000);

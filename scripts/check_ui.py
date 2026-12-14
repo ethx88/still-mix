@@ -20,7 +20,7 @@ def check(*, build_only):
         temp = Path(folder)
         run_stage(nsh, temp / "demo", ("arrangement-geometry.test.tsx", "arrangement.test.tsx", "drag-geometry.test.tsx", "clip-drag.test.tsx",
                    "trim-geometry.test.tsx", "clip-trim.test.tsx",
-                   "clip-wave.test.tsx", "clip-peaks-session.test.tsx", "arrangement-view.test.tsx",
+                   "clip-wave.test.tsx", "clip-peaks-session.test.tsx", "arrangement-view.test.tsx", "clip-fade.test.tsx",
                    "mixer.test.tsx", "live.test.tsx"),
                   build_only=build_only)
         if not build_only:

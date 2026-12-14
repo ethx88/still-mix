@@ -27,6 +27,8 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Có thể thu/phóng ngang dòng thời gian, phóng quanh clip WAV đang chọn hoặc tới vị trí phát. Dùng một thước thời gian cho đầu phát, thao tác kéo/cắt và dạng sóng. Góc nhìn không thay mẫu âm thanh, không ghi dự án, không gán mép khung nhìn là mép clip.
 
+- Khi bản dựng còn khớp, clip WAV được chọn có đường Fade clip chỉ đọc, riêng với sóng nguồn và cuộn/phóng theo timeline. Mức fade hiện theo phần mẫu thật còn lại sau cắt; không thêm điều khiển trùng với mép cắt, không đoán nếu báo cáo thiếu hoặc đã cũ.
+
 ## Tiêu chí nghiệm thu
 1. Tạo dự án demo và nghe được bản mix thực. Khi giảm gain, đổi pan hoặc mute/solo, waveform hoặc các phép đo trên bản xuất phản ánh đúng thay đổi. Track không solo/mute hoạt động theo luật thống nhất.
 2. File xuất đọc được bằng công cụ độc lập; kiểm sample rate, bit depth, stereo, thời lượng, peak, và trạng thái khi render lỗi. Render lặp lại giữ kết quả trong kiểm thử xác định. Không thay dữ liệu nguồn.
