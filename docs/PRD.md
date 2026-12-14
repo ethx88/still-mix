@@ -65,3 +65,4 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Khi nghe thử lần đầu sau bản xuất master cùng phiên, chỉ dùng lại WAV đã xác minh cho đúng bản phối. Bản nghe thử vẫn là tệp riêng; Dựng lại phải chạy bộ trộn.
 - Bảng chỉnh luôn xác định kênh đang chỉnh bằng số và tên, kể cả khi hàng kênh không còn trong tầm nhìn.
 - Khi clip hẹp, giữ nhãn dễ đọc mà không đổi tọa độ hoặc mốc cắt. Thời lượng thay cho hai mốc là của clip trong bản phối, không phải phần đang thấy.
+- Tối ưu đóng gói PCM24 chỉ được chốt khi mọi mã và WAV/báo cáo đối chứng khớp từng byte, có ghi rõ chi phí bộ nhớ.

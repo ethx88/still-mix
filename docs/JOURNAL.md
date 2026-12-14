@@ -210,3 +210,9 @@
 - Không ép ngang hai mốc thời gian để nhét vào clip hẹp. Nếu không đủ chỗ, hiện thời lượng clip trong bản phối thay vì thời lượng phần đang thấy; nếu vẫn không vừa thì ẩn dòng giờ. Giữ chi tiết ở **Vùng đã chọn** và cung cấp biên mẫu chính xác trong nhãn trợ năng khi có báo cáo bản dựng hợp lệ.
 - NSH Web/Linux 1024 × 660: clip Piano 200 ms ở mức 1× hiện “200 ms” thay cho hai mốc bị ép còn khoảng nửa chiều ngang; ở 2× hiện đủ đầu và cuối. Kiểm mốc [30039,39639), vùng chỉ thấy một phần clip, hai tay nắm và chọn kênh bằng mũi tên. Không đổi mốc, thao tác kéo/cắt hay ghi dự án.
 - Ca 16 kênh kiểm đổi mức phóng và cuộn: 320 lượt chọn dạng nhãn, 32 phép đo chữ nhờ giữ tối đa một cặp đo trên mỗi hàng. Đây là số thao tác trên dữ liệu thử, không phải số đo FPS trên Mac. Tiếp theo: kiểm font, scaling và VoiceOver khi có macOS.
+
+## 15/12/2026 · 0.1.42, đóng gói WAV 24-bit dùng ít CPU hơn
+- Chỉ đổi cách ghi các số nguyên PCM24 đã qua làm tròn, dither và giới hạn giá trị: đóng gói theo nhóm tối đa 2.048 mẫu, bỏ byte dấu thừa. Không đổi công thức phối, cách đo đỉnh, tính dung lượng hay điểm kiểm hủy.
+- Đối chiếu đủ 16.777.216 mã PCM24 dưới dạng little-endian với phép chuyển từng số có dấu; toàn bộ 50.331.648 byte khớp. WAV và báo cáo khớp trong cả 12 cặp dựng mới sau khi đổi gain. Kiểm ca thiếu dung lượng và hủy sau khối đầu, không để lại tệp dở.
+- Sáu cặp mỗi cấu hình, bản phối tổng hợp 1,2 giây trên Linux: CPU bước mã hóa trung vị 32,023 → 21,472 ms với ba WAV 48 kHz và 31,379 → 19,243 ms khi thêm một WAV 44,1 kHz. Tổng thời gian dịch vụ nhanh hơn ở 5/6 cặp cho từng ca; không lấy số giảm của bước mã hóa làm mức tăng tốc toàn app. Đỉnh cấp phát riêng khối đóng gói tăng khoảng 24 KiB, không nhân theo số kênh.
+- Tiếp theo: đối chiếu lần dựng dài và thử macOS thật; chưa đo tốc độ hay nghe qua thiết bị trên Mac.
