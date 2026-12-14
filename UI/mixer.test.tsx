@@ -450,6 +450,85 @@ test("batch: a stale revision drops missing and newly linked names, even if a fi
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
 });
 
+test("unlisted WAV: scan restores the exact name without writes, duplicated rows or stale batch actions",async()=>{
+  const data=withStem();
+  const original="Stem.wav", alternative="stem.wav";
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>({body:data})
+  }});
+  await app.press("id:nav-sources");
+  await app.waitFor("id:remove-Stem.wav");
+  const scan=async()=>{await app.press("id:scan");await app.waitUntil(()=>app.enabled("id:scan"));};
+  data.inputs=[alternative,"Other.wav"];
+  await scan();
+  expect(app.shows("id:remove-Stem.wav")).toBe(false);
+  expect(app.shows("id:import-stem.wav")).toBe(true);
+  expect(app.layout("id:unlisted-remove-stem")?.clipped).toBe(false);
+  expect(app.accessibility("id:unlisted-remove-stem")?.label).toContain("Gỡ kênh 2 · Stem · Stem.wav");
+  expect(app.texts().filter(t=>t===original).length).toBe(1);
+  expect(app.shows("5/16 kênh")).toBe(true);
+  await app.press("id:batch-start");
+  expect(app.shows("id:unlisted-remove-stem")).toBe(false);
+  expect(app.shows("id:batch-toggle-Stem.wav")).toBe(false);
+  await app.press("id:batch-toggle-stem.wav");
+  await app.press("id:batch-toggle-Other.wav");
+  data.inputs=[original,"Other.wav"];
+  await scan();
+  expect(app.shows("id:batch-toggle-Stem.wav")).toBe(false);
+  expect(app.accessibility("id:batch-toggle-Other.wav")?.selected).toBe(true);
+  await app.press("id:batch-cancel");
+  expect(app.shows("id:unlisted")).toBe(false);
+  expect(app.texts().filter(t=>t===original).length).toBe(1);
+  expect(app.shows("id:remove-Stem.wav")).toBe(true);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  expect(app.audio().length).toBe(0);
+});
+
+test("unlisted WAV: full project, same-file references, conflict refresh and removal by exact ID only",async()=>{
+  const base=state();
+  const tracks=Array.from({length:16},(_,i)=>({...base.project.tracks[0],instrument:"wav",id:"w"+i,
+    name:"Take "+i,file:"Inputs/"+(i<14?"Stem"+i+".wav":"Shared.wav"),mute:i===15}));
+  let data={...base,inputs:[] as string[],project:{...base.project,tracks}};
+  let count=0;
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/remove":()=>{
+      if(++count===1) {
+        data={...data,revision:8,inputs:["New.wav",...tracks.slice(0,14).map(t=>t.file.slice(7))]};
+        return {status:409};
+      }
+      data={...data,revision:9,project:{...data.project,tracks:tracks.slice(0,15)}};
+      return {body:data};
+    }
+  }});
+  const remove="id:unlisted-remove-w15";
+  await app.press("id:nav-sources");
+  await app.waitFor("id:unlisted");
+  expect(app.shows("16/16 kênh")).toBe(true);
+  expect(app.shows("Chưa có tệp WAV trong Inputs/.")).toBe(false);
+  expect(app.enabled("id:batch-start")).toBe(false);
+  expect(app.layout("id:unlisted-remove-w0")?.clipped).toBe(false);
+  await app.scroll("id:sources-list",1800);
+  expect(app.layout(remove)?.clipped).toBe(false);
+  expect(app.accessibility(remove)?.label).toContain("Gỡ kênh 16 · Take 15 · Shared.wav");
+  const posts=()=>app.requests().filter(q=>q.method==="POST");
+  expect(posts().length).toBe(0);
+  await app.press(remove);
+  await app.waitFor("Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.");
+  expect(posts().length).toBe(1);
+  expect(app.shows("id:unlisted-remove-w14")).toBe(true);
+  expect(app.shows("id:unlisted-remove-w0")).toBe(false);
+  expect(app.enabled("id:import-New.wav")).toBe(false);
+  await app.scroll("id:sources-list",-1800);
+  await app.press(remove);
+  await app.waitUntil(()=>app.enabled("id:import-New.wav") && app.shows("15/16 kênh"));
+  expect(app.shows(remove)).toBe(false);
+  expect(app.shows("id:unlisted-remove-w14")).toBe(true);
+  expect(posts().every(q=>q.url.endsWith("/api/remove"))).toBe(true);
+  expect(posts().map(q=>JSON.parse(q.body!))).toEqual([{revision:7,trackId:"w15"},{revision:8,trackId:"w15"}]);
+  expect(app.audio().length).toBe(0);
+});
+
 test("trim: compact WAV-only controls apply both endpoints once; reset preserves fades and placement",async()=>{
   const data=withStem(480);
   Object.assign(data.project.tracks[1],{fadeInFrames:960,fadeOutFrames:1440});

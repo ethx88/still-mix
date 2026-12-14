@@ -41,6 +41,8 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Khi bấm Vừa clip hoặc Mốc WAV, đưa hàng đã chọn vào tầm nhìn cùng với vùng thời gian đích, kể cả khi mức phóng đã đúng. Không can thiệp lúc cuộn tay hoặc tua.
 
+- Luôn có cách gỡ thủ công kênh WAV đang liên kết dù tên nguồn không có trong danh sách hiện tại. Không kết luận tệp đã mất chỉ vì danh sách bị giới hạn; không tự gỡ hoặc xóa tệp.
+
 ## Tiêu chí nghiệm thu
 1. Tạo dự án demo và nghe được bản mix thực. Khi giảm gain, đổi pan hoặc mute/solo, waveform hoặc các phép đo trên bản xuất phản ánh đúng thay đổi. Track không solo/mute hoạt động theo luật thống nhất.
 2. File xuất đọc được bằng công cụ độc lập; kiểm sample rate, bit depth, stereo, thời lượng, peak, và trạng thái khi render lỗi. Render lặp lại giữ kết quả trong kiểm thử xác định. Không thay dữ liệu nguồn.

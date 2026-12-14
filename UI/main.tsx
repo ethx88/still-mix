@@ -86,6 +86,17 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const inputs=()=>m.state()?.inputs||[];
   const imported=(name:string)=>m.tracks().find(t=>t.file==="Inputs/"+name);
   const available=computed(()=>inputs().filter(name=>!imported(name)));
+  // Inputs is a capped snapshot, not proof of deletion. Match exact names
+  // (including case and Unicode) and keep separate references by track ID.
+  const unlisted=computed(()=>{
+    const files=new Set(inputs().map(name=>"Inputs/"+name));
+    return m.tracks().flatMap((t,i)=>t.instrument==="wav" && t.file?.startsWith("Inputs/") && !files.has(t.file)
+      ?[{id:t.id,number:i+1,name:t.name,file:t.file.slice(7)}]:[]);
+  });
+  function unlink(id:string,file:string) {
+    if(multi() || m.locked() || !unlisted().some(t=>t.id===id && t.file===file)) return;
+    void m.run("remove",{trackId:id});
+  }
   const visible=()=>multi()?available():inputs();
   const slots=()=>Math.max(0,16-m.tracks().length);
   const numberOf=(name:string)=>chosen().indexOf(name)+1;
@@ -162,8 +173,27 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
         "Các kênh sẽ được thêm theo thứ tự chọn. Nhấn lại tệp đã chọn để bỏ chọn."}</Text>
     </If>
     <Scroll testID="sources-list" style={{flex:1}} contentStyle={{gap:10,paddingBottom:24}}>
-      <If when={!visible().length}>
-        <Text style={{color:soft}}>{inputs().length?"Không còn tệp WAV nào chưa thêm.":"Chưa có tệp WAV trong Inputs/."}</Text>
+      <If when={!multi() && unlisted().length>0}>
+        <View testID="unlisted" style={{...card,padding:14,gap:8,borderColor:"#684838",backgroundColor:"#221e1c"}}>
+          <Text role="header" accessibilityLiveRegion="polite" style={{fontWeight:640,fontSize:15,color:accent}}>
+            {"Chưa thấy tệp của "+unlisted().length+" kênh trong danh sách"}
+          </Text>
+          <Text style={{color:ink,fontSize:13,lineHeight:19}}>
+            Danh sách có thể chưa đầy đủ. Nếu đã đổi tên tệp, hãy khôi phục tên cũ trong Inputs/ rồi nhấn Làm mới để giữ thiết lập kênh.
+          </Text>
+          <Each of={unlisted()} key={t=>t.id+":"+t.file}>{t=>
+            <View style={{...row,gap:12,borderTopWidth:1,borderColor:"#493830",paddingTop:8}}>
+              <Text style={{...mono,color:soft}}>{"Kênh "+t().number}</Text>
+              <Text testID={"unlisted-file-"+t().id} style={{flex:1,color:ink,fontSize:14,userSelect:"text"}}>{t().file}</Text>
+              <Action id={"unlisted-remove-"+t().id} title="Gỡ kênh" disabled={m.locked()}
+                hint={"Gỡ kênh "+t().number+" · "+t().name+" · "+t().file+" khỏi bản phối, không xoá tệp gốc"}
+                run={()=>unlink(t().id,t().file)}/>
+            </View>
+          }</Each>
+        </View>
+      </If>
+      <If when={!visible().length && (multi() || !unlisted().length)}>
+        <Text style={{color:soft}}>{multi()?"Không còn tệp WAV nào chưa thêm.":"Chưa có tệp WAV trong Inputs/."}</Text>
       </If>
       <Each of={visible()} key={name=>name}>{name=>
         <View style={{...card,...row,padding:12,gap:12,borderColor:numberOf(name())?"#a55d41":card.borderColor}}>
