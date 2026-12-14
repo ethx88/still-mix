@@ -1,4 +1,4 @@
-# Stillmix 0.1.45 · bản thử NSH
+# Stillmix 0.1.46 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -25,6 +25,8 @@ Nhãn trợ năng của Mute/Solo trên Dòng thời gian và Bàn mix có cả 
 Trong **Nguồn WAV**, tên tệp dài được rút gọn theo chiều rộng và giữ phần cuối, giúp phân biệt các stem cùng tiền tố nhưng khác đuôi như L/R. Tên gốc và nhãn trợ năng vẫn đầy đủ.
 
 Khi cuộn Dòng thời gian, Stillmix không vẽ lại hàng chỉ vì vị trí cuộn đổi nếu hàng vẫn nằm trong hoặc ngoài khung như trước. Nhãn, dạng sóng và thao tác chọn/cắt giữ nguyên.
+
+Sau lỗi nhập nhóm do nguồn WAV đổi, nếu kiểm tra lại xác nhận tệp đã chọn không còn trong danh sách, Stillmix nêu tên tệp và số lựa chọn còn lại. App không tự gửi lại lệnh nhập.
 
 ## Thử bản phối
 

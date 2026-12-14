@@ -102,6 +102,7 @@ function SourceName(p:{name:string}) {
 function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const m=p.m;
   const multi=signal(false), chosen=signal<string[]>([]);
+  const missing=signal<string[]|null>(null);
   const inputs=()=>m.state()?.inputs||[];
   const imported=(name:string)=>m.tracks().find(t=>t.file==="Inputs/"+name);
   const available=computed(()=>inputs().filter(name=>!imported(name)));
@@ -122,6 +123,14 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const full=()=>chosen().length>=slots();
   const over=()=>chosen().length>slots();
   const canSubmit=()=>multi() && chosen().length>0 && !over() && !m.locked();
+  const batchNotice=()=>{
+    const lost=missing();
+    if(!lost || !m.batchSourceChanged() || m.locked() || over()) return "";
+    if(!lost.length) return "Nguồn WAV đã thay đổi. Kiểm tra lại nhóm trước khi thêm.";
+    const subject=lost.length===1?lost[0]:lost.length+" tệp đã chọn";
+    return subject+" không còn trong danh sách. "+
+      (chosen().length?"Còn "+chosen().length+" tệp đang chọn.":"Không còn tệp nào được chọn.");
+  };
 
   // Refresh and MCP edits can invalidate a choice. Drop only unavailable names;
   // keep click order and let the user resolve any reduced capacity explicitly.
@@ -132,10 +141,12 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   });
   function toggle(name:string) {
     if(!multi() || m.pending() || !available().includes(name)) return;
+    missing.set(null);
     if(numberOf(name)) chosen.set(chosen().filter(item=>item!==name));
     else if(!full()) chosen.set([...chosen(),name]);
   }
   function close() {
+    missing.set(null);
     chosen.set([]);
     multi.set(false);
   }
@@ -143,10 +154,14 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
     if(!canSubmit()) return;
     const names=[...chosen()];
     if(!names.every(name=>available().includes(name))) return;
+    missing.set(null);
     if(await m.run("import-batch",{names})) {
       const first=imported(names[0]);
       if(first) m.selected.set(first.id);
       close();
+    } else if(m.batchSourceChanged()) {
+      // Do not infer deletion or rename: inputs may be capped at 256 names.
+      missing.set(names.filter(name=>!inputs().includes(name)));
     }
   }
 
@@ -187,9 +202,9 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
       </If>
     </View>
     <If when={multi()}>
-      <Text style={{color:over()?accent:soft,fontSize:13}}>{over()?
+      <Text testID="batch-hint" accessibilityLiveRegion="polite" style={{color:over() || batchNotice()?accent:soft,fontSize:13}}>{over()?
         "Số chỗ trống đã thay đổi. Bỏ bớt "+(chosen().length-slots())+" tệp để tiếp tục.":
-        "Các kênh sẽ được thêm theo thứ tự chọn. Nhấn lại tệp đã chọn để bỏ chọn."}</Text>
+        batchNotice() || "Các kênh sẽ được thêm theo thứ tự chọn. Nhấn lại tệp đã chọn để bỏ chọn."}</Text>
     </If>
     <Scroll testID="sources-list" style={{flex:1}} contentStyle={{gap:10,paddingBottom:24}}>
       <If when={!multi() && unlisted().length>0}>

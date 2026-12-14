@@ -231,3 +231,8 @@
 - Mỗi hàng chỉ cập nhật theo điều kiện trong/ngoài khung khi điều kiện thật sự đổi. Không đổi giới hạn đọc sóng, độ phóng, thứ tự kênh, cách chọn hoặc dấu cắt.
 - NSH Linux, 16 kênh, cùng tám bước cuộn: 244 → 32 thao tác giao diện, không sắp lại bố cục. Hai chu kỳ gồm 48 thao tác, bốn dạng sóng đã đọc: 6.546 → 5.698 thao tác, khoảng 13%; số lần commit, mục dựng và bố cục giữ nguyên. Lệnh vẽ trong 32 bước cuộn giảm 42.066 → 3.244 ở ca có đo riêng; đây không phải số khung hình hoặc số đo trên Mac.
 - NSH Web/Linux với cầu nối thật, 1024 × 660 và 1440 × 960: 10 ảnh đối chiếu khớp từng byte, giữ mức phóng/vị trí và không đọc lại sóng khi cuộn. Bài 4 dạng sóng dùng fixture NSH riêng. Chưa kiểm FPS hoặc thiết bị macOS.
+
+## 15/12/2026 · 0.1.46, nói rõ tệp nào không còn trong danh sách
+- Khi cầu nối báo nguồn đổi trong lúc nhập nhóm và lần làm mới sẵn có xác nhận dự án chưa đổi, **Nguồn WAV** có thể ghi tên tệp đã chọn không còn trong danh sách và số lựa chọn hiện còn. Không suy đoán tệp bị xóa hoặc tự gửi lại yêu cầu. Nếu không xác nhận được, giữ hướng dẫn chung.
+- Kiểm NSH Web/Linux 1024 × 660: Piano tổng hợp đổi tên đúng trước lúc ghi, HTTP 409, dự án giữ nguyên và còn ba lựa chọn đúng thứ tự. Khôi phục tên rồi tự chọn lại và nhập thành công. Ca đồng thời có kênh mới làm giảm sức chứa chỉ báo bỏ bớt lựa chọn, không nói tệp mất. Kiểm thêm nguồn giữ tên, lỗi lại trạng thái, phản hồi không rõ, Unicode và thông báo chỉ dùng tên tệp.
+- Không thêm yêu cầu làm mới, đổi API, ghi âm thanh hay thay phạm vi MCP. Chưa kiểm macOS.

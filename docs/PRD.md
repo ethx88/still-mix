@@ -69,3 +69,4 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Nhãn trợ năng của Mute/Solo nhận diện tên và số hiện tại của kênh, kể cả trùng tên, không đổi lệnh được gửi.
 - Hiển thị rõ phần cuối tên WAV dài trong danh sách nhập, giữ tên gốc cho thông báo, nút trợ năng và thao tác yêu cầu.
 - Khi cuộn, chỉ vẽ lại vì thay đổi khả năng hiển thị ở hàng thật sự vào hoặc ra khỏi khung. Không đổi lượng dạng sóng giữ trong phiên.
+- Khi nhập nhóm bị từ chối, chỉ nêu tên tệp vắng sau lần làm mới đã xác minh, không suy nguyên nhân hoặc tự nhập lại.

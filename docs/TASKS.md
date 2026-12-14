@@ -65,3 +65,4 @@
 - [x] 0.1.43: phân biệt nhãn Mute/Solo khi trùng tên và xác nhận lệnh đúng kênh.
 - [x] 0.1.44: giữ đuôi tên WAV dài, kiểm Unicode và thử lại nhóm nhập không ghi dở.
 - [x] 0.1.45: giảm lệnh vẽ không cần thiết khi cuộn 16 kênh; kiểm ảnh, thao tác và đọc dữ liệu không đổi.
+- [x] 0.1.46: báo tệp nguồn không còn trong danh sách khi đủ bằng chứng, giữ nguyên xác thực và thứ tự nhập.

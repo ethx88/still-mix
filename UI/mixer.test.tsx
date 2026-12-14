@@ -450,6 +450,127 @@ test("batch: a stale revision drops missing and newly linked names, even if a fi
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
 });
 
+const sourceConflict="Tệp nguồn đã thay đổi. Hãy kiểm tra lại trước khi lưu.";
+const source409={status:409,body:{error:sourceConflict}};
+const neutralBatch="Nguồn WAV đã thay đổi. Kiểm tra lại nhóm trước khi thêm.";
+const genericConflict="Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.";
+type BatchReply={status?:number;body?:unknown;error?:string};
+async function refusedBatch(post:BatchReply,refresh?:BatchReply) {
+  const data={...state(),inputs:["A.wav","B.wav"]};
+  let sent=false;
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>sent && refresh?refresh:{body:data},
+    "POST */api/import-batch":()=>{sent=true;return post;}
+  }});
+  await app.press("id:nav-sources");
+  await app.press("id:batch-start");
+  for(const name of data.inputs) await app.press("id:batch-toggle-"+name);
+  await app.press("id:batch-submit");
+  await app.waitUntil(()=>app.enabled("id:scan"));
+  expect(app.requests().map(r=>r.method)).toEqual(refresh?["GET","POST","GET"]:["GET","POST"]);
+  expect(app.texts().some(t=>t.includes("RAW_DETAIL") || t.includes(sourceConflict) || t.includes("/private/"))).toBe(false);
+  return app;
+}
+
+test("batch: exact 409 + same snapshot names only the absent basename, without replay",async()=>{
+  const prefix="Bản hòa âm buổi diễn thử trong phòng thu · bản chỉnh có nhiều lớp nhạc cụ · ";
+  const piano=prefix+"02 Piano.wav", originals=[prefix+"04 Sáo.wav",piano,prefix+"03 Guitar.wav",prefix+"01 Trống.wav"];
+  const inputs=[...originals,"05 Bass.wav"];
+  const message=piano+" không còn trong danh sách. Còn 3 tệp đang chọn.";
+  const data=state();
+  let sent=false, restored=false;
+  const app=await open("./main.tsx",{...desktop,platform:"linux",width:1024,height:660,network:{
+    "GET */api/state":()=>({body:{...data,inputs:sent && !restored?inputs.filter(n=>n!==piano):inputs}}),
+    "POST */api/import-batch":()=>{sent=true;return source409;}
+  }});
+  const button=(name:string)=>"id:batch-toggle-"+name;
+  await app.press("id:nav-sources");
+  await app.press("id:batch-start");
+  for(const name of originals) await app.press(button(name));
+  await app.press("id:batch-submit");
+  await app.waitFor(message);
+  expect(app.shows(genericConflict)).toBe(false);
+  expect(app.shows(sourceConflict)).toBe(false);
+  expect(app.shows(button(piano))).toBe(false);
+  expect(app.shows("Đã chọn 3 · Còn 12/16 chỗ")).toBe(true);
+  expect(app.layout("id:batch-hint")?.clipped).toBe(false);
+  expect(app.requests().map(r=>r.method)).toEqual(["GET","POST","GET"]);
+  expect(JSON.parse(app.requests()[1].body!)).toEqual({revision:7,names:originals});
+  restored=true;
+  await app.press("id:scan");
+  await app.waitFor(button(piano));
+  expect(app.shows(message)).toBe(false);
+  expect(app.accessibility(button(piano))?.selected).toBe(false);
+  expect(app.requests().filter(r=>r.method==="POST").length).toBe(1);
+  await app.press(button(piano));
+  await app.press("id:batch-submit");
+  await app.waitFor(neutralBatch);
+  const posts=app.requests().filter(r=>r.method==="POST");
+  expect(posts.length).toBe(2);
+  expect(JSON.parse(posts[1].body!)).toEqual({revision:7,names:[originals[0],originals[2],originals[3],piano]});
+  await app.press(button(piano));
+  expect(app.shows(neutralBatch)).toBe(false);
+});
+
+test("batch: no deletion inference for a capped list, no selection, or same-name changes",async()=>{
+  const data=state();
+  const capped=["B.wav",...Array.from({length:255},(_,i)=>i+".wav")];
+  const app=await refusedBatch(source409,{body:{...data,inputs:capped}});
+  expect(app.shows("A.wav không còn trong danh sách. Còn 1 tệp đang chọn.")).toBe(true);
+  await app.press("id:batch-cancel");
+  await app.press("id:batch-start");
+  expect(app.texts().some(t=>t.includes("không còn trong danh sách"))).toBe(false);
+  const empty=await refusedBatch(source409,{body:{...data,inputs:[]}});
+  expect(empty.shows("2 tệp đã chọn không còn trong danh sách. Không còn tệp nào được chọn.")).toBe(true);
+  expect(empty.enabled("id:batch-submit")).toBe(false);
+  const same=await refusedBatch(source409,{body:{...data,inputs:["A.wav","B.wav"]}});
+  expect(same.shows(neutralBatch)).toBe(true);
+});
+
+test("batch: revision, newly linked, capacity, running and unknown conflicts cannot name a missing file",async()=>{
+  const data={...state(),inputs:["B.wav"]};
+  const linked={...data.project.tracks[0],id:"other",instrument:"wav",file:"Inputs/B.wav"};
+  const tracks=Array.from({length:15},(_,i)=>({...data.project.tracks[0],id:"ch"+i}));
+  for(const patch of [{revision:8},{project:{...data.project,name:"New"}},
+    {project:{...data.project,tracks:[...data.project.tracks,linked]}},
+    {job:{state:"running",kind:"preview",message:""}},{job:{state:"unknown",kind:null,message:""}},
+    {job:{state:"error",kind:"preview",message:"/private/RAW_DETAIL"}}]) {
+    const app=await refusedBatch(source409,{body:{...data,...patch}});
+    expect(app.shows(genericConflict)).toBe(true);
+    expect(app.texts().some(t=>t.includes("không còn trong danh sách"))).toBe(false);
+  }
+  const capacity=await refusedBatch({status:409,body:{error:"Project changed. Refresh before editing or rendering."}},
+    {body:{...data,revision:8,inputs:["A.wav","B.wav"],project:{...data.project,tracks}}});
+  expect(capacity.shows("Số chỗ trống đã thay đổi. Bỏ bớt 1 tệp để tiếp tục.")).toBe(true);
+  expect(capacity.enabled("id:batch-submit")).toBe(false);
+  expect(capacity.shows(neutralBatch)).toBe(false);
+  for(const response of [{status:409},{status:409,body:{error:"RAW_DETAIL"}},
+      {status:409,body:{error:sourceConflict,other:"/private/path"}}]) {
+    const app=await refusedBatch(response,{body:data});
+    expect(app.shows(genericConflict)).toBe(true);
+    expect(app.texts().some(t=>t.includes("không còn trong danh sách"))).toBe(false);
+  }
+});
+
+test("batch: failed/unsafe refresh and uncertain POST never suggest missing stems",async()=>{
+  for(const refresh of [{error:"offline"},{status:503,body:{error:"RAW_DETAIL"}},{body:{}},
+    {body:{...state(),inputs:null}},{body:{...state(),inputs:["/private/Stem.wav"]}}]) {
+    const app=await refusedBatch(source409,refresh);
+    expect(app.shows(genericConflict)).toBe(true);
+    expect(app.enabled("id:batch-submit")).toBe(false);
+    expect(app.texts().some(t=>t.includes("không còn trong danh sách"))).toBe(false);
+  }
+  const denied=await refusedBatch({status:400,body:{error:"/private/RAW_DETAIL"}});
+  expect(denied.shows("Không thể thêm nhóm WAV. Kiểm tra lại lựa chọn.")).toBe(true);
+  for(const post of [{error:"timeout"},{error:"offline"},{status:408},{body:{}},{body:"not JSON"},
+    {status:503,body:{error:"RAW_DETAIL"}}]) {
+    const app=await refusedBatch(post);
+    expect(app.shows(neutralBatch)).toBe(false);
+    expect(app.shows("Chưa xác nhận được kết quả nhập. Nhấn Làm mới để kiểm tra.")).toBe(true);
+    expect(app.shows("Đã chọn 2 · Còn 12/16 chỗ")).toBe(true);
+  }
+});
+
 test("unlisted WAV: scan restores the exact name without writes, duplicated rows or stale batch actions",async()=>{
   const data=withStem();
   const original="Stem.wav", alternative="stem.wav";

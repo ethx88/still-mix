@@ -45,8 +45,24 @@ function errorText(error:unknown) {
 
 const uncertainRange="Chưa xác nhận được đoạn đã xuất hay chưa. Kiểm tra Exports/ trước khi xuất lại.";
 class RangeRejected extends Error {}
+class BatchValidation extends Error {}
 class Conflict extends Error {
   staleRange=false;
+  batchSource=false;
+}
+// A failed import can involve an existing stem, not necessarily a chosen one.
+// Only the refreshed list can establish that a particular basename is absent.
+function batchSnapshot(s:State) {
+  return Number.isSafeInteger(s.revision) && s.revision>=0 &&
+    typeof s.project.name==="string" && Number.isInteger(s.project.bpm) &&
+    Number.isInteger(s.project.bars) && Number.isFinite(s.project.masterDb) &&
+    Array.isArray(s.project.tracks) && s.project.tracks.length<=16 &&
+    s.project.tracks.every(t=>t && typeof t.id==="string" && typeof t.instrument==="string" &&
+      (t.instrument!=="wav" || typeof t.file==="string")) &&
+    Array.isArray(s.inputs) && s.inputs.length<=256 && new Set(s.inputs).size===s.inputs.length &&
+    s.inputs.every(n=>typeof n==="string" && Array.from(n).length<=180 &&
+      !n.startsWith(".") && /\.wav$/i.test(n) && !!n.slice(0,-4).trim() &&
+      !/[\/\\:\p{C}\p{Zl}\p{Zp}]/u.test(n) && !n.includes(bridgeToken));
 }
 async function request(path:string, body?:object):Promise<State> {
   const response = await fetch(origin+"/api/"+path,{
@@ -57,13 +73,15 @@ async function request(path:string, body?:object):Promise<State> {
   });
   if(response.status===409) {
     const conflict=new Conflict("Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.");
-    if(path==="export-range") {
+    if(path==="export-range" || path==="import-batch") {
       // A busy job can finish and lose its preview before our refresh.
       // Require the current bridge's exact rejection too. Never display
       // the response body; unfamiliar/legacy messages stay generic.
       try {
         const detail=await response.json() as {error?:unknown};
-        conflict.staleRange=detail?.error==="Hãy chọn bản nghe thử hiện tại trước khi xuất đoạn.";
+        conflict.staleRange=path==="export-range" && detail?.error==="Hãy chọn bản nghe thử hiện tại trước khi xuất đoạn.";
+        conflict.batchSource=path==="import-batch" &&
+          detail?.error==="Tệp nguồn đã thay đổi. Hãy kiểm tra lại trước khi lưu." && Object.keys(detail).length===1;
       } catch { /* Still refresh once even if the 409 has no JSON body. */ }
     }
     throw conflict;
@@ -71,6 +89,13 @@ async function request(path:string, body?:object):Promise<State> {
   if(path==="export-range" && [400,401,403,404,413].includes(response.status))
     throw new RangeRejected("Yêu cầu xuất đoạn bị từ chối. Kiểm tra lại trước khi thử.");
   const data = await response.json() as State & {error?:string};
+  // Preserve ordinary local WAV validation hints, never show paths, URLs
+  // or transport/server details as evidence about a chosen file.
+  if(path==="import-batch" && response.status===400) {
+    const detail=typeof data?.error==="string"?data.error:"";
+    throw new BatchValidation(detail && !/[\/\\\r\n]/.test(detail.replace("RIFF/WAVE",""))?
+      detail:"Không thể thêm nhóm WAV. Kiểm tra lại lựa chọn.");
+  }
   if (!response.ok) throw new Error(data.error || "Không thể lưu thay đổi.");
   if (!data.project || !Number.isInteger(data.revision) || !data.job) throw new Error("Dữ liệu phiên không hợp lệ.");
   if (data.previewUrl && !data.previewUrl.startsWith(origin+"/media/")) throw new Error("Nguồn nghe thử không hợp lệ.");
@@ -81,6 +106,7 @@ async function request(path:string, body?:object):Promise<State> {
 // A conflict refreshes from disk, never replays the edit over a concurrent MCP edit.
 export function session() {
   const state=signal<State|null>(null), pending=signal(false), offline=signal(false);
+  const batchSourceChanged=signal(false);
   const problem=signal(""), note=signal(""), selected=signal("");
   // Keep only the sample boundaries and scale, never a grant to seek/export.
   // This belongs to the editor session, not a mounted Arrangement or a file.
@@ -292,6 +318,7 @@ export function session() {
     finally { if(epoch===transportEpoch) starting.set(false); }
   }
   function apply(next:State,command?:MixCommand,submitted?:RangeRequest) {
+    batchSourceChanged.set(false);
     const before=project(), after=next.project;
     if(timelineView() && (!before || before.name!==after.name || next.revision<(state()?.revision??0) ||
        before.bars!==after.bars || before.bpm!==after.bpm ||
@@ -356,7 +383,7 @@ export function session() {
     if(path==="measure" && !exportId) return false;
     ++serial;
     clearTimeout(timer);
-    pending.set(true); problem.set(""); note.set("");
+    pending.set(true); problem.set(""); note.set(""); batchSourceChanged.set(false);
     try {
       const payload=slice??(exportId?{exportId}:command?{trackId:command.trackId,changes:command.changes}:params);
       const next=await request(path,path==="state"?undefined:{revision,...payload});
@@ -375,10 +402,19 @@ export function session() {
         try {
           const next=await request("state");
           if(disposed) return false;
+          const before=state();
+          if(path==="import-batch" && !batchSnapshot(next)) throw new Error("Invalid batch refresh");
           apply(next);
           // A worker may already have committed a file. Preserve the
           // verified job error (including the Exports/ warning) from apply.
           if(slice && next.job.state==="error") return false;
+          if(e.batchSource && before && batchSnapshot(before) && before.revision===revision && next.revision===revision &&
+             next.job.message==="" && (next.job.state==="idle" && next.job.kind===null ||
+               next.job.state==="done" && ["preview","export","export-range","measure"].includes(next.job.kind??"")) &&
+             JSON.stringify(next.project)===JSON.stringify(before.project)) {
+            batchSourceChanged.set(true);
+            return false;
+          }
           if(slice && e.staleRange && next.revision===revision && next.rangeExportAvailable===true &&
              next.rangePreviewId===null && next.previewUrl===null && next.rangeExport===null &&
              next.job.state==="idle" && next.job.kind===null && next.project.tracks.length>0) {
@@ -387,6 +423,9 @@ export function session() {
           }
         }
         catch { stop(); zoom.follow(null,0); offline.set(true); }
+      } else if(path==="import-batch" && !(e instanceof BatchValidation)) {
+        problem.set("Chưa xác nhận được kết quả nhập. Nhấn Làm mới để kiểm tra.");
+        return false;
       } else if(slice && !(e instanceof RangeRejected)) {
         // A lost or malformed acknowledgement cannot prove that no file
         // was written. Do not replay the POST or start another request.
@@ -447,6 +486,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,batchSourceChanged,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;
