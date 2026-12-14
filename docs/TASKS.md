@@ -52,3 +52,5 @@
 - [x] 0.1.33: xuất đoạn WAV theo ô nhịp độc lập với khung phóng, đối chiếu từng byte PCM và xác minh số đo master không đổi.
 - [ ] Trên Mac, kiểm nhập số, Tab, VoiceOver và vùng xuất trong cửa sổ 1024 × 660.
 - [ ] Trên Mac, kiểm chuyển hai màn hình nhiều lần khi đang phát, đo gián đoạn âm thanh nếu có.
+- [x] 0.1.34: khi đổi màn hình, đưa hàng kênh đang chọn vào khung một lần; kiểm 12 kênh, cuộn tay và không ghi dự án.
+- [ ] Trên Mac, kiểm đổi màn hình nhiều kênh bằng chuột và bàn phím; đo cuộn và xác nhận VoiceOver không bị ngắt.

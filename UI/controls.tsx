@@ -1,4 +1,4 @@
-import { Canvas, Text, View, signal } from "nsh";
+import { Canvas, Text, View, signal, type ViewRef } from "nsh";
 import { Button, Slider } from "nsh/base";
 
 export const ink="#f4f4f5", soft="#a8a8b3", faint="#868692", edge="#303037";
@@ -16,6 +16,16 @@ export const db=(n?:number|null)=>n===undefined?"—":n===null?"−∞":(n>0?"+"
 export const panText=(n:number)=>!n?"Giữa":(n<0?"L ":"R ")+Math.round(Math.abs(n)*100);
 export const percent=(n:number)=>Math.round(n*100)+"%";
 export const time=(s:number)=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(Math.floor(s%60)).padStart(2,"0");
+
+// Each workspace gets one opportunity to reveal its selected row. Native
+// reveal runs after layout and does not move focus, unlike selecting again.
+export function revealOnEntry(opening:string|undefined) {
+  return (id:string,view:ViewRef)=>{
+    if(opening!==id) return;
+    opening=undefined;
+    view.reveal({vertical:"nearest",animated:false});
+  };
+}
 
 // Original line icons, drawn on native canvases. Coordinates share a 24 pt artboard.
 export function Mark(p:{name:string; color:string; size?:number}) {

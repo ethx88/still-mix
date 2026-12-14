@@ -1,7 +1,7 @@
 import { Canvas, Scroll, Text, View, cleanup, computed, signal, type ViewRef, type KeyEvent, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
 import { Button } from "nsh/base";
 import { Action, Fader, Mark, accent, db, edge, faint, focus, green, ink, label,
-  mono, panText, row, soft, time, tint } from "./controls";
+  mono, panText, revealOnEntry, row, soft, time, tint } from "./controls";
 import { arrangeSeek, barFrame, clipSpan, score } from "./arrangement-geometry";
 import { axis, timeView, type TimeView } from "./arrangement-view";
 import { navigation, rangeText, ZoomBar, type Navigation } from "./arrangement-navigation";
@@ -111,7 +111,7 @@ function renderedFade(m:Session,t:Track) {
 }
 
 type LaneRefs={row?:ViewRef;name?:ViewRef;clip?:ViewRef};
-function Lane(p:{refs:Map<string,LaneRefs>;m:Session;t:Track;index:number;height:number;choose:(id:string)=>void;
+function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRefs>;m:Session;t:Track;index:number;height:number;choose:(id:string)=>void;
   snap:boolean;panel:boolean;layout:number;inView:boolean;view:TimeView;sourcePeaks?:SourcePeaks|null}) {
   const m=p.m, t=()=>p.t, project=()=>m.project()!;
   const selected=()=>m.current()?.id===t().id;
@@ -185,7 +185,7 @@ function Lane(p:{refs:Map<string,LaneRefs>;m:Session;t:Track;index:number;height
     target[part].focus();
     target.row?.reveal({vertical:"nearest",animated:false});
   }
-  return <View ref={r=>{refs.row=r;}} testID={"row-"+t().id} style={{height:p.height,flexDirection:"row",borderBottomWidth:1,borderColor:edge,
+  return <View ref={r=>{refs.row=r;p.reveal(id,r);}} testID={"row-"+t().id} style={{height:p.height,flexDirection:"row",borderBottomWidth:1,borderColor:edge,
     backgroundColor:selected()?"#1b1c22":"#121317"}}>
     <View style={{width:header,justifyContent:"center",gap:p.height>100?9:4,paddingHorizontal:12,
       backgroundColor:selected()?"#32343c":"#1b1c21",borderColor:edge,borderRightWidth:1}}>
@@ -476,6 +476,7 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
   const nav=navigation(m,()=>p.sourcePeaks,invalidate);
   const height=()=>Math.max(81,Math.min(148,Math.floor(viewport()/Math.max(4,m.tracks().length))));
   const refs=new Map<string,LaneRefs>();
+  const reveal=revealOnEntry(m.current()?.id);
   const scroll=signal(0);
   const top=()=>Math.max(0,Math.min(scroll(),height()*m.tracks().length-viewport()));
   const first=computed(()=>Math.floor(top()/height()));
@@ -489,7 +490,7 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
       <Scroll testID="lane-scroll" style={{flex:1}} onLayout={e=>viewport.set(e.bounds.size.height)}
         onScroll={e=>{scroll.set(e.offset.y);invalidate();}}>
         <Each of={m.tracks()} key={t=>t.id}>{(t,i)=>
-          <Lane refs={refs} m={m} t={t()} index={i()} height={height()} choose={p.choose} panel={p.panel}
+          <Lane reveal={reveal} refs={refs} m={m} t={t()} index={i()} height={height()} choose={p.choose} panel={p.panel}
             inView={i()>=first() && i()<after()}
             snap={p.snap} layout={layout()} sourcePeaks={p.sourcePeaks} view={nav.view()}/>
         }</Each>

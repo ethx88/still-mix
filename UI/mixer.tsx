@@ -1,7 +1,7 @@
 import { Canvas, Scroll, Text, View, cleanup, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Action, Capsule, Fader, Mark, accent, card, db, edge, faint, focus, green,
-  ink, label, mono, number, panText, percent, row, soft, time, tint } from "./controls";
+  ink, label, mono, number, panText, percent, revealOnEntry, row, soft, time, tint } from "./controls";
 import type { Session, Track } from "./session";
 
 import { seekFrame } from "./wave";
@@ -346,14 +346,14 @@ function WavTools(p:{m:Session;t:Track}) {
   </View>;
 }
 
-function Strip(p:{m:Session;t:Track;choose:(id:string)=>void}) {
+function Strip(p:{reveal:ReturnType<typeof revealOnEntry>;m:Session;t:Track;choose:(id:string)=>void}) {
   const m=p.m;
   const t=()=>p.t, id=()=>t().id;
   const picked=()=>id()===m.current()?.id;
   const color=()=>tint(t().instrument);
   const active=()=>!t().mute && (t().solo || !m.tracks().some(x=>x.solo));
   const peak=()=>m.report()?.tracks.find(x=>x.id===id())?.peakDb;
-  return <View testID={"row-"+id()} style={{...row,height:77,gap:10,paddingHorizontal:13,borderBottomWidth:1,
+  return <View ref={r=>p.reveal(id(),r)} testID={"row-"+id()} style={{...row,height:77,gap:10,paddingHorizontal:13,borderBottomWidth:1,
     borderColor:edge,backgroundColor:picked()?"#242429":"#17171b"}}>
     <Button testID={"select-"+id()} accessibilityLabel={"Chỉnh "+t().name} selected={picked()}
       onPress={()=>p.choose(id())} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#303038"}}
@@ -405,6 +405,7 @@ export function Inspector(p:{m:Session;t:Track}) {
 
 export function Mixer(p:{m:Session;choose:(id:string)=>void}) {
   const m=p.m;
+  const reveal=revealOnEntry(m.current()?.id);
   return <Scroll testID="mix-scroll" style={{flex:1}} contentStyle={{padding:16,gap:13,paddingBottom:24}}>
     <Waveform m={m}/>
     <ClipWarning m={m}/>
@@ -414,7 +415,7 @@ export function Mixer(p:{m:Session;choose:(id:string)=>void}) {
       <Text testID="strip-sample-peak" style={{...label,letterSpacing:.2,marginRight:14}}>ĐỈNH MẪU · dBFS</Text>
     </View>
     <View style={{...card,overflow:"hidden"}}>
-      <Each of={m.tracks()} key={t=>t.id}>{t=><Strip m={m} t={t()} choose={p.choose}/>}</Each>
+      <Each of={m.tracks()} key={t=>t.id}>{t=><Strip reveal={reveal} m={m} t={t()} choose={p.choose}/>}</Each>
     </View>
     <Text style={{color:soft,fontSize:12,marginLeft:4}}>Chọn tên kênh để chỉnh âm sắc.   M · Tắt tiếng     S · Solo</Text>
   </Scroll>;

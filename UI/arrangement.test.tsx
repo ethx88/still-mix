@@ -317,3 +317,65 @@ test("channel gain retains arrow controls without navigating",async()=>{
     {revision:8,trackId:"piano",changes:{gainDb:-4}}
   ]);
 });
+
+test("12 tracks: reveal current row on mixer / timeline entry, never hijack manual scrolling or focus",async()=>{
+  const p=demo();
+  p.tracks.push(...Array.from({length:8},(_,i)=>({...track("stem"+i,"wav"),file:"Inputs/Stem"+i+".wav"})));
+  let data={...state(p),previewUrl:preview,report};
+  const app=await open("./main.tsx",{...compact,platform:"linux",network:{
+    "GET */api/state":()=>({body:data})
+  }});
+  await app.waitFor("id:row-stem7");
+  const visible=(id:string)=>{
+    const row=app.layout("id:row-"+id)!;
+    const pane=app.layout(app.shows("id:mix-scroll")?"id:mix-scroll":"id:lane-scroll")!;
+    return !row.clipped && row.y>=pane.y-1 && row.y+row.height<=pane.y+pane.height+1;
+  };
+  const master=app.layout("id:master")!.y;
+  const check=(id:string)=>{
+    expect(app.accessibility("id:select-"+id)?.selected).toBe(true);
+    expect(visible(id)).toBe(true);
+    expect(app.layout("id:master")?.clipped).toBe(false);
+    expect(app.layout("id:master")?.y).toBe(master);
+  };
+  const sync=async()=>{
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+  };
+  check("guitar");
+  await app.press("id:nav-mix");
+  check("guitar");
+  expect(app.layout("id:wave")?.clipped).toBe(false);
+  await app.press("id:nav-arrange");
+  await app.press("id:zoom-in");
+  await app.scroll("id:lane-scroll",2300);
+  await app.press("id:select-stem7");
+  check("stem7");
+  await app.press("id:nav-mix");
+  check("stem7");
+  await app.scroll("id:mix-scroll",-2300);
+  await sync();
+  expect(visible("guitar")).toBe(true);
+  expect(visible("stem7")).toBe(false);
+  await app.scroll("id:mix-scroll",2300);
+  await app.press("id:select-stem6");
+  check("stem6");
+  await app.press("id:nav-arrange");
+  check("stem6");
+  expect(app.shows("2×")).toBe(true);
+  await app.keyboard.press("up");
+  expect(app.accessibility("id:select-stem6")?.selected).toBe(true);
+  await app.scroll("id:lane-scroll",-2300);
+  await sync();
+  expect(visible("guitar")).toBe(true);
+  expect(visible("stem6")).toBe(false);
+  data={...data,revision:8,project:{...p,tracks:p.tracks.filter(t=>t.id!=="stem6")},previewUrl:preview.replace("r7-","r8-")};
+  await sync();
+  expect(app.shows("id:row-stem6")).toBe(false);
+  await app.press("id:nav-mix");
+  check("guitar");
+  expect(app.layout("id:wave")?.clipped).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+  expect(app.audio()).toEqual([]);
+});
+
