@@ -253,7 +253,7 @@ test("shortening a song warns, preserves exact sample position, and never rewrit
   ]);
 });
 
-test("last valid placement remains visible on a shorter project and can be reset",async()=>{
+test("legacy 64-second placement remains visible on a shorter project and can be reset",async()=>{
   const app=await fixture(withStem(3_071_999));
   await app.press("id:select-stem");
   expect(app.texts()).toContain("63,99998 s");
@@ -526,4 +526,91 @@ test("trim: rejected edits stay local to their track and cancel does not write",
   await app.press("id:trim-cancel");
   expect(app.value("id:trim-out")).toBe("");
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
+});
+
+test("bars: explicit compact numeric entry rejects 65, writes 64 once and keeps both arrows working",async()=>{
+  const data=state();
+  data.project.bpm=60;
+  const app=await fixture(data);
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  await app.setViewport(1024,660);
+  expect(app.texts()).toContain("00:00 / 00:16");
+  await app.press("id:bars-edit");
+  for(const id of ["bars-edit","bars-input","bars-hint","bars-apply","bars-cancel","play","clock"]) {
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  }
+  expect(app.layout("id:bars-edit")!.x+app.layout("id:bars-edit")!.width).toBeLessThan(1024);
+  expect(app.enabled("id:bars-apply")).toBe(false);
+  for(const invalid of ["0","-2","1.5","65","641"]) {
+    await app.clear("id:bars-input");
+    await app.type("id:bars-input",invalid);
+    expect(app.enabled("id:bars-apply")).toBe(false);
+    expect(app.value("id:bars-input")).toBe(invalid);
+  }
+  await app.press("id:bars-cancel");
+  expect(app.shows("4 ô nhịp")).toBe(true);
+  await app.press("id:bars-edit");
+  await app.type("id:bars-input","64");
+  expect(edits().length).toBe(0);
+  await app.press("id:bars-apply");
+  expect(edits()).toEqual([{revision:7,trackId:"master",changes:{bars:64}}]);
+  expect(app.shows("id:bars-input")).toBe(false);
+  expect(app.shows("64 ô nhịp")).toBe(true);
+  expect(app.texts()).toContain("00:00 / 04:16");
+  expect(app.enabled("id:bars-up")).toBe(false);
+  await app.press("id:bars-down");
+  expect(app.shows("63 ô nhịp")).toBe(true);
+  await app.press("id:bars-up");
+  expect(edits().map(e=>e.changes.bars)).toEqual([64,63,64]);
+  await app.press("id:bars-edit");
+  await app.type("id:bars-input","1");
+  await app.submit("id:bars-input");
+  expect(app.shows("1 ô nhịp")).toBe(true);
+  expect(app.enabled("id:bars-down")).toBe(false);
+  expect(edits().length).toBe(4);
+});
+
+test("bars: concurrent revision changes leave the unsaved draft blocked, never replayed",async()=>{
+  const data=state();
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":()=>{data.revision++;data.project.bars=17;return {status:409};}
+  }});
+  await app.press("id:bars-edit");
+  await app.type("id:bars-input","42");
+  await app.press("id:bars-apply");
+  await app.waitFor("17 ô nhịp");
+  expect(app.value("id:bars-input")).toBe("42");
+  expect(app.enabled("id:bars-apply")).toBe(false);
+  expect(app.texts()).toContain("Dự án đã thay đổi. Nhấn Hủy rồi nhập lại.");
+  await app.press("id:bars-cancel");
+  expect(app.enabled("id:bars-up")).toBe(true);
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
+});
+
+test("bars: 256 s placement accepts the final frame and does not expand the separate source trim limit",async()=>{
+  const data=withStem(0);
+  data.project.bars=64; data.project.bpm=60;
+  const app=await fixture(data);
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  await app.press("id:select-stem");
+  await app.drag("label:Vào lúc",{x:220});
+  expect(edits()[0]).toEqual({revision:7,trackId:"stem",changes:{startFrame:12_287_999}});
+  expect(app.shows("255,99998 s")).toBe(true);
+  expect(app.enabled("id:start-later")).toBe(false);
+  await app.press("id:start-earlier");
+  await app.press("id:start-later");
+  expect(edits()[2].changes).toEqual({startFrame:12_287_999});
+  await app.press("id:bars-down");
+  expect(app.shows("id:start-warning")).toBe(true);
+  await app.press("id:bars-up");
+  expect(app.shows("id:start-warning")).toBe(false);
+  expect(app.shows("255,99998 s")).toBe(true);
+  await app.press("id:wav-trim");
+  await app.type("id:trim-out","181");
+  expect(app.enabled("id:trim-save")).toBe(false);
+  await app.clear("id:trim-out");
+  await app.type("id:trim-out","180");
+  expect(app.enabled("id:trim-save")).toBe(true);
+  expect(edits().length).toBe(5);
 });

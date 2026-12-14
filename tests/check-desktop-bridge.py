@@ -708,5 +708,59 @@ runpy.run_module("service.httpd",run_name="__main__")
             finally:
                 stop(service)
 
+    def test_max_duration_keeps_late_stem_and_final_pcm_frames(self):
+        with TemporaryDirectory(prefix="Stillmix-long-arrangement-qa-") as d:
+            project=Path(d)/"project"
+            self.token=secrets.token_hex(32)
+            service=start_service(project,self.token,new_empty=True)
+            try:
+                self.base=f"http://127.0.0.1:{await_port(service)}"
+                state=self.json_request("/api/state")
+                with self.assertRaises(HTTPError) as invalid:
+                    self.json_request("/api/mix",{"revision":state["revision"],
+                        "trackId":"master","changes":{"bpm":60,"bars":65}})
+                self.assertEqual(invalid.exception.code,400)
+                state=self.json_request("/api/mix",{"revision":state["revision"],
+                    "trackId":"master","changes":{"bpm":60,"bars":64}})
+                path=project/"Inputs"/"Late marker.wav"
+                length=4800
+                with wave.open(str(path),"wb") as f:
+                    f.setparams((2,2,48000,0,"NONE","not compressed"))
+                    f.writeframes(struct.pack("<hh",2000,-3500)*length)
+                before=sha256(path.read_bytes()).digest()
+                state=self.json_request("/api/import",{"revision":state["revision"],"name":path.name})
+                track=state["project"]["tracks"][0]["id"]
+                frames=256*48000
+                onset=frames-length
+                state=self.json_request("/api/mix",{"revision":state["revision"],
+                    "trackId":track,"changes":{"startFrame":onset}})
+                self.json_request("/api/preview",{"revision":state["revision"]})
+                result=self.done("preview")
+                self.assertEqual((result["report"]["frames"],result["report"]["duration"]),(frames,256.0))
+                self.assertEqual(result["report"]["tracks"][0]["placedFrames"],length)
+                request=Request(result["previewUrl"],headers={"Range":"bytes=-6"})
+                with OPENER.open(request,timeout=10) as r:
+                    self.assertEqual(r.status,206)
+                    self.assertEqual(int(r.headers["Content-Length"]),6)
+                    self.assertTrue(r.headers["Content-Range"].endswith("/"+str(44+6*frames)))
+                    tail=r.read()
+                self.json_request("/api/export",{"revision":state["revision"]})
+                out=self.done("export")
+                self.assertEqual(out["report"],result["report"])
+                with wave.open(out["exportPath"],"rb") as f:
+                    self.assertEqual((f.getframerate(),f.getnchannels(),f.getsampwidth(),f.getnframes()),
+                        (48000,2,3,frames))
+                    self.assertEqual(f.readframes(1),bytes(6))
+                    f.setpos(onset-1)
+                    self.assertEqual(f.readframes(1),bytes(6))
+                    word=f.readframes(1)
+                    self.assertGreater(int.from_bytes(word[:3],"little",signed=True),100000)
+                    self.assertLess(int.from_bytes(word[3:],"little",signed=True),-100000)
+                    f.setpos(frames-1)
+                    self.assertEqual(f.readframes(1),tail)
+                self.assertEqual(sha256(path.read_bytes()).digest(),before)
+            finally:
+                stop(service)
+
 if __name__=="__main__":
     unittest.main()

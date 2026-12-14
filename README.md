@@ -1,4 +1,4 @@
-# Stillmix 0.1.11 · bản thử NSH
+# Stillmix 0.1.12 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -16,6 +16,10 @@ Chỉ chọn một thư mục dự án bạn muốn Stillmix đọc/ghi, không 
 2. Dựng bản nghe thử từ thiết lập hiện tại trước khi nghe. Khi chỉnh tiếp, dựng lại thay vì nghe nhầm bản cũ.
 3. Xuất file master WAV 48 kHz, 24-bit, stereo vào `Exports/` trong dự án. Bản nghe thử nằm trong `Previews/`; không thay thế file nguồn. Nếu bản nghe thử và dữ liệu chưa đổi trong phiên đó, **Xuất** sao chép đúng bản đã dựng vào tệp mới, không chạy lại bộ trộn. Nếu thư mục xuất hoặc ổ chứa phần dựng tạm không đủ chỗ, app báo trước khi dựng; không cần giải phóng dung lượng để lấy lại bản xuất cũ, tệp cũ vẫn còn.
 4. Với stem ngoài, dùng một tệp **PCM WAV 44,1 / 48 / 96 kHz**, mono/stereo, 16/24/32-bit trong `Inputs/` của dự án đã chọn. Giữ nguyên tệp nguồn; khi dựng, tệp khác 48 kHz được chuyển về 48 kHz. Chọn kênh WAV trong **Bàn mix** để đặt thời điểm vào, hoặc mở tab **Fade** để tăng/giảm âm lượng dần trong tối đa một giây, rồi dựng lại bản nghe thử. Tab **Cắt clip** giữ một khoảng từ/đến tính theo giây của tệp nguồn; không tự dời điểm clip vào bản phối. Bỏ trống mốc cuối để lấy tới hết WAV, hoặc dùng **Bỏ cắt** để lấy lại toàn bộ. Không thay đổi tệp nguồn; nếu bật vang, đuôi vang vẫn có thể còn. Đây chưa phải trình nhập đa định dạng hay thu trực tiếp. Đổi tần số nhiều stem cùng lúc có thể làm bước dựng lâu hơn.
+
+## Độ dài bản phối
+
+Có thể đặt tối đa 64 ô nhịp, tương ứng 128 giây ở 120 BPM hoặc 256 giây ở 60 BPM. Bộ trộn vẫn dựng theo lô, không phải hiệu ứng thời gian thực. Bản dài có nhiều kênh cần đổi tần số sẽ mất lâu hơn; Stillmix kiểm tra dung lượng trước khi dựng và dừng lượt chưa xong nếu ứng dụng đóng bình thường. Số track tối đa vẫn là 16.
 
 ## Tạo bàn mix trống
 
@@ -49,7 +53,7 @@ Trong app, **Đỉnh mẫu** tính theo dBFS trên các mẫu PCM đã lưu, kh�
 python3 -B -S scripts/check_true_peak.py "/đường/dẫn/bản-phối.wav"
 ```
 
-Lệnh chỉ đọc một tệp WAV stereo PCM24 48 kHz theo định dạng xuất của Stillmix, tối đa 64 giây. Nếu có FFmpeg từ một vị trí cục bộ được hỗ trợ, lệnh in riêng đỉnh mẫu và true peak ước tính. Nếu thiếu FFmpeg hoặc phép đo không khả dụng, chỉ hiện đỉnh mẫu và trả mã 3, không coi đó là đạt. Mã 1 báo ước tính trên 0 dBTP, chưa chứng minh bản thu bị méo; số làm tròn 0,0 dBTP chưa đủ để kết luận ở phía nào của 0. Mã 2 là WAV không hợp lệ hoặc thay đổi lúc đọc. Không tự cài đặt, chỉnh hay tải tệp lên, và không đổi cách xuất của app.
+Lệnh chỉ đọc một tệp WAV stereo PCM24 48 kHz theo định dạng xuất của Stillmix, tối đa 256 giây. Nếu có FFmpeg từ một vị trí cục bộ được hỗ trợ, lệnh in riêng đỉnh mẫu và true peak ước tính. Nếu thiếu FFmpeg hoặc phép đo không khả dụng, chỉ hiện đỉnh mẫu và trả mã 3, không coi đó là đạt. Mã 1 báo ước tính trên 0 dBTP, chưa chứng minh bản thu bị méo; số làm tròn 0,0 dBTP chưa đủ để kết luận ở phía nào của 0. Mã 2 là WAV không hợp lệ hoặc thay đổi lúc đọc. Không tự cài đặt, chỉnh hay tải tệp lên, và không đổi cách xuất của app.
 
 ## Kiểm thử và giới hạn
 

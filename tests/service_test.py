@@ -119,7 +119,7 @@ class Workspace(unittest.TestCase):
     def test_position_is_wav_only_strict_integer_and_atomic(self):
         track_id = self.import_stem()
         before = self.store.read()
-        for bad in (True, False, -1, 0.0, 1.0, 1.5, 3_072_000, "4800", None):
+        for bad in (True, False, -1, 0.0, 1.0, 1.5, 12_288_000, "4800", None):
             with self.subTest(value=bad), self.assertRaises(ValueError):
                 self.store.edit("mix", mix(1, track_id, gainDb=-12, startFrame=bad))
         for other in ("master", "guitar", "piano", "drums", "bass"):
@@ -230,7 +230,7 @@ class Workspace(unittest.TestCase):
             self.store.bounce("export", snap)
         self.assertFalse(list((self.path / "Exports").iterdir()))
 
-    def test_real_http_range_scope_and_revocation(self):
+    def live_http(self):
         token = secrets.token_hex(32)
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.addCleanup(httpd.server_close)
@@ -240,15 +240,21 @@ class Workspace(unittest.TestCase):
         thread.start()
         self.addCleanup(httpd.shutdown)
 
-        def request(path, *, method="GET", **headers):
+        def request(path, *, method="GET", body=None, **headers):
             client = http.client.HTTPConnection("127.0.0.1", httpd.server_port, timeout=5)
             try:
-                client.request(method, path, headers=headers)
+                if body is not None:
+                    headers["Content-Type"] = "application/json"
+                    body = json.dumps(body).encode()
+                client.request(method, path, body=body, headers=headers)
                 response = client.getresponse()
                 return response.status, response.read(), response.headers
             finally:
                 client.close()
-        auth = {"X-Stillmix": token}
+        return session, request, {"X-Stillmix": token}
+
+    def test_real_http_range_scope_and_revocation(self):
+        session, request, auth = self.live_http()
         self.assertEqual(request("/api/state", **auth)[0], 200)
         self.assertEqual(request("/api/state", Origin="https://outside.invalid", **auth)[0], 403)
         self.assertEqual(request("/api/state", Host="outside.invalid", **auth)[0], 403)
@@ -259,7 +265,7 @@ class Workspace(unittest.TestCase):
         self.assertEqual(state["job"]["state"], "done")
         url = urlsplit(state["previewUrl"])
         route = url.path + "?" + url.query
-        self.assertNotIn(token, route)
+        self.assertNotIn(auth["X-Stillmix"], route)
         self.assertEqual(request(url.path, **auth)[0], 404)
         self.assertEqual(request("/api/state", **{"X-Stillmix": url.query.split("=")[1]})[0], 401)
         code, body, head = request(route, method="HEAD")
@@ -354,7 +360,7 @@ class Workspace(unittest.TestCase):
         tools = {tool["name"]: tool for tool in replies[1]["result"]["tools"]}
         self.assertEqual(set(tools), {"inspect_project", "set_mix"})
         schema = tools["set_mix"]["inputSchema"]["properties"]["changes"]["properties"]["startFrame"]
-        self.assertEqual((schema["type"], schema["minimum"], schema["maximum"]), ("integer", 0, 3_071_999))
+        self.assertEqual((schema["type"], schema["minimum"], schema["maximum"]), ("integer", 0, 12_287_999))
         self.assertTrue(replies[2]["result"]["isError"])
         self.assertTrue(replies[3]["result"]["isError"])
         for reply in replies[4:]:
@@ -366,6 +372,65 @@ class Workspace(unittest.TestCase):
         self.assertIsNone(session.open_media(old_media))
         self.assertIsNone(session.api()["previewUrl"])
         self.assertIsNone(session.api()["report"])
+
+    def test_long_arrangement_http_and_stdio_share_limits_and_revocations(self):
+        stem = self.import_stem()
+        session, request, auth = self.live_http()
+
+        def edit(body, status=200):
+            code, raw, _ = request("/api/mix", method="POST", body=body, **auth)
+            self.assertEqual(code, status, raw)
+            return json.loads(raw)
+
+        edit(mix(1, "master", bars=1, bpm=200))
+        edit(mix(2, stem, solo=True))
+        self.assertEqual(request("/api/preview", method="POST", body={"revision": 3}, **auth)[0], 200)
+        session.worker.join(timeout=20)
+        first = session.api()
+        self.assertEqual(first["job"]["state"], "done")
+        media = session.media
+        before = self.store.path.read_bytes()
+        for bad in (0, 65, True, 64.0, "64", None):
+            edit(mix(3, "master", bpm=60, bars=bad), 400)
+        edit(mix(3, stem, bars=64), 400)
+        edit(mix(3, stem, startFrame=12_288_000), 400)
+        edit(mix(2, "master", bars=64), 409)
+        edit(mix(3, "master", bars=1))  # No-op.
+        change = self.call("set_mix", mix(3, "master", bars=64, bpm=60))
+        denied = self.mcp([*self.handshake(), change])
+        self.assertEqual(denied[-1]["error"]["code"], -32602)
+        self.assertEqual(self.store.path.read_bytes(), before)
+        self.assertEqual(request(media, Range="bytes=0-3")[:2], (206, b"RIFF"))
+        self.assertEqual(session.api()["report"], first["report"])
+
+        replies = self.mcp([*self.handshake(), change,
+                            self.call("set_mix", mix(4, "master", bars=65), 4),
+                            self.call("set_mix", mix(4, "master", bars=64.0), 5),
+                            self.call("set_mix", mix(4, stem, startFrame=12_288_000), 6),
+                            self.call("set_mix", mix(4, stem, startFrame=12_287_999), 7)],
+                           "--allow-edits")
+        tools = {tool["name"]: tool for tool in replies[1]["result"]["tools"]}
+        schema = tools["set_mix"]["inputSchema"]["properties"]["changes"]["properties"]
+        for key, lo, hi in (("bars", 1, 64), ("startFrame", 0, 12_287_999),
+                            ("trimInFrame", 0, 8_640_000), ("trimOutFrame", 0, 8_640_000)):
+            self.assertEqual((schema[key]["type"], schema[key]["minimum"], schema[key]["maximum"]),
+                             ("integer", lo, hi))
+        self.assertEqual(replies[2]["result"]["structuredContent"]["revision"], 4)
+        for reply in replies[3:6]:
+            self.assertTrue(reply["result"]["isError"])
+        saved = replies[6]["result"]["structuredContent"]
+        self.assertEqual(saved["revision"], 5)
+        self.assertEqual(saved["project"]["tracks"][-1]["startFrame"], 12_287_999)
+        self.assertEqual(request(media)[0], 404)
+        self.assertIsNone(session.api()["report"])
+        # Shortening the song preserves off-song placement, including after reopening.
+        edit(mix(4, stem, startFrame=0), 409)
+        short = edit(mix(5, "master", bars=16))
+        self.assertEqual(short["revision"], 6)
+        self.assertEqual(Store(self.path).read().project["tracks"][-1]["startFrame"], 12_287_999)
+        restored = edit(mix(6, "master", bars=64))
+        self.assertEqual((restored["project"]["bars"], restored["project"]["bpm"]), (64, 60))
+        self.assertEqual(edit(mix(7, stem, startFrame=12_287_999))["revision"], 7)
 
     def test_mcp_fade_permissions_and_preview_lifetime(self):
         track_id = self.import_stem()

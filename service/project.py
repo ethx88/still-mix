@@ -17,7 +17,7 @@ from pathlib import Path
 
 from engine import demo_project, inspect_wav, render, storage, validate_project
 from engine.mixer import RenderCancelled
-from engine.project import MAX_FADE_FRAMES, MAX_START_FRAME, MAX_TRIM_FRAME, require_tracks
+from engine.project import MAX_BARS, MAX_FADE_FRAMES, MAX_START_FRAME, MAX_TRIM_FRAME, require_tracks
 from engine.resample import frame_count
 
 
@@ -31,7 +31,7 @@ WAV_FRAMES = {"startFrame": (0, MAX_START_FRAME), "fadeInFrames": (0, MAX_FADE_F
               "fadeOutFrames": (0, MAX_FADE_FRAMES), **TRIM_FRAMES}
 TRACK = {"gainDb": (-60, 12), "pan": (-1, 1), "mute": bool, "solo": bool,
          "lowDb": (-12, 12), "highDb": (-12, 12), "send": (0, 1), **WAV_FRAMES}
-MASTER = {"masterDb": (-60, 12), "bpm": (60, 200), "bars": (1, 16)}
+MASTER = {"masterDb": (-60, 12), "bpm": (60, 200), "bars": (1, MAX_BARS)}
 INTEGER_PARAMS = ("bpm", "bars", *WAV_FRAMES)
 OUTPUT = {"preview": "Previews", "export": "Exports"}
 LIMIT = 256 * 1024

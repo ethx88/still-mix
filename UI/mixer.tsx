@@ -18,7 +18,9 @@ function Waveform(p:{m:Session}) {
         const elapsed=m.duration()?m.position()/m.duration():0;
         // The beat grid is derived from the score. Only measured sample peaks
         // from the last render can fill its cells; no synthesized placeholders.
-        for(let i=1;i<bars*4;i++) {
+        // At longer durations, retain bar lines without crowding the waveform.
+        const grid=w/(bars*4)<5?4:1;
+        for(let i=grid;i<bars*4;i+=grid) {
           c.fillStyle=i%4?"#1b1b21":"#2b2b35";
           c.fillRect(Math.floor(i*w/(bars*4)),0,1,h);
         }
@@ -58,8 +60,26 @@ function Stepper(p:{title:string;id:string;value:number;low:number;high:number;d
   </View>;
 }
 
+const maxBars=64;
 function Transport(p:{m:Session}) {
   const m=p.m;
+  const draft=signal<{revision:number;text:string}|null>(null);
+  const bars=()=>m.project()?.bars||4;
+  const proposed=()=>{
+    const text=draft()?.text.trim()||"";
+    return /^\d{1,2}$/.test(text)?Number(text):0;
+  };
+  const stale=()=>!!draft() && draft()?.revision!==m.state()?.revision;
+  const valid=()=>!stale() && proposed()>=1 && proposed()<=maxBars;
+  function editBars() {
+    const current=m.state();
+    if(current && !m.locked() && !draft()) draft.set({revision:current.revision,text:""});
+  }
+  async function applyBars() {
+    if(m.locked() || !draft() || !valid()) return;
+    const count=proposed();
+    if(count===bars() || await m.mix("master",{bars:count})) draft.set(null);
+  }
   return <View style={{...card,padding:15,gap:12}}>
     <View style={{...row,gap:8}}>
       <Action id="play" title={m.playing()?"Tạm dừng":"Phát"} icon={m.playing()?"pause":"play"} primary
@@ -72,9 +92,27 @@ function Transport(p:{m:Session}) {
       <View style={{flex:1}}/>
       <Stepper id="bpm" title="BPM" value={m.project()?.bpm||96} low={60} high={200} disabled={m.locked()}
         apply={bpm=>{void m.mix("master",{bpm});}}/>
-      <Stepper id="bars" title="ô nhịp" value={m.project()?.bars||4} low={1} high={16} disabled={m.locked()}
+      <Stepper id="bars" title="ô nhịp" value={bars()} low={1} high={maxBars} disabled={m.locked() || !!draft()}
         apply={bars=>{void m.mix("master",{bars});}}/>
+      <Action id="bars-edit" title="Nhập" hint="Nhập số ô nhịp" run={editBars} disabled={m.locked() || !!draft()}/>
     </View>
+    <If when={!!draft()}>
+      <View style={{...row,gap:9}}>
+        <Text style={mono}>Số ô nhịp</Text>
+        <Input testID="bars-input" accessibilityLabel="Số ô nhịp từ 1 đến 64" autoFocus
+          value={draft()?.text??""} placeholder={String(bars())} autoCorrect={false} autoCapitalize="none"
+          readonly={m.locked() || stale()} submitBehavior="submit" onSubmit={()=>{void applyBars();}}
+          onChange={({value})=>{const d=draft();if(d && !m.locked() && !stale()) draft.set({...d,text:value});}}
+          style={{...mono,width:76,height:32,borderRadius:8,paddingHorizontal:10,backgroundColor:"#101013",
+            borderWidth:1,borderColor:edge,placeholderColor:soft,caretColor:accent}} focusStyle={{borderColor:accent}}/>
+        <Text testID="bars-hint" accessibilityLiveRegion="polite"
+          style={{flex:1,fontSize:13,color:stale() || (draft()?.text && !valid())?accent:soft}}>
+          {stale()?"Dự án đã thay đổi. Nhấn Hủy rồi nhập lại.":"Nhập số nguyên từ 1 đến 64."}
+        </Text>
+        <Action id="bars-apply" title="Lưu" hint="Lưu số ô nhịp" primary disabled={m.locked() || !valid()} run={()=>{void applyBars();}}/>
+        <Action id="bars-cancel" title="Hủy" hint="Hủy nhập số ô nhịp" disabled={m.pending()} run={()=>draft.set(null)}/>
+      </View>
+    </If>
     <Waveform m={m}/>
     <View style={{...row,gap:12}}>
       <Text style={{...mono,color:soft,flex:1}}>
@@ -89,7 +127,8 @@ function Transport(p:{m:Session}) {
 
 // A WAV starts on the 48 kHz project clock, independent of the source rate.
 // Keep exact frame counts through the slider: formatting is display-only.
-const rate=48_000, stepFrames=480, lastFrame=3_071_999;
+const rate=48_000, stepFrames=480;
+const lastFrame=maxBars*4*rate-1; // 12,287,999: four beats per bar at 60 BPM.
 const startText=(frame:number)=>(frame/rate).toFixed(frame%stepFrames?5:2).replace(".",",")+" s";
 const outside=(m:Session,t:Track)=>t.instrument==="wav" && (t.startFrame??0)>=Math.round(m.duration()*rate);
 
@@ -98,7 +137,7 @@ function Placement(p:{m:Session;t:Track}) {
   const start=()=>p.t.startFrame??0;
   const end=()=>Math.round(m.duration()*rate);
   // Shortening the arrangement must not quantize or overwrite a saved start.
-  const max=()=>Math.max(start(),Math.floor(Math.min(lastFrame,end()-1)/stepFrames)*stepFrames);
+  const max=()=>Math.max(start(),Math.min(lastFrame,end()-1));
   function place(frame:number) {
     if(p.t.instrument!=="wav" || !Number.isInteger(frame) || frame<0 || frame>lastFrame || frame===start()) return;
     void m.mix(p.t.id,{startFrame:frame});

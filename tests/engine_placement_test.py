@@ -49,7 +49,7 @@ class PlacementTests(unittest.TestCase):
             return report, w.readframes(w.getnframes())
 
     def test_wav_only_strict_integer_and_canonical_zero(self):
-        self.assertEqual(MAX_START_FRAME, 3_071_999)
+        self.assertEqual(MAX_START_FRAME, 12_287_999)
         self.assertEqual(validate_project(project()), validate_project(project(startFrame=0)))
         for value in (1, 8192, MAX_START_FRAME):
             self.assertEqual(validate_project(project(startFrame=value))["tracks"][0]["startFrame"], value)

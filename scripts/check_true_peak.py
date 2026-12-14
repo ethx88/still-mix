@@ -17,7 +17,8 @@ import sys
 from time import monotonic
 
 RATE = 48_000
-MAX_FRAMES = 64 * RATE
+# Remain standalone: the engine limit is cross-checked in the song tests.
+MAX_FRAMES = 256 * RATE
 MAX_LOG = 64 * 1024
 TIMEOUT = 15
 HEADER = struct.Struct("<4sI4s4sIHHIIHH4sI")
@@ -58,7 +59,7 @@ def sample_peak(stream, size):
     """Accept only the canonical 44-byte RIFF header emitted by the mixer."""
     count = size - HEADER.size
     if not (6 <= count <= 6 * MAX_FRAMES) or count % 6:
-        raise ValueError("Kích thước WAV không hợp lệ hoặc thời lượng vượt 64 giây.")
+        raise ValueError(f"Kích thước WAV không hợp lệ hoặc thời lượng vượt {MAX_FRAMES // RATE} giây.")
     expected = HEADER.pack(b"RIFF", size-8, b"WAVE", b"fmt ", 16, 1, 2, RATE, RATE*6,
                            6, 24, b"data", count)
     if stream.read(HEADER.size) != expected:

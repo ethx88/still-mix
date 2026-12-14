@@ -25,6 +25,9 @@ def mixer_schema():
         else:
             props[key] = {"type": "integer" if key in INTEGER_PARAMS else "number",
                           "minimum": bounds[0], "maximum": bounds[1]}
+    props["bars"]["description"] = (
+        "Master only: arrangement length in four-beat bars. Shortening the mix "
+        "does not move WAV stems; placements beyond the new end are silent.")
     props["startFrame"]["description"] = (
         "WAV stems only: start position in integer frames on the 48000 Hz timeline. "
         "0 resets the position; an absent value on a track means zero.")
@@ -124,7 +127,7 @@ class Server:
             client = params["protocolVersion"]
             self.version = client if client in VERSIONS else VERSIONS[0]
             result = {"protocolVersion": self.version, "capabilities": {"tools": {"listChanged": False}},
-                      "serverInfo": {"name": "stillmix", "version": "0.1.11"}}
+                      "serverInfo": {"name": "stillmix", "version": "0.1.12"}}
         elif not self.ready:
             return rpc_error(ident, -32002, "Initialize first")
         elif method == "tools/list":
