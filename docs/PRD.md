@@ -67,3 +67,4 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Khi clip hẹp, giữ nhãn dễ đọc mà không đổi tọa độ hoặc mốc cắt. Thời lượng thay cho hai mốc là của clip trong bản phối, không phải phần đang thấy.
 - Tối ưu đóng gói PCM24 chỉ được chốt khi mọi mã và WAV/báo cáo đối chứng khớp từng byte, có ghi rõ chi phí bộ nhớ.
 - Nhãn trợ năng của Mute/Solo nhận diện tên và số hiện tại của kênh, kể cả trùng tên, không đổi lệnh được gửi.
+- Hiển thị rõ phần cuối tên WAV dài trong danh sách nhập, giữ tên gốc cho thông báo, nút trợ năng và thao tác yêu cầu.

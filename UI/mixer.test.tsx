@@ -1659,3 +1659,47 @@ test("empty cuts: long labels and sixteen warnings use two lines total at compac
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
   expect(app.audio().length).toBe(0);
 });
+
+test("batch: long stem suffixes fit beside toggles; Unicode names and selection stay exact after rejection",async()=>{
+  const prefix="Bản thu sân khấu trực tiếp · ".repeat(4);
+  // Put the tentative split on an accent, a joined emoji, and a flag.
+  const ending="x".repeat(12);
+  const tails=["a\u0301"+ending+"L.wav","👩\u200d🎤"+ending+"R.wav","🇻🇳"+ending+"C.wav"];
+  const names=tails.map(t=>prefix+t);
+  const data=state();
+  data.inputs=["Beat.wav",...names];
+  const error=names[1]+": invalid or truncated RIFF/WAVE";
+  const app=await open("./main.tsx",{...desktop,platform:"linux",width:1024,height:660,network:{
+    "GET */api/state":{body:data},
+    "POST */api/import-batch":{status:400,body:{error}}
+  }});
+  await app.press("id:nav-sources");
+  await app.waitUntil(()=>app.enabled("id:batch-start"));
+  await app.press("id:batch-start");
+  const toggle=(name:string)=>"id:batch-toggle-"+name;
+  const check=()=>{
+    const short=app.layout("text:Beat.wav")!;
+    names.forEach((name,i)=>{
+      const label="label:"+name;
+      const node=app.accessibility(label)!;
+      expect(node.name).toBe(name);
+      expect(node.children).toEqual([]);
+      const tail=app.layout("text:"+tails[i])!, button=app.layout(toggle(name))!;
+      expect(tail.clipped).toBe(false);
+      expect(tail.height).toBe(short.height);
+      expect(tail.x+tail.width).toBeLessThan(button.x);
+      expect(app.layout(label)!.height).toBe(short.height);
+      expect(app.accessibility(toggle(name))?.name).toBe("Bỏ chọn "+name);
+    });
+  };
+  const ordered=[names[2],names[1],names[0]];
+  for(const n of ordered) await app.press(toggle(n));
+  check();
+  await app.press("id:batch-submit");
+  await app.waitFor(error);
+  await app.waitUntil(()=>app.enabled("id:batch-submit"));
+  check();
+  await app.setViewport(1440,960);
+  check();
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([{revision:7,names:ordered}]);
+});

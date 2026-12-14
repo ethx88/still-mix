@@ -80,6 +80,25 @@ function EmptyWorkspace(p:{m:Session;open:()=>void}) {
   </View>;
 }
 
+// Keep the actual basename on the row and in the accessibility tree. NSH
+// Web truncates a single line at the end even with ellipsis-middle. Reserve
+// the final part separately so take numbers and L/R survive a narrow list.
+function SourceName(p:{name:string}) {
+  // The source list is keyed by the complete, case-sensitive filename.
+  const name=p.name, chars=Array.from(name);
+  const text={color:ink,fontSize:15,numberOfLines:1};
+  if(chars.length<=32) return <Text style={{...text,flex:1}}>{name}</Text>;
+  let split=chars.length-18;
+  // Prefer a word boundary, and avoid breaking marks, joined emoji or flags.
+  const boundary=chars.slice(split,split+9).findIndex(ch=>/[ _-]/.test(ch));
+  if(boundary>=0) split+=boundary;
+  while(split>0 && (/[\p{M}\p{Sk}\u200d\u{1f1e6}-\u{1f1ff}\u{e0020}-\u{e007f}]/u.test(chars[split]) || chars[split-1]==="\u200d")) split--;
+  return <View accessible accessibilityLabel={name} style={{...row,flex:1}}>
+    <Text style={{...text,flexShrink:1}}>{chars.slice(0,split).join("")}</Text>
+    <Text style={{...text,flexShrink:0,maxWidth:"75%"}}>{chars.slice(split).join("")}</Text>
+  </View>;
+}
+
 function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const m=p.m;
   const multi=signal(false), chosen=signal<string[]>([]);
@@ -198,7 +217,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
       <Each of={visible()} key={name=>name}>{name=>
         <View style={{...card,...row,padding:12,gap:12,borderColor:numberOf(name())?"#a55d41":card.borderColor}}>
           <Capsule title="wav" color="#e790be"/>
-          <Text style={{color:ink,fontSize:15,flex:1,numberOfLines:1}}>{name()}</Text>
+          <SourceName name={name()}/>
           <If when={multi()} else={
             <If when={!!imported(name())} else={
               <Action title="Thêm kênh" id={"import-"+name()} primary disabled={m.locked() || !slots()}
