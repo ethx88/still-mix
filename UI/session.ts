@@ -3,7 +3,8 @@ import { bridgePort, bridgeToken } from "./connection";
 import { mixHistory, type MixCommand } from "./history";
 import { waveZoom } from "./wave";
 import type { TimeView } from "./arrangement-view";
-import { barFrame } from "./arrangement-geometry";
+import { barFrame, clipSpan } from "./arrangement-geometry";
+import { sourceDisplay } from "./clip-wave";
 
 export type Track = {
   id:string; name:string; instrument:string; gainDb:number; pan:number;
@@ -78,10 +79,6 @@ export function session() {
   const empty=()=>!!project() && tracks().length===0;
   const current=()=>tracks().find(t=>t.id===selected()) ?? tracks()[0];
   const report=()=>state()?.report;
-  const sourcePeaks=()=>{
-    const row=state()?.sourcePeaks;
-    return row && row.id===current()?.id && !offline()?row:null;
-  };
   const sourcePeaksNote=()=>{
     const error=peaksError();
     return error && error.id===current()?.id && error.revision===state()?.revision?error.message:"";
@@ -114,6 +111,36 @@ export function session() {
   const rangeReady=()=>{
     const s=state();
     return !!s && !offline() && zoom.available() && samePreview(s);
+  };
+  // Retain at most four explicitly read summaries, never PCM. The verified
+  // preview owns ALL source identities; replacing one WAV also revokes this
+  // preview even when the project revision and file name have not changed.
+  const summaries=new Map<string,SourcePeaks>();
+  function observeSources(s:State) {
+    const row=s.sourcePeaks;
+    if(!row || s.sourcePeaksAvailable!==true || !s.report || !samePreview(s)) {
+      summaries.clear();
+      return;
+    }
+    if(s.rangePreviewId!==state()?.rangePreviewId) summaries.clear();
+    const t=s.project.tracks.find(k=>k.id===row.id);
+    const matches=s.report.tracks.filter(r=>r.id===row.id);
+    if(!t || matches.length!==1 || matches[0].active!==true || row.frames>40*48_000 ||
+       !sourceDisplay(row,t,clipSpan(s.project,t,s.report),false)) {
+      summaries.clear();
+      return;
+    }
+    summaries.delete(row.id);
+    if(summaries.size>=4) summaries.delete(summaries.keys().next().value!);
+    summaries.set(row.id,row);
+  }
+  // Without an authenticated preview only the selected, current bridge row
+  // is eligible for the read-only marker. Selection never initiates I/O.
+  const sourcePeaks=(otherId?:string)=>{
+    const s=state(), id=otherId??current()?.id;
+    if(!s || !id || offline()) return null;
+    if(!otherId && s.sourcePeaks?.id===id) return s.sourcePeaks;
+    return rangeReady()?summaries.get(id)??null:null;
   };
   const rangeTarget=(v:TimeView)=>{
     if(!rangeReady() || !rangeOwner || v.total!==report()?.frames ||
@@ -222,6 +249,7 @@ export function session() {
   }
   function apply(next:State,command?:MixCommand,submitted?:RangeRequest) {
     observeRange(next,submitted);
+    observeSources(next);
     history.observe(state(),next,command);
     if (next.previewUrl!==preview() || next.revision!==state()?.revision) stop();
     for(const id of drafts().keys()) {
@@ -343,7 +371,7 @@ export function session() {
     }
     catch { problem.set("Không sao chép được đường dẫn."); }
   }
-  cleanup(()=>{ disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
+  cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
     running,rangeBusy,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
