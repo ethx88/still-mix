@@ -23,6 +23,7 @@
 - [x] 0.1.10: kiểm đóng giữa lúc dựng WAV, giữ bản xuất cũ.
 - [x] 0.1.11: kiểm dung lượng trước khi dựng WAV hoặc sao chép bản nghe thử.
 - [x] 0.1.12: kiểm giới hạn 64 ô nhịp với tín hiệu ở cuối, chính xác số mẫu và biên đọc WAV.
-- [ ] Waveform zoom và lịch sử hoàn tác.
+- [x] 0.1.13: hoàn tác/làm lại chỉnh mix trong phiên; kiểm WAV khôi phục đúng từng byte và không ghi đè thay đổi từ MCP.
+- [ ] Cải thiện khả năng xem chi tiết waveform; giữ luồng nghe thử và xuất nhất quán.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.

@@ -1,5 +1,6 @@
 import { AudioPlayer, Clipboard, cleanup, signal } from "nsh";
 import { bridgePort, bridgeToken } from "./connection";
+import { mixHistory, type MixCommand } from "./history";
 
 export type Track = {
   id:string; name:string; instrument:string; gainDb:number; pan:number;
@@ -65,6 +66,9 @@ export function session() {
   const duration=()=>report()?.duration ?? 240*(project()?.bars || 0)/(project()?.bpm || 96);
   const running=()=>state()?.job.state==="running";
   const locked=()=>pending() || running() || offline() || !state();
+  const history=mixHistory();
+  const canUndo=()=>!locked() && !starting() && history.has("undo");
+  const canRedo=()=>!locked() && !starting() && history.has("redo");
   const canRender=()=>!locked() && tracks().length>0;
   const preview=()=>empty()?null:state()?.previewUrl;
   let disposed=false, serial=0, transportEpoch=0, timer:ReturnType<typeof setTimeout>|undefined;
@@ -128,7 +132,8 @@ export function session() {
     } catch { if(player===item && epoch===transportEpoch) failAudio(); }
     finally { if(epoch===transportEpoch) starting.set(false); }
   }
-  function apply(next:State) {
+  function apply(next:State,command?:MixCommand) {
+    history.observe(state(),next,command);
     if (next.previewUrl!==preview() || next.revision!==state()?.revision) stop();
     for(const id of drafts().keys()) {
       if(!next.project.tracks.some(t=>t.id===id && t.instrument==="wav")) setTrimDraft(id);
@@ -158,16 +163,17 @@ export function session() {
       stop(); offline.set(true); problem.set(errorText(e));
     } finally { if(ticket===serial) schedule(); }
   }
-  async function run(path:string, params:object={}) {
+  async function run(path:string, params:object={}, command?:MixCommand) {
     if(pending() || disposed || (path!=="state" && locked())) return false;
     if((path==="preview" || path==="export") && !canRender()) return false;
     ++serial;
     clearTimeout(timer);
     pending.set(true); problem.set(""); note.set("");
     try {
-      const next=await request(path,path==="state"?undefined:{revision:state()?.revision,...params});
+      const payload=command?{trackId:command.trackId,changes:command.changes}:params;
+      const next=await request(path,path==="state"?undefined:{revision:state()?.revision,...payload});
       if(disposed) return false;
-      apply(next);
+      apply(next,command);
       if(path==="import") selected.set(tracks().at(-1)?.id || "");
       return true;
     } catch(e) {
@@ -183,7 +189,12 @@ export function session() {
       schedule();
     }
   }
-  const mix=(trackId:string,changes:Record<string,number|boolean>)=>run("mix",{trackId,changes});
+  const mix=(trackId:string,changes:Record<string,number|boolean>)=>run("mix",{},{trackId,changes});
+  function replay(direction:"undo"|"redo") {
+    if(locked() || starting()) return;
+    const command=history.replay(direction);
+    if(command) void run("mix",{},command);
+  }
   async function copyPath() {
     const path=state()?.exportPath;
     if (!path) return;
@@ -196,7 +207,7 @@ export function session() {
   }
   cleanup(()=>{ disposed=true; ++serial; clearTimeout(timer); stop(); });
   void run("state");
-  return {state,project,tracks,empty,canRender,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
+  return {state,project,tracks,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
     running,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

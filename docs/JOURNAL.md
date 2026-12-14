@@ -67,3 +67,8 @@
 - Nhập số ô nhịp trực tiếp hoặc dùng nút tăng/giảm. Vẫn tối đa 16 kênh. Dự án 64 ô nhịp ở 120 BPM dài 2 phút 8 giây, còn ở 60 BPM dài 4 phút 16 giây. Có thể đặt kênh WAV sau mốc 64 giây cũ; giới hạn nhập mốc cắt nguồn vẫn 180 giây. Cách kiểm dung lượng và dừng khi đóng không đổi.
 - Kiểm thực tế trên Linux qua HTTP và WAV 48 kHz/24-bit: 64 ô nhịp ở 60 BPM cho đúng 12.288.000 khung âm thanh, dấu thử vào đúng cuối, đọc đúng các byte cuối ở bản nghe và bản xuất. Đây là bài thưa với một stem ngắn ở cuối, không phải thời gian dựng bài nhiều kênh.
 - Đo riêng bốn nhạc cụ tổng hợp chạy suốt 128 giây khoảng 31 giây trên Linux; ca một stem đổi tần số 44,1 kHz dài 64 giây mất khoảng 48 giây mặc định hoặc 10 giây với NumPy đã cài. Các số đo không áp dụng cho mọi bản phối, không phải phát trực tiếp và chưa đo trên macOS.
+ 
+## 14/12/2026 · 0.1.13, hoàn tác và làm lại chỉnh mix
+- Hai nút giữ tối đa 20 lần chỉnh mix đã được dịch vụ xác nhận trong phiên đang mở. Không lưu lịch sử vào dự án, không hoàn tác thêm/gỡ track và không thay engine, quyền MCP hay tệp WAV nguồn. Chỉnh mới sau khi hoàn tác xóa nhánh làm lại.
+- Thay đổi từ nơi khác hoặc đổi cấu trúc làm mới lịch sử. Hoàn tác gửi cùng kiểm tra revision với các chỉnh sửa thường. Bản nghe thử cũ không được dùng nếu mix đã đổi.
+- Kiểm NSH headless với dự án demo và dự án WAV trống; thử thao tác không hợp lệ, vị trí xa và cặp mốc cắt. Qua cầu nối thật, chỉnh gain/pan làm WAV đổi; đảo thay đổi cho WAV trùng từng byte bản gốc, làm lại trùng bản đã chỉnh. Sau ghi từ MCP, lệnh đảo dùng revision cũ bị từ chối. Chưa thử trên thiết bị macOS.

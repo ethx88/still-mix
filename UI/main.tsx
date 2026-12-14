@@ -263,6 +263,11 @@ function App() {
               (pages.some(x=>x.id===page())?m.project()?.name||"Stillmix":"Stillmix   /   Chỉ đọc")}</Text>
           </View>
           <If when={page()==="mix"}>
+            <View style={{...row,gap:5}}>
+              <Action id="undo" title="Hoàn tác" disabled={!m.canUndo()} run={()=>m.replay("undo")}/>
+              <Action id="redo" title="Làm lại" disabled={!m.canRedo()} run={()=>m.replay("redo")}/>
+            </View>
+            <View style={{height:21,width:1,backgroundColor:edge}}/>
             <Action id="preview" title={m.preview()?"Dựng lại":"Dựng thử"} icon="refresh" disabled={!m.canRender()}
               run={()=>{m.stop();void m.run("preview");}}/>
           </If>

@@ -96,6 +96,8 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
   expect(app.requests().filter(q=>q.url.endsWith("/api/import")).length).toBe(1);
   await app.press("id:sources-mix");
   await app.waitFor("Chưa có bản nghe thử cho r8");
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.enabled("id:redo")).toBe(false);
   expect(app.shows("Kênh âm thanh · 2")).toBe(true);
   expect(app.layout("label:Âm lượng Stem")!.y).toBeLessThan(app.layout("label:Âm lượng Second")!.y);
 
@@ -149,4 +151,36 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
   expect(app.shows("00:00 / 00:10")).toBe(true);
   expect(app.shows("id:start-warning")).toBe(true);
   expect(app.shows("159,99998 s")).toBe(true);
+
+  // Reverse the five confirmed edits after the batch. No history entry is
+  // created for the failed trim, the batch itself, or anything before it.
+  const undo=async(revision:number)=>{
+    await app.press("id:undo");
+    await app.waitFor("Chưa có bản nghe thử cho r"+revision);
+  };
+  await undo(14);
+  expect(app.shows("64 ô nhịp")).toBe(true);
+  expect(app.shows("id:start-warning")).toBe(false);
+  await undo(15);
+  expect(app.shows("0,00 s")).toBe(true);
+  expect(edits().at(-1)).toMatchObject({revision:14,changes:{startFrame:0}});
+  await undo(16);
+  expect(app.shows("4 ô nhịp")).toBe(true);
+  await app.press("id:wav-trim");
+  await undo(17);
+  expect(app.value("id:trim-in")).toBe("0,025");
+  expect(app.value("id:trim-out")).toBe("0,125");
+  await undo(18);
+  expect(edits().at(-1)).toMatchObject({revision:17,changes:{trimInFrame:0,trimOutFrame:0}});
+  expect(app.value("id:trim-out")).toBe("");
+  expect(app.enabled("id:undo")).toBe(false);
+  await app.press("id:redo");
+  await app.waitFor("Chưa có bản nghe thử cho r19");
+  expect(edits().at(-1)).toMatchObject({revision:18,changes:{trimInFrame:1200,trimOutFrame:6000}});
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:redo"));
+  expect(app.value("id:trim-out")).toBe("0,125");
+  await app.press("id:bars-up");
+  await app.waitFor("Chưa có bản nghe thử cho r20");
+  expect(app.enabled("id:redo")).toBe(false);
 });
