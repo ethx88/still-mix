@@ -4,7 +4,7 @@ import { Button, Slider } from "nsh/base";
 export const ink="#f4f4f5", soft="#a8a8b3", faint="#868692", edge="#303037";
 export const accent="#ff925c", green="#6ddcaa";
 export const row={flexDirection:"row",alignItems:"center"} as const;
-export const card={backgroundColor:"#17171b",borderRadius:16,borderWidth:1,borderColor:"#29292f"} as const;
+export const card={backgroundColor:"#191a1e",borderRadius:5,borderWidth:1,borderColor:"#303136"} as const;
 export const focus={outlineWidth:2,outlineOffset:2,outlineColor:accent} as const;
 export const number={fontVariant:"tabular-nums",fontWeight:560} as const;
 export const label={color:soft,fontSize:11,fontWeight:630,letterSpacing:1.1} as const;
@@ -30,6 +30,13 @@ export function Mark(p:{name:string; color:string; size?:number}) {
     }
     function circle(x:number,y:number,r:number) { c.beginPath(); c.arc(x,y,r,0,2*Math.PI); c.stroke(); }
     switch(p.name) {
+      case "arrange":
+        path(3,4,3,20); c.fillRect(6,4,12,4); c.fillRect(10,10,11,4); c.fillRect(6,16,9,4); break;
+      case "panel":
+        c.strokeRect(3,4,18,16); path(14,4,14,20); break;
+      case "undo": path(9,4,3,10,9,16); path(3,10,16,10,20,14,20,20); break;
+      case "redo": path(15,4,21,10,15,16); path(21,10,8,10,4,14,4,20); break;
+      case "add": path(5,12,19,12); path(12,5,12,19); break;
       case "mix":
         for(const [x,y] of [[4,8],[12,16],[20,10]]) {
           path(x,3,x,y-2); path(x,y+2,x,21); circle(x,y,2);
@@ -75,8 +82,8 @@ export function Action(p:{id:string; title:string; run:()=>void; icon?:string; p
   return <Button testID={p.id} accessibilityLabel={p.hint||p.title} onPress={()=>p.run()}
     disabled={!!p.disabled} selected={!!p.selected} focusVisibleStyle={focus}
     hoverStyle={{backgroundColor:p.primary?"#ffab82":"#404047"}} activeStyle={{opacity:.74}} disabledStyle={{opacity:.44}}
-    style={{...row,gap:7,justifyContent:"center",height:p.primary?35:32,borderRadius:9,
-      paddingHorizontal:p.hiddenLabel?8:12,backgroundColor:p.primary?accent:p.selected?"#40362f":"#2b2b31"}}>
+    style={{...row,gap:7,justifyContent:"center",height:32,borderRadius:5,
+      paddingHorizontal:p.hiddenLabel?8:10,backgroundColor:p.primary?accent:p.selected?"#40362f":"#2b2b31"}}>
     <If when={!!p.icon}><Mark name={p.icon!} color={color()} size={16}/></If>
     <If when={!p.hiddenLabel}><Text style={{fontSize:13,fontWeight:620,color:color(),numberOfLines:1}}>{p.title}</Text></If>
   </Button>;
@@ -111,7 +118,7 @@ export function Fader(p:{id:string; title:string; value:number; min:number; max:
 }
 
 export function Capsule(p:{title:string;color:string}) {
-  return <View style={{padding:8,borderRadius:10,backgroundColor:p.color+"1a"}}>
+  return <View style={{padding:7,borderRadius:5,backgroundColor:p.color+"1a"}}>
     <Mark name={p.title} color={p.color} size={20}/>
   </View>;
 }

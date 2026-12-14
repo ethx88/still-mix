@@ -8,6 +8,8 @@ test("NSH → local API → mixer → preview transport and master export",async
   expect(synthetic).toBe(true);
   const app=await open("./main.tsx",{platform:"macos",network:"live",width:1192,height:776,colorScheme:"dark"});
   await app.waitFor("Afterglow");
+  expect(app.shows("id:arrangement")).toBe(true);
+  expect(app.shows("id:region-piano")).toBe(true);
   expect(app.texts()).toContain("Chưa có bản nghe thử cho r0");
   await app.drag("label:Âm lượng Guitar",{x:-30});
   await app.waitFor("Chưa có bản nghe thử cho r1");
@@ -24,6 +26,8 @@ test("NSH → local API → mixer → preview transport and master export",async
   expect(app.accessibility("id:solo-guitar")?.selected).toBe(true);
   await app.press("id:preview");
   await app.waitFor("Dựng lại",{timeout:45000});
+  expect(app.enabled("id:play")).toBe(true);
+  await app.press("id:nav-mix");
   expect(app.enabled("id:play")).toBe(true);
   // Only an explicit zoom reads WAV bytes. The overview still uses the
   // existing report, and inspection does not open the audio device.
@@ -48,6 +52,16 @@ test("NSH → local API → mixer → preview transport and master export",async
   expect(reads().length).toBe(4);
   expect(reads().every(q=>q.method==="GET" && !Object.keys(q.headers).some(k=>k.toLowerCase()==="x-stillmix"))).toBe(true);
   await app.press("id:wave-all");
+  await app.press("id:nav-arrange");
+  expect(app.shows("id:overview")).toBe(true);
+  expect(app.shows("id:wave-window")).toBe(false);
+  await app.press("id:ruler");
+  expect(app.audio().at(-1)?.command).toBe("seek");
+  expect(Math.abs((app.audio().at(-1)?.position??0)-5)).toBeLessThan(.05);
+  const commands=app.audio().length;
+  await app.press("id:overview-mix");
+  expect(app.audio().length).toBe(commands);
+  expect(app.enabled("id:play")).toBe(true);
   await app.press("id:play");
   await app.waitFor("Tạm dừng");
   const audio=app.audio();
@@ -137,4 +151,4 @@ test("NSH → local API → mixer → preview transport and master export",async
   await app.press("id:nav-output");
   expect(app.shows("id:measure")).toBe(false);
   expect(app.shows("id:measure-lufs")).toBe(false);
-});
+},90_000);
