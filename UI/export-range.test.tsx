@@ -140,7 +140,7 @@ test("wrong result ID, frames, missing receipt, wrong file and error responses d
     next={...done,rangeExport:{...result,...patch}};
     await app.press(button);
     await app.waitUntil(()=>app.enabled(button));
-    expect(app.shows("Chưa xác minh được tệp WAV của đoạn này.")).toBe(true);
+    expect(app.shows("Chưa xác nhận được đoạn đã xuất hay chưa. Kiểm tra Exports/ trước khi xuất lại.")).toBe(true);
   }
   next={...done,job:job("error","Không ghi được đoạn WAV.")};
   await app.press(button);
@@ -187,4 +187,87 @@ test("409: refresh once without replay or seeking; no stale preview can export t
   expect(app.shows(button)).toBe(false);
   expect(app.requests().map(q=>q.method)).toEqual(["GET","POST","GET"]);
   expect(app.audio()).toEqual([]);
+});
+
+const generic="Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.";
+const staleDetail="Hãy chọn bản nghe thử hiện tại trước khi xuất đoạn.";
+const staleHint="Bản nghe thử đã hết hiệu lực. Nhấn Dựng thử để xuất đoạn.";
+const uncertain="Chưa xác nhận được đoạn đã xuất hay chưa. Kiểm tra Exports/ trước khi xuất lại.";
+const denied="Yêu cầu xuất đoạn bị từ chối. Kiểm tra lại trước khi thử.";
+const revoked={...state,report:null,previewUrl:null,rangePreviewId:null,rangeExport:null,
+  exportId:null,exportPath:null,measurement:null};
+type Reply={status?:number;body?:unknown;error?:string};
+async function submitRange(post:Reply,expected:string,refresh?:Reply) {
+  let sent=false;
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":()=>sent && refresh?refresh:{body:state},
+    "POST */api/export-range":()=>{sent=true;return post;}
+  }});
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press(button);
+  await app.waitFor(expected);
+  expect(app.requests().map(q=>q.method)).toEqual(refresh?["GET","POST","GET"]:["GET","POST"]);
+  expect(app.audio()).toEqual([]);
+  expect(app.shows("id:range-saved")).toBe(false);
+  expect(app.shows(staleHint)).toBe(expected===staleHint);
+  expect(app.shows(uncertain)).toBe(expected===uncertain);
+  expect(app.texts().some(t=>t.includes("RAW_DETAIL"))).toBe(false);
+  return app;
+}
+const stalePost={status:409,body:{error:staleDetail}};
+
+test("409: only a confirmed revoked preview on the same revision suggests rebuilding",async()=>{
+  const app=await submitRange(stalePost,staleHint,{body:revoked});
+  expect(app.shows(button)).toBe(false);
+  expect(app.shows("id:seek-window")).toBe(false);
+  expect(app.shows("Dựng thử")).toBe(true);
+  expect(app.enabled("id:preview")).toBe(true);
+  expect(app.layout("id:status")?.clipped).toBe(false);
+  expect(app.shows(staleDetail)).toBe(false);
+});
+
+test("409: busy is still busy if a worker finished and the WAV changed before GET",async()=>{
+  const busy={status:409,body:{error:"A render is already running"}};
+  await submitRange(busy,generic,{body:{...state,job:job("running")}});
+  await submitRange(busy,generic,{body:revoked});
+  await submitRange({status:409},generic,{body:revoked});
+  await submitRange({status:409,body:{error:"RAW_DETAIL"}},generic,{body:revoked});
+});
+
+test("409: another generation, edit, legacy reply or absent proof is not confirmed expiry",async()=>{
+  const renewed={...state,rangePreviewId:"4".repeat(32),
+    previewUrl:url.replace("aaaaaaaaaaaa","bbbbbbbbbbbb"),job:{kind:"preview",state:"done",message:""}};
+  const app=await submitRange(stalePost,generic,{body:renewed});
+  expect(app.shows("Dựng lại")).toBe(true);
+  for(const patch of [{revision:8},{rangeExportAvailable:false},{rangePreviewId:undefined},
+    {previewUrl:url},{rangeExport:result},{job:job("running")},{project:{...project,tracks:[]}}])
+    await submitRange(stalePost,generic,{body:{...revoked,...patch}});
+});
+
+test("409: failed or offline refresh cannot confirm loss, discards old UI authorization",async()=>{
+  for(const refresh of [{error:"offline"},{status:503,body:{error:"RAW_DETAIL"}},{body:{}}]) {
+    const app=await submitRange(stalePost,generic,refresh);
+    expect(app.shows(button)).toBe(false);
+    expect(app.enabled("id:preview")).toBe(false);
+  }
+});
+
+test("409: preserve the actual worker failure, especially after a possible commit",async()=>{
+  const warning="Không xác minh được kết quả sau khi lưu đoạn. Hãy kiểm tra Exports/ trước khi xuất lại.";
+  await submitRange(stalePost,warning,{body:{...revoked,job:job("error",warning)}});
+  const changed="Bản nghe thử đã thay đổi. Hãy dựng lại.";
+  await submitRange(stalePost,changed,{body:{...revoked,job:{kind:"preview",state:"error",message:changed}}});
+});
+
+test("lost POST, timeout, malformed 2xx or failed worker poll: check Exports/ without replay",async()=>{
+  for(const response of [{error:"offline"},{error:"timeout"},{status:408},{status:500,body:{error:"RAW_DETAIL"}},
+    {body:"not JSON"},{body:{}},{body:state},{body:{...state,job:job("unknown")}}])
+    await submitRange(response,uncertain);
+  await submitRange({body:{...state,job:job("running")}},uncertain,{error:"offline"});
+});
+
+test("confirmed range rejection never reports uncertain publication or raw server details",async()=>{
+  for(const status of [400,401,403,404,413])
+    await submitRange({status,body:{error:"RAW_DETAIL"}},denied);
 });

@@ -47,3 +47,4 @@
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.
 - [x] 0.1.30: so PCM24 đúng dấu, đầu ra nguyên byte và RAM cho 16 stem; ghi giới hạn resample và macOS.
+- [x] 0.1.31: dựng khối im lặng đúng byte và kiểm lại thông báo xuất đoạn khi nguồn thay đổi.

@@ -49,3 +49,4 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 ## Giới hạn tài nguyên khi dựng WAV
 - Không giữ khối stereo xen kẽ sau khi tách kênh, không thêm thư viện mặc định. Chấp nhận tối ưu khi đầu ra WAV, báo cáo và xử lý lỗi giữ nguyên.
+- Khi bản nghe thử hết hiệu lực, giải thích bước dựng lại; nếu chưa xác nhận được tệp đã xuất, yêu cầu kiểm tra Exports/ thay vì tự gửi lại. Chỉ bỏ khâu đóng gói từng mẫu khi toàn bộ khối đầu ra đã là zero.
