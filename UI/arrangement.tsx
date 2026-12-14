@@ -111,7 +111,7 @@ function renderedFade(m:Session,t:Track) {
 }
 
 function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)=>void;
-  snap:boolean;panel:boolean;layout:number;view:TimeView;sourcePeaks?:SourcePeaks|null}) {
+  snap:boolean;panel:boolean;layout:number;inView:boolean;view:TimeView;sourcePeaks?:SourcePeaks|null}) {
   const m=p.m, t=()=>p.t, project=()=>m.project()!;
   const selected=()=>m.current()?.id===t().id;
   const active=()=>!t().mute && (t().solo || !m.tracks().some(k=>k.solo));
@@ -121,14 +121,19 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
   const drag=clipDrag(m,t,span,()=>p.snap,()=>p.layout,()=>p.panel,()=>p.view);
   const laneWidth=signal(0);
   const source=computed(()=>{
-    if(!wav() || !selected() || !active() || !p.sourcePeaks || m.locked() || m.starting() ||
+    if(!wav() || !p.inView || !active() || m.locked() || m.starting() ||
        m.trimDraft(t().id) || drag.side() || drag.frame()!==null) return null;
+    const row=selected()?p.sourcePeaks:m.sourcePeaks(t().id);
+    if(!row) return null;
     const s=m.state()!, report=m.report(), r=span();
     const marker=!report && !s.previewUrl && !s.exportPath && !s.exportId;
     if(!marker && (!m.currentBounce() || !report || !report.tracks.some(k=>k.id===t().id && k.active!==false))) return null;
-    const measured=sourceDisplay(p.sourcePeaks,t(),r,marker);
+    const measured=sourceDisplay(row,t(),r,marker);
     return measured && axis(p.view,laneWidth()).visible(r.start,measured.frames)>=minClipWidth?measured:null;
   });
+  const neutral=()=>wav() && p.inView && active() && !source() && !!span().count &&
+    !(selected()?p.sourcePeaks:m.sourcePeaks(t().id)) &&
+    !m.locked() && !m.starting() && !m.peaksBusy() && !m.trimDraft(t().id) && !drag.side() && drag.frame()===null;
   const fade=computed(()=>{
     if(!selected() || !active() || drag.side() || drag.frame()!==null) return null;
     const f=renderedFade(m,t());
@@ -158,7 +163,7 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
     if(wave && r.count===null) return "WAV · Vào "+seconds(r.start)+". Dạng sóng nguồn trước hiệu ứng · "+
       seconds(wave.frames)+". Chưa dựng. Kéo vạch để đặt vị trí.";
     return "WAV · Vào "+seconds(r.start)+(r.count===null?" · Chưa rõ độ dài":" · Trong bản phối "+seconds(r.count))+
-      (wave?". Dạng sóng nguồn trước hiệu ứng":"")+
+      (wave?". Dạng sóng nguồn trước hiệu ứng":neutral()?". Chưa có dữ liệu sóng":"")+
       (fade()?". Fade clip trước EQ và vang. "+fadeSummary(fade()!.f):"");
   };
   const choose=()=>p.choose(t().id);
@@ -240,22 +245,25 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
         c.fillStyle=fg+(selected()?"43":"28"); c.fillRect(left,top,width,area);
         c.fillStyle=fg+(selected()?"ee":"65"); c.fillRect(left,top,width,21);
         c.fillStyle=selected()?"#18171c":ink; c.font="600 12px sans-serif";
-        const caption=!wave?"":shown>=320?"Dạng sóng nguồn · trước hiệu ứng":shown>=217?"Dạng sóng nguồn":"";
+        const caption=wave?(shown>=320?"Dạng sóng nguồn · trước hiệu ứng":shown>=217?"Dạng sóng nguồn":""):
+          shown>=248 && neutral()?"Chưa có dữ liệu sóng":"";
         if(caption) {
           c.font="550 11px sans-serif"; c.textAlign="right";
           c.fillText(caption,origin+shown-10,top+15);
           c.textAlign="left"; c.font="600 12px sans-serif";
           c.save(); c.beginPath();
-          c.rect(origin+9,top,shown-18-(shown>=320?197:105),21); c.clip();
+          c.rect(origin+9,top,shown-18-(wave?(shown>=320?197:105):128),21); c.clip();
           c.fillText(t().name+"   ·   WAV",origin+9,top+15);
           c.restore();
         } else if(shown>62) c.fillText(t().name+"   ·   "+(wav()?"WAV":"Synth"),origin+9,top+15);
         if(wav()) {
           c.fillStyle=fg;
           if(wave) {
+            c.fillStyle=selected()?fg:fg+"b8";
             const handles=drag.handles();
             paintSource(c,wave.bins,left,width,top+24,bottom-(shown>85?20:3),
               handles && handles.left>=0?handleWidth:0,handles?.right!=null?handleWidth:0);
+            c.fillStyle=fg;
           }
           // Read-only gain trace, not a volume-scaled source waveform.
           // No overlay view, handles or changes to hit testing.
@@ -424,15 +432,21 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
   const invalidate=()=>layout.update(i=>i+1);
   const nav=navigation(m,()=>p.sourcePeaks,invalidate);
   const height=()=>Math.max(81,Math.min(148,Math.floor(viewport()/Math.max(4,m.tracks().length))));
+  const scroll=signal(0);
+  const top=()=>Math.max(0,Math.min(scroll(),height()*m.tracks().length-viewport()));
+  const first=computed(()=>Math.floor(top()/height()));
+  const after=computed(()=>Math.ceil((top()+viewport())/height()));
   return <View testID="arrangement" style={{flex:1}} onLayout={invalidate}
     onKeyDown={e=>{if(e.key==="Escape") invalidate();}}
     onTouchStartCapture={e=>{if(e.touches.length>1) invalidate();}}>
     <View style={{maxHeight:144}}><Scroll><ClipWarning m={m}/></Scroll></View>
     <View style={{flex:1}}>
       <Ruler m={m} add={p.add} snap={p.snap} toggleSnap={p.toggleSnap} view={nav.view()}/>
-      <Scroll testID="lane-scroll" style={{flex:1}} onLayout={e=>viewport.set(e.bounds.size.height)} onScroll={invalidate}>
+      <Scroll testID="lane-scroll" style={{flex:1}} onLayout={e=>viewport.set(e.bounds.size.height)}
+        onScroll={e=>{scroll.set(e.offset.y);invalidate();}}>
         <Each of={m.tracks()} key={t=>t.id}>{(t,i)=>
           <Lane m={m} t={t()} index={i()} height={height()} choose={p.choose} panel={p.panel}
+            inView={i()>=first() && i()<after()}
             snap={p.snap} layout={layout()} sourcePeaks={p.sourcePeaks} view={nav.view()}/>
         }</Each>
       </Scroll>

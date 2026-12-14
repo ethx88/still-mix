@@ -37,7 +37,8 @@
 - [x] 0.1.24: đọc dạng sóng nguồn của clip được chọn đến 40 giây bằng cực trị mẫu PCM nguyên.
 - [x] 0.1.25: hiện đường fade đã áp dụng của clip WAV trên timeline, không đổi sóng nguồn.
 - [x] 0.1.26: xuất đoạn đang xem từ bản nghe thử hợp lệ, giữ đúng mẫu và giữ bản xuất toàn bài.
-- [ ] Đo cách đọc nhiều clip mà không làm chậm phát/dựng.
+- [x] 0.1.27: đối chiếu tối đa bốn dạng sóng đã đọc trong cùng bản nghe thử, kiểm chi phí thao tác khi tua và bỏ dữ liệu cũ khi thay WAV.
+- [ ] Đo độ trễ phát, cuộn và dựng trên Mac với nhiều kênh WAV. Chưa tự động đọc hàng loạt hoặc tăng số dạng sóng giữ lại.
 - [ ] Đối chiếu bằng tai trên thiết bị thật, đo độ trễ và xem xét tùy biến ngưỡng/tỉ lệ sau khi có phản hồi.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.

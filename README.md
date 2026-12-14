@@ -1,4 +1,4 @@
-# Stillmix 0.1.26 · bản thử NSH
+# Stillmix 0.1.27 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -18,6 +18,8 @@ Chỉ chọn một thư mục dự án bạn muốn Stillmix đọc/ghi, không 
 4. Với stem ngoài, dùng một tệp **PCM WAV 44,1 / 48 / 96 kHz**, mono/stereo, 16/24/32-bit trong `Inputs/` của dự án đã chọn. Giữ nguyên tệp nguồn; khi dựng, tệp khác 48 kHz được chuyển về 48 kHz. Chọn kênh WAV trong **Bàn mix** để đặt thời điểm vào, hoặc mở tab **Fade** để tăng/giảm âm lượng dần trong tối đa một giây, rồi dựng lại bản nghe thử. Tab **Cắt clip** giữ một khoảng từ/đến tính theo giây của tệp nguồn; không tự dời điểm clip vào bản phối. Bỏ trống mốc cuối để lấy tới hết WAV, hoặc dùng **Bỏ cắt** để lấy lại toàn bộ. Không thay đổi tệp nguồn; nếu bật vang, đuôi vang vẫn có thể còn. Đây chưa phải trình nhập đa định dạng hay thu trực tiếp. Đổi tần số nhiều stem cùng lúc có thể làm bước dựng lâu hơn.
 
 ## Dạng sóng nguồn trên timeline
+
+Sau **Dựng thử**, bấm **Đọc dạng sóng nguồn** cho từng clip WAV cần so. Timeline giữ tối đa bốn sóng đã đọc gần nhất khi đổi kênh, cho đến khi bản nghe thử không còn khớp. Không tự đọc khi chọn, cuộn hoặc tua.
 
 Chọn một clip WAV đang hoạt động và bấm **Đọc dạng sóng nguồn** ở bảng bên phải. App đọc các đỉnh PCM thật của phần đang đặt trong bản phối, trước đổi tần số và các hiệu ứng. Đây không phải mức âm lượng sau mix. Không cần dựng thử để xem dạng sóng; nếu chưa dựng thì vùng này chỉ hiển thị và vạch bắt đầu vẫn là điểm kéo. Chỉ đọc một clip chọn, phần có mẫu tối đa 40 giây. Chọn hoặc tua tự nó không quét âm thanh, không đổi tệp nguồn hay bản phối.
 
