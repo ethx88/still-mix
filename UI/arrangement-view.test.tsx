@@ -376,3 +376,87 @@ test("reported WAV endpoints stay accessible in project frames through zoom; nev
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
   expect(app.audio()).toEqual([]);
 });
+
+async function lateWindow(bpm:number,bars:number,startFrame:number) {
+  const frames=Math.round(48_000*240*bars/bpm);
+  const body={...rendered,rangeExportAvailable:true,rangePreviewId:"c".repeat(32),
+    project:{...project,bpm,bars,tracks:[{...key,startFrame}]},
+    report:{...report,frames,duration:frames/48_000,tracks:[{...row,startFrame,paddedFrames:frames-count}]}};
+  const app=await open("./main.tsx",{...small,clock:{},network:{"GET */api/state":{body}}});
+  await app.waitFor("id:zoom-clip");
+  await app.waitUntil(()=>app.enabled("id:play"));
+  const press=(id:string)=>app.press("id:"+id);
+  const check=(scale:number,first:number)=>{
+    const end=first+Math.round(frames/scale);
+    expect(app.shows(scale+"×")).toBe(true);
+    expect(app.accessibility("id:range-frames")?.name).toBe("Mẫu ["+first+", "+end+")");
+    expect(app.accessibility("id:seek-window")?.label).toContain("mẫu "+first);
+    expect(app.accessibility("id:export-range")?.label).toContain("từ mẫu "+first+" đến trước mẫu "+end);
+    expect(app.accessibility(region)?.selected).toBe(true);
+    expect(app.shows("id:ghost-keys") || app.enabled("id:undo")).toBe(false);
+    expect(app.layout(region)?.width).toBe(app.layout("id:ruler")?.width);
+  };
+  return {app,press,check};
+}
+
+test("zoom reversals keep exact sample bounds across mixed parity, resize and Inspector",async()=>{
+  // BPM, clip start, expected fitted left boundary, expected 64× left boundary.
+  // The 200 ms clip is inside the project; neither scale clamps at the ends.
+  for(const [bpm,startFrame,first,wide] of [
+    [191,2_845_042,2_834_764,2_819_685], // 30157 → 60314
+    [181,2_684_260,2_673_149,2_657_237], // 31823 → 63646
+    [199,2_788_365,2_778_693,2_764_221], // 28945 → 57889
+    [127,5_641_814,5_623_937,5_601_260]  // 45354 → 90709
+  ]) {
+    const {app,press,check}=await lateWindow(bpm,64,startFrame);
+    const initial=app.requests().length;
+    await press("zoom-clip");check(128,first);
+    for(let i=0;i<6;i++) {
+      await press("zoom-out");check(64,wide);
+      if(i===1 || i===4) {
+        await press("inspector");
+        if(i===1) await app.setViewport(1440,960); else await app.setViewport(1024,660);
+        check(64,wide);
+      }
+      await press("zoom-in");check(128,first);
+    }
+    expect(app.requests().length).toBe(initial);
+    expect(app.audio()).toEqual([]);
+    // NSH's headless player caps seeks at one minute. Later positions test geometry only.
+    if(first>=60*48_000) continue;
+    await press("seek-window");
+    await app.waitUntil(()=>app.audio().some(c=>c.command==="seek"));
+    expect(Math.round(app.audio().at(-1)!.position!*48_000)).toBe(first);
+    const width=app.layout("id:ruler")!.width;
+    await app.press("id:ruler",{position:{x:width-1,y:12}});
+    const length=Math.round(Math.round(48_000*240*64/bpm)/128);
+    expect(Math.round(app.audio().at(-1)!.position!*48_000)).toBe(first+Math.floor((width-1)*length/width));
+    expect(app.audio().filter(c=>c.command==="seek").length).toBe(2);
+    expect(app.requests().slice(initial).map(q=>q.method)).toEqual(["GET"]);
+    check(128,first);
+  }
+});
+
+test("zoom reversals: real edge clamps re-center once; first zoom still uses clip or player",async()=>{
+  const frames=120_628; // Two bars, 191 BPM.
+  for(const end of [false,true]) {
+    const {app,press,check}=await lateWindow(191,2,end?frames-count:0);
+    await press("zoom-clip");check(4,end?frames-30_157:0);
+    // 2× must clamp. Subsequent reversals use that visible center, not a hidden old anchor.
+    for(let i=0;i<3;i++) {
+      await press("zoom-out");check(2,end?frames-60_314:0);
+      await press("zoom-in");check(4,end?75_393:15_079);
+    }
+    await press("zoom-clip");check(4,end?frames-30_157:0);
+    expect(app.audio()).toEqual([]);
+    expect(app.requests().length).toBe(1);
+  }
+  const {app,press,check}=await lateWindow(191,2,45_600);
+  await press("zoom-in");check(2,20_243); // Clip center 50,400.
+  await press("zoom-all");
+  const width=app.layout("id:ruler")!.width;
+  await app.press("id:ruler",{position:{x:width/2,y:12}});
+  await press("zoom-in");check(2,30_157); // Playhead at 60,314.
+  expect(app.audio().filter(c=>c.command==="seek").length).toBe(1);
+  expect(app.requests().length).toBe(1);
+});

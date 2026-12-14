@@ -236,3 +236,8 @@
 - Khi cầu nối báo nguồn đổi trong lúc nhập nhóm và lần làm mới sẵn có xác nhận dự án chưa đổi, **Nguồn WAV** có thể ghi tên tệp đã chọn không còn trong danh sách và số lựa chọn hiện còn. Không suy đoán tệp bị xóa hoặc tự gửi lại yêu cầu. Nếu không xác nhận được, giữ hướng dẫn chung.
 - Kiểm NSH Web/Linux 1024 × 660: Piano tổng hợp đổi tên đúng trước lúc ghi, HTTP 409, dự án giữ nguyên và còn ba lựa chọn đúng thứ tự. Khôi phục tên rồi tự chọn lại và nhập thành công. Ca đồng thời có kênh mới làm giảm sức chứa chỉ báo bỏ bớt lựa chọn, không nói tệp mất. Kiểm thêm nguồn giữ tên, lỗi lại trạng thái, phản hồi không rõ, Unicode và thông báo chỉ dùng tên tệp.
 - Không thêm yêu cầu làm mới, đổi API, ghi âm thanh hay thay phạm vi MCP. Chưa kiểm macOS.
+
+## 15/12/2026 · 0.1.47, giữ mốc mẫu khi thu rồi phóng
+- Nút thu/phóng dùng mốc nguyên theo mẫu ở giữa vùng hiện tại đã phóng. Bề rộng chẵn/lẻ không làm cộng dồn sai số. Từ toàn bài vẫn dùng clip đang chọn hoặc điểm phát làm neo; nếu phải kẹp ở đầu/cuối bài, dùng tâm mới, không nhớ một vùng ẩn.
+- NSH Linux với dự án 64 ô và BPM 181/191/199/127: kiểm sáu vòng đổi mức phóng, vùng ngắn 200 ms, hai đầu bài, đổi cỡ cửa sổ và đóng/mở bảng chỉnh. Với mẫu 127 BPM gần ô 63, vùng [5623937,5669291) giữ nguyên qua 6 vòng thay vì trôi 6 mẫu. Đây là mốc vùng hình học, không khẳng định phát ở vị trí ngoài giới hạn fixture. Kiểm thêm các mốc tua dưới 60 giây bằng fixture đồng hồ.
+- Nút Vừa clip, click thước, pan, snap, cách xuất và âm thanh không đổi. Nhãn phách lệch ở một số BPM lẻ là việc riêng; chưa kiểm macOS.

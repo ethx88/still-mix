@@ -70,3 +70,4 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Hiển thị rõ phần cuối tên WAV dài trong danh sách nhập, giữ tên gốc cho thông báo, nút trợ năng và thao tác yêu cầu.
 - Khi cuộn, chỉ vẽ lại vì thay đổi khả năng hiển thị ở hàng thật sự vào hoặc ra khỏi khung. Không đổi lượng dạng sóng giữ trong phiên.
 - Khi nhập nhóm bị từ chối, chỉ nêu tên tệp vắng sau lần làm mới đã xác minh, không suy nguyên nhân hoặc tự nhập lại.
+- Ở vùng đang phóng, thao tác thu rồi phóng về cùng mức phải giữ mốc mẫu nếu vùng không bị kẹp vào đầu hoặc cuối bản phối.
