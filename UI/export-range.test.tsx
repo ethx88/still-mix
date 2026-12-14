@@ -395,3 +395,132 @@ test("open form tracks generation, revision and grid; stale preview blocked unti
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
   expect(app.audio()).toEqual([]);
 });
+
+const odd={...four,project:{...four.project,bpm:199,bars:2},
+  report:{...four.report,frames:115779,duration:115779/48000}};
+const lastBar={previewId,startFrame:57889,endFrame:115779};
+
+for(const kind of ["export","measure"]) {
+  test("draft: at 199 BPM retain bar 2 through "+kind+" but only export on another explicit press",async()=>{
+    let next:object=odd;
+    const app=await open("./main.tsx",{...small,network:{
+      "GET */api/state":()=>({body:next}),
+      ["POST */api/"+kind]:()=>{
+        const done=kind==="export"?{exportId:"0".repeat(32),exportPath:"/Test/Exports/New.wav",measurement:null}:{};
+        next={...odd,...done,job:{kind,state:"done",message:""}};
+        return {body:{...odd,job:{kind,state:"running",message:""}}};
+      },
+      "POST */api/export-range":()=>({body:{...next,job:job("done"),rangeExport:{...lastBar,path}}})
+    }});
+    await app.waitFor("id:zoom-in");
+    await app.press("id:nav-output");await app.press(panel);
+    await app.type(from,"2");await app.type(through,"2");
+    const label="00:01,206 – 00:02,412 · Mẫu [57889, 115779)";
+    expect(app.shows(label)).toBe(true);
+    await app.press("id:"+kind);
+    await app.waitFor("id:excerpt-unavailable");
+    expect(app.shows(from)).toBe(false);
+    expect(app.shows(barButton)).toBe(false);
+    await app.waitFor(from);
+    expect(app.value(from)).toBe("2");
+    expect(app.value(through)).toBe("2");
+    expect(app.enabled(barButton)).toBe(true);
+    expect(app.accessibility(barButton)?.label).toContain(label);
+    expect(app.shows(saved)).toBe(false);
+    expect(app.requests().map(q=>q.method)).toEqual(["GET","POST","GET"]);
+    await app.press(barButton);
+    await app.waitFor(saved);
+    expect(app.shows(path)).toBe(true);
+    const writes=app.requests().filter(q=>q.method==="POST");
+    expect(writes.map(q=>JSON.parse(q.body!))).toEqual([
+      kind==="export"?{revision:7}:{revision:7,exportId},{revision:7,...lastBar}]);
+    expect(app.audio()).toEqual([]);
+  });
+}
+
+async function draftFixture() {
+  let next:object=four;
+  const app=await open("./main.tsx",{...small,network:{"GET */api/state":()=>({body:next})}});
+  await app.waitFor("id:zoom-in");
+  await app.press("id:nav-output");await app.press(panel);
+  const fill=async()=>{
+    await app.type(from,"2");await app.type(through,"2");
+    expect(app.enabled(barButton)).toBe(true);
+  };
+  const sync=async(patch:object)=>{
+    next={...four,...patch};
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+  };
+  const blank=()=>{
+    expect(app.value(from)).toBe("");
+    expect(app.value(through)).toBe("");
+    expect(app.enabled(barButton)).toBe(false);
+    expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+    expect(app.audio()).toEqual([]);
+  };
+  return {app,fill,sync,blank};
+}
+
+test("draft: a changed generation, project or clock cannot resurrect an old selection even on A-B-A",async()=>{
+  const {fill,sync,blank}=await draftFixture();
+  for(const patch of [
+    {rangePreviewId:"4".repeat(32),previewUrl:url.replace("aaaaaaaaaaaa","bbbbbbbbbbbb")},
+    {previewUrl:url.replace("aaaaaaaaaaaa","bbbbbbbbbbbb")},
+    {revision:8,previewUrl:url.replace("-r7-","-r8-")},
+    {project:{...four.project,name:"Other project"}},
+    {project:{...four.project,bpm:120,bars:5}}, // Same total frame count.
+    {report:{...four.report,bits:16}},
+    {report:null},{rangePreviewId:null},{previewUrl:null},
+    {job:{kind:"preview",state:"running",message:""}},
+    {job:{kind:"preview",state:"error",message:"Failed"}}
+  ]) {
+    await fill();await sync(patch);await sync({});
+    blank();
+  }
+},15000);
+
+test("draft: interrupted master, failed refresh or invalid identity while waiting clears the text",async()=>{
+  const {app,fill,sync,blank}=await draftFixture();
+  const running={kind:"export",state:"running",message:""};
+  for(const patch of [
+    {job:{...running,state:"error",message:"Failed"}},
+    {job:{...running,kind:"measure",state:"done"}},
+    {job:running,rangePreviewId:null},
+    {job:running,report:{...four.report,frames:480001}},
+    {job:running,project:{...four.project,masterDb:-6}},
+    {revision:null} // Malformed state takes the UI offline.
+  ]) {
+    await fill();await sync({job:running});
+    expect(app.shows("id:excerpt-unavailable")).toBe(true);
+    await sync(patch);await sync({job:{...running,state:"done"}});
+    blank();
+  }
+},15000);
+
+test("draft: incomplete and full-song text never enables export; collapse and navigation clear local inputs",async()=>{
+  const {app,fill,sync,blank}=await draftFixture();
+  const running={kind:"export",state:"running",message:""};
+  await app.type(from,"1");
+  for(const end of ["","4"]) {
+    if(end) await app.type(through,end);
+    await sync({job:running});await sync({job:{...running,state:"done"}});
+    expect(app.value(from)).toBe("1");
+    expect(app.value(through)).toBe(end);
+    expect(app.enabled(barButton)).toBe(false);
+  }
+  await app.press(panel);await app.press(panel);blank();
+  await fill();
+  await app.press("id:nav-mix");await app.press("id:nav-output");await app.press(panel);blank();
+});
+
+test("draft: a new explicit selection after a failure survives refresh of that same valid preview",async()=>{
+  const {app,fill,sync,blank}=await draftFixture();
+  const failed={job:{kind:"preview",state:"error",message:"Failed"}};
+  await fill();await sync(failed);blank();
+  await fill();await sync(failed);
+  expect(app.value(from)).toBe("2");
+  expect(app.value(through)).toBe("2");
+  expect(app.enabled(barButton)).toBe(true);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
