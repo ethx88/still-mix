@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, computed, signal, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, computed, signal, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
 import { Button } from "nsh/base";
 import { Action, Fader, Mark, accent, db, edge, faint, focus, green, ink, label,
   mono, panText, row, soft, time, tint } from "./controls";
@@ -340,16 +340,22 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
 // This overview always shows the measured master, never a source clip.
 // A separate Mixer view retains the authenticated, stereo sample zoom.
 function Overview(p:{m:Session;mixer:()=>void;nav:Navigation}) {
-  const m=p.m;
-  let width=0;
+  const m=p.m, view=p.nav.view;
+  let width=0, mounted=true;
+  cleanup(()=>{mounted=false;});
+  const cue=()=>{
+    const v=view();
+    void m.cueWindow(v,()=>mounted && view()===v);
+  };
   const peaks=()=>{
     const report=m.report();
     return m.currentBounce() && report?.frames===total(m.project()!) && report.peaks?.length===96?report.peaks:[];
   };
   return <View style={{height:91,flexDirection:"row",backgroundColor:"#18191e",borderTopWidth:1,borderColor:edge}}>
+    <View style={{width:header,borderRightWidth:1,borderColor:edge}}>
     <Button testID="overview-mix" accessibilityLabel="Mở Bàn mix để xem chi tiết dạng sóng" focusVisibleStyle={focus}
       onPress={p.mixer} hoverStyle={{backgroundColor:"#2c2d33"}}
-      style={{width:header,paddingHorizontal:14,justifyContent:"center",gap:5,borderRightWidth:1,borderColor:edge}}>
+      style={{flex:1,paddingHorizontal:14,justifyContent:"center",gap:2}}>
       <View style={{...row,gap:8}}>
         <Mark name="mix" color={green} size={17}/>
         <Text style={{color:ink,fontWeight:610,fontSize:14}}>Tổng quan</Text>
@@ -360,6 +366,21 @@ function Overview(p:{m:Session;mixer:()=>void;nav:Navigation}) {
       </Text>
       <Text style={{...mono,color:soft,fontSize:11}}>{"Giảm đều "+(m.report()?.reductionDb.toFixed(1)??"—")+" dB"}</Text>
     </Button>
+    <If when={view().scale>1 && !!m.preview()}>
+      <View style={{paddingHorizontal:10,paddingBottom:5}}>
+        <Button testID="seek-window" onPress={cue}
+          accessibilityLabel={"Tua đầu vùng · "+stamp(view().first)+", mẫu "+view().first}
+          accessibilityHint="Giữ trạng thái phát hoặc tạm dừng. Không tự dừng ở cuối vùng."
+          disabled={!m.rangeTarget(view()) || m.locked() || m.starting() || m.peaksBusy()}
+          style={{...row,height:32,gap:6,paddingHorizontal:9,borderRadius:5,backgroundColor:"#2b2b31"}}
+          focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#404047"}} disabledStyle={{opacity:.45}}>
+          <Text style={{fontSize:13,fontWeight:620,color:ink}}>Tua đầu vùng</Text>
+          <View style={{flex:1}}/>
+          <Text testID="cue-time" style={{...mono,color:accent,fontSize:12}}>{stamp(view().first)}</Text>
+        </Button>
+      </View>
+    </If>
+    </View>
     <View style={{flex:1,justifyContent:"center"}}>
       <Canvas testID="overview" style={{...fill,cursor:p.nav.view().scale>1?"pointer":"default"}}
         onLayout={e=>{width=e.bounds.size.width;}}

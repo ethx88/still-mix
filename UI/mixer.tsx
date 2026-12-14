@@ -134,7 +134,7 @@ function barBeat(m:Session) {
   return String(1+Math.floor(beat/4)).padStart(2,"0")+" : "+(1+beat%4);
 }
 export function Transport(p:{m:Session;panel:boolean;toggle:()=>void}) {
-  const m=p.m;
+  const m=p.m, compact=signal(false);
   const draft=signal<{revision:number;text:string}|null>(null);
   const bars=()=>m.project()?.bars||4;
   const proposed=()=>{
@@ -152,16 +152,17 @@ export function Transport(p:{m:Session;panel:boolean;toggle:()=>void}) {
     const count=proposed();
     if(count===bars() || await m.mix("master",{bars:count})) draft.set(null);
   }
-  return <View style={{paddingHorizontal:14,paddingVertical:10,gap:10,backgroundColor:"#202126",borderBottomWidth:1,borderColor:edge}}>
-    <View style={{...row,gap:8}}>
+  return <View onLayout={e=>compact.set(e.bounds.size.width<1110)}
+    style={{paddingHorizontal:14,paddingVertical:10,gap:10,backgroundColor:"#202126",borderBottomWidth:1,borderColor:edge}}>
+    <View style={{...row,gap:compact()?4:8}}>
       <Action id="play" title={m.playing()?"Tạm dừng":"Phát"} icon={m.playing()?"pause":"play"} primary
         disabled={!m.preview() || m.starting() || (m.locked()&&!m.playing())} run={()=>{void m.toggle();}}/>
       <Action id="stop" title="Dừng" icon="stop" hiddenLabel run={m.stop} disabled={!m.preview()}/>
-      <Action id="loop" title="Lặp lại" icon="loop" hiddenLabel selected={m.loop()} run={m.repeat}/>
-      <Text testID="clock" style={{...number,fontSize:18,letterSpacing:-.4,color:ink,marginLeft:7}}>
+      <Action id="loop" title="Lặp cả bài" icon="loop" selected={m.loop()} run={m.repeat}/>
+      <Text testID="clock" style={{...number,fontSize:18,letterSpacing:-.4,color:ink,marginLeft:compact()?3:7}}>
         {time(m.position())+" / "+time(m.duration())}
       </Text>
-      <View style={{height:23,width:1,backgroundColor:"#3e4047",marginHorizontal:9}}/>
+      <View style={{height:23,width:1,backgroundColor:"#3e4047",marginHorizontal:compact()?4:9}}/>
       <Text testID="beat" accessibilityLabel="Vị trí theo ô và phách"
         style={{...mono,color:accent,minWidth:53,fontSize:15}}>{barBeat(m)}</Text>
       <Text style={{...mono,color:soft}}>4 / 4</Text>

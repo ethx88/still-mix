@@ -38,6 +38,8 @@
 - [x] 0.1.25: hiện đường fade đã áp dụng của clip WAV trên timeline, không đổi sóng nguồn.
 - [x] 0.1.26: xuất đoạn đang xem từ bản nghe thử hợp lệ, giữ đúng mẫu và giữ bản xuất toàn bài.
 - [x] 0.1.27: đối chiếu tối đa bốn dạng sóng đã đọc trong cùng bản nghe thử, kiểm chi phí thao tác khi tua và bỏ dữ liệu cũ khi thay WAV.
+- [x] 0.1.28: tua đến đầu vùng đang xem, giữ trạng thái phát và phân biệt với Lặp cả bài. Kiểm lệnh tua và đối chiếu PCM xuất đoạn trên Linux.
+- [ ] Lặp A/B trên Mac: cần trình phát có điểm đầu và cuối theo mẫu, đo sai lệch, khoảng hở và tiếng tách giữa vòng lặp trên thiết bị thật. Không dùng hẹn giờ JavaScript.
 - [ ] Đo độ trễ phát, cuộn và dựng trên Mac với nhiều kênh WAV. Chưa tự động đọc hàng loạt hoặc tăng số dạng sóng giữ lại.
 - [ ] Đối chiếu bằng tai trên thiết bị thật, đo độ trễ và xem xét tùy biến ngưỡng/tỉ lệ sau khi có phản hồi.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
