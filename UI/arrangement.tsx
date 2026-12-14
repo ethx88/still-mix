@@ -124,8 +124,10 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
   const span=computed(()=>clipSpan(project(),t(),m.currentBounce()?m.report():null));
   const drag=clipDrag(m,t,span,()=>p.snap,()=>p.layout,()=>p.panel,()=>p.view);
   const laneWidth=signal(0), timing=clipTimeLabel();
+  // Invalidate waveform and label together only when this row enters or exits.
+  const inViewport=computed(()=>p.inView);
   const source=computed(()=>{
-    if(!wav() || !p.inView || !active() || m.locked() || m.starting() ||
+    if(!wav() || !inViewport() || !active() || m.locked() || m.starting() ||
        m.trimDraft(t().id) || drag.side() || drag.frame()!==null) return null;
     const row=selected()?p.sourcePeaks:m.sourcePeaks(t().id);
     if(!row) return null;
@@ -135,7 +137,7 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
     const measured=sourceDisplay(row,t(),r,marker);
     return measured && axis(p.view,laneWidth()).visible(r.start,measured.frames)>=minClipWidth?measured:null;
   });
-  const neutral=()=>wav() && p.inView && active() && !source() && !!span().count &&
+  const neutral=()=>wav() && inViewport() && active() && !source() && !!span().count &&
     !(selected()?p.sourcePeaks:m.sourcePeaks(t().id)) &&
     !m.locked() && !m.starting() && !m.peaksBusy() && !m.trimDraft(t().id) && !drag.side() && drag.frame()===null;
   const fade=computed(()=>{

@@ -64,3 +64,4 @@
 - [x] 0.1.42: đóng gói PCM24 theo khối, đối chiếu đủ mã có dấu, WAV/báo cáo và đo CPU bước mã hóa.
 - [x] 0.1.43: phân biệt nhãn Mute/Solo khi trùng tên và xác nhận lệnh đúng kênh.
 - [x] 0.1.44: giữ đuôi tên WAV dài, kiểm Unicode và thử lại nhóm nhập không ghi dở.
+- [x] 0.1.45: giảm lệnh vẽ không cần thiết khi cuộn 16 kênh; kiểm ảnh, thao tác và đọc dữ liệu không đổi.
