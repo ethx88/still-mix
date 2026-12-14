@@ -31,7 +31,8 @@ WAV_FRAMES = {"startFrame": (0, MAX_START_FRAME), "fadeInFrames": (0, MAX_FADE_F
               "fadeOutFrames": (0, MAX_FADE_FRAMES), **TRIM_FRAMES}
 TRACK = {"gainDb": (-60, 12), "pan": (-1, 1), "mute": bool, "solo": bool,
          "lowDb": (-12, 12), "highDb": (-12, 12), "send": (0, 1), **WAV_FRAMES}
-MASTER = {"masterDb": (-60, 12), "bpm": (60, 200), "bars": (1, MAX_BARS)}
+MASTER = {"masterDb": (-60, 12), "masterComp": bool, "bpm": (60, 200), "bars": (1, MAX_BARS)}
+OPTIONAL_DEFAULTS = {"masterComp": False, **dict.fromkeys(WAV_FRAMES, 0)}
 INTEGER_PARAMS = ("bpm", "bars", *WAV_FRAMES)
 OUTPUT = {"preview": "Previews", "export": "Exports"}
 LIMIT = 256 * 1024
@@ -357,9 +358,10 @@ class Store:
                     raise ValueError("Unknown track")
                 if WAV_FRAMES.keys() & changes.keys() and target.get("instrument") != "wav":
                     raise ValueError("Placement, trims and fades apply only to imported WAV stems")
-                # Optional frame controls are absent at zero. Resetting a legacy
-                # track to those defaults must not revoke its preview.
-                changed = {k: v for k, v in changes.items() if target.get(k, 0) != v}
+                # Disabled compressor and zero frame controls are omitted on disk.
+                # Reapplying those defaults must not revoke a legacy preview.
+                changed = {k: v for k, v in changes.items()
+                           if target.get(k, OPTIONAL_DEFAULTS.get(k)) != v}
                 if not changed:
                     return snap
                 target.update(changed)

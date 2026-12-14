@@ -81,4 +81,35 @@ test("NSH → local API → mixer → preview transport and master export",async
   await app.waitFor("Chưa có bản nghe thử cho r7");
   expect(app.accessibility("id:solo-guitar")?.selected).toBe(false);
   expect(app.enabled("id:redo")).toBe(false);
+
+  // Deliberately drive this synthetic master so the measured peak gain
+  // reduction is nonzero. The preset itself adds no makeup gain.
+  expect(app.texts()).toContain("Nén nhẹ · Tắt");
+  await app.drag("label:Âm lượng",{x:90});
+  await app.waitFor("Chưa có bản nghe thử cho r8");
+  const preset=async(id:string,r:number,enabled:boolean)=>{
+    await app.press("id:"+id);
+    await app.waitUntil(()=>app.shows("Chưa có bản nghe thử cho r"+r) && app.enabled("id:master-comp"));
+    expect(app.accessibility("id:master-comp")?.selected).toBe(enabled);
+    const post=app.requests().filter(q=>q.url.endsWith("/api/mix")).at(-1);
+    expect(JSON.parse(post!.body!)).toEqual({revision:r-1,trackId:"master",changes:{masterComp:enabled}});
+  };
+  await preset("master-comp",9,true);
+  await preset("undo",10,false);
+  await preset("redo",11,true);
+  expect(app.shows("id:master-comp-reduction")).toBe(false);
+  await app.press("id:preview");
+  await app.waitFor("id:master-comp-reduction",{timeout:45000});
+  const gain=app.texts().find(t=>t.startsWith("Nén tối đa "))!.slice("Nén tối đa ".length);
+  expect(parseFloat(gain)).toBeGreaterThan(0);
+  await app.press("id:export");
+  await app.waitFor("id:view-output",{timeout:45000});
+  await app.press("id:view-output");
+  expect(app.texts()).toContain("Nén nhẹ · Mức giảm tối đa: "+gain);
+  expect(app.shows("id:sample-reduction")).toBe(true);
+  await app.press("id:nav-mix");
+  await preset("undo",12,false);
+  expect(app.shows("id:master-comp-reduction")).toBe(false);
+  expect(app.enabled("id:play")).toBe(false);
+  expect(app.shows("id:view-output")).toBe(false);
 });

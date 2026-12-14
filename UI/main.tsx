@@ -20,9 +20,18 @@ function Nav(p:{id:string;title:string;active:boolean;open:()=>void}) {
   </Button>;
 }
 
+// This is peak dynamic attenuation measured on the last bounce, not the
+// uniform sample-peak protection gain. Silence can legitimately report 0 dB.
+function compReduction(m:Session) {
+  const value=m.report()?.masterCompReductionDb;
+  return m.project()?.masterComp===true && typeof value==="number" && Number.isFinite(value) && value>=0?
+    value.toFixed(1)+" dB":null;
+}
+
 function Master(p:{m:Session}) {
   const m=p.m;
-  return <View style={{...card,padding:12,gap:9,backgroundColor:"#121215",borderColor:"#414147"}}>
+  const enabled=()=>m.project()?.masterComp===true;
+  return <View style={{...card,padding:12,gap:8,backgroundColor:"#121215",borderColor:"#414147"}}>
     <View style={{...row,justifyContent:"space-between"}}>
       <Text style={{fontSize:15,color:ink,fontWeight:660}}>Master</Text>
       <Text style={{...number,color:soft,fontSize:11}}>Stereo</Text>
@@ -42,6 +51,14 @@ function Master(p:{m:Session}) {
     <View style={{height:1,backgroundColor:edge}}/>
     <Fader title="Âm lượng" id="master" min={-60} max={12} step={.5} value={m.project()?.masterDb||0}
       color={accent} format={n=>db(n)+" dB"} disabled={m.locked()} commit={masterDb=>{void m.mix("master",{masterDb});}}/>
+    <Action id="master-comp" title={enabled()?"Nén nhẹ · Bật":"Nén nhẹ · Tắt"}
+      hint={enabled()?"Tắt nén nhẹ khi dựng bản phối":"Bật nén nhẹ khi dựng bản phối"}
+      selected={enabled()} disabled={m.locked()} run={()=>{void m.mix("master",{masterComp:!enabled()});}}/>
+    <If when={!!compReduction(m)}>
+      <Text testID="master-comp-reduction" style={{...number,fontSize:12,color:soft}}>
+        {"Nén tối đa "+compReduction(m)}
+      </Text>
+    </If>
   </View>;
 }
 
@@ -195,6 +212,11 @@ function Output(p:{m:Session}) {
         <Text testID="sample-peaks" style={mono}>
           {"Đỉnh mẫu trước bảo vệ: "+db(before())+" dBFS    ·    Đỉnh mẫu WAV: "+db(m.report()?.peakDb)+" dBFS"}
         </Text>
+        <If when={!!compReduction(m)}>
+          <Text testID="sample-compression" style={mono}>
+            {"Nén nhẹ · Mức giảm tối đa: "+compReduction(m)}
+          </Text>
+        </If>
         <Text testID="sample-reduction" style={mono}>{"Giảm đều toàn bản phối: "+m.report()!.reductionDb.toFixed(1)+" dB"}</Text>
         <Text style={mono}>{"Mẫu vượt 0 dBFS trước bảo vệ: "+m.report()?.overSamples}</Text>
         <Text style={{...mono,color:m.report()?.clippedSamples?"#ff9077":green}}>

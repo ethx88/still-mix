@@ -77,3 +77,8 @@
 - Giữ tổng quan 96 cột. Chọn vùng 0,25 hoặc 0,5 giây để xem hai kênh trái/phải và đỉnh mẫu riêng, chuyển vùng trước/sau hoặc tua trực tiếp trong vùng. Chỉ đọc bản nghe thử hiện hành, không đọc tệp stem. Đổi bản phối hoặc lỗi đọc thì trở về tổng quan.
 - Một lượt đọc tối đa 144.000 byte PCM; các lần bấm liên tiếp chỉ giữ lựa chọn mới nhất. Bộ đọc kiểm định dạng 48 kHz/24-bit stereo, biên byte và revision; tính đỉnh theo khối và không giữ PCM sau đó. Không đổi engine, MCP hay tệp WAV xuất.
 - Kiểm headless với cầu nối thật trên Linux: mẫu mono pan hết sang trái/phải chỉ hiện tín hiệu đúng bên; kiểm vùng im lặng, mép bản xuất, tua và kết quả đến muộn. Chưa thử phát hay hiệu năng UI trên macOS.
+
+## 14/12/2026 · 0.1.15, Nén nhẹ trên Master
+- Nút Nén nhẹ mặc định tắt, dùng một preset cố định: ngưỡng −14 dBFS, tỉ lệ 2:1, gối 6 dB, attack 12 ms và release 100 ms. Hai kênh cùng mức giảm, không thêm độ trễ hay tự bù âm lượng. Phân biệt mức nén cao nhất với mức giảm đều để bảo vệ đỉnh đã có. Nén nhẹ không phải limiter true-peak.
+- WAV demo tổng hợp trên Linux: tắt nén cho WAV và báo cáo trùng từng byte với dự án không khai báo tính năng. Bật nén giữ đúng 480.000 khung, giảm tối đa khoảng 4,03 dB; bước kiểm tra đỉnh báo không có mẫu bị cắt. Tốc độ và âm thanh thực tế trên macOS chưa kiểm tra qua thiết bị.
+- Giao diện, dịch vụ local và MCP dùng cùng kiểm tra sửa đổi dự án, không thêm quyền. Bản nghe thử cũ bị thu hồi khi bật hoặc tắt. Hoàn tác/ làm lại hoạt động như các chỉnh mix khác; nguồn WAV không thay đổi.

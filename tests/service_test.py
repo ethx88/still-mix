@@ -432,6 +432,124 @@ class Workspace(unittest.TestCase):
         self.assertEqual((restored["project"]["bars"], restored["project"]["bpm"]), (64, 60))
         self.assertEqual(edit(mix(7, stem, startFrame=12_287_999))["revision"], 7)
 
+    def test_master_comp_http_strict_scope_and_legacy_preview(self):
+        stem = self.import_stem()
+        session, request, auth = self.live_http()
+
+        def edit(body, status=200):
+            code, raw, _ = request("/api/mix", method="POST", body=body, **auth)
+            self.assertEqual(code, status, raw)
+            return json.loads(raw)
+
+        edit(mix(1, "master", bars=1, bpm=200))
+        legacy = self.store.path.read_bytes()
+        self.assertNotIn(b"masterComp", legacy)
+        self.assertEqual(request("/api/preview", method="POST", body={"revision": 2}, **auth)[0], 200)
+        session.worker.join(timeout=20)
+        state = session.api()
+        self.assertEqual(state["job"]["state"], "done")
+        self.assertNotIn("masterCompReductionDb", state["report"])
+        old_media = session.media
+        enable = mix(2, "master", masterComp=True)
+        self.assertEqual(request("/api/mix", method="POST", body=enable)[0], 401)
+        for bad in (0, 1, 0.0, 1.0, None, "true", "false", [], {}):
+            edit(mix(2, "master", masterDb=3, masterComp=bad), 400)
+        for track in (stem, "piano"):
+            edit(mix(2, track, masterComp=False, gainDb=3), 400)
+        edit(mix(2, "master", masterComp=True, masterCompReductionDb=1), 400)
+        edit(mix(1, "master", masterComp=False), 409)
+        noop = edit(mix(2, "master", masterComp=False))
+        self.assertEqual(noop, state)
+        self.assertEqual(self.store.path.read_bytes(), legacy)
+        self.assertEqual(request(old_media, Range="bytes=0-3")[:2], (206, b"RIFF"))
+        current = edit(enable)
+        self.assertEqual(current["revision"], 3)
+        self.assertIs(current["project"]["masterComp"], True)
+        self.assertIsNone(current["previewUrl"])
+        self.assertIsNone(current["report"])
+        self.assertEqual(request(old_media)[0], 404)
+        edit(enable, 409)
+        self.assertEqual(edit(mix(3, "master", masterComp=True)), current)
+        self.assertEqual(Store(self.path).read().project, current["project"])
+        off = edit(mix(3, "master", masterComp=False))
+        self.assertEqual(off["revision"], 4)
+        self.assertEqual(off["project"], state["project"])
+        self.assertNotIn(b"masterComp", self.store.path.read_bytes())
+
+    def test_master_comp_stdio_permissions_copy_report_and_reversible_output(self):
+        source = self.store.inputs / "Pulse.wav"
+        with wave.open(str(source), "wb") as wav:
+            wav.setparams((1, 2, 48000, 0, "NONE", ""))
+            wav.writeframes((b"\x00\x60" * 24 + b"\x00\xa0" * 24) * 500)
+        original = source.read_bytes()
+        stem = self.store.edit("import", {"revision": 0, "name": source.name}).project["tracks"][-1]["id"]
+        self.store.edit("mix", mix(1, stem, solo=True, pan=-1, gainDb=0))
+        self.store.edit("mix", mix(2, "master", masterDb=0, bars=1, bpm=200))
+        session, request, auth = self.live_http()
+
+        def bounce(kind, revision):
+            code, _, _ = request("/api/" + kind, method="POST", body={"revision": revision}, **auth)
+            self.assertEqual(code, 200)
+            session.worker.join(timeout=20)
+            state = session.api()
+            self.assertEqual(state["job"]["state"], "done", state["job"])
+            return state
+
+        baseline = bounce("preview", 3)
+        plain = session.preview.read_bytes()
+        old_media = session.media
+        enable = self.call("set_mix", mix(3, "master", masterComp=True), 6)
+        for flags in ((), ("--allow-render",)):
+            denied = self.mcp([*self.handshake(), enable], *flags)
+            self.assertEqual(denied[-1]["error"]["code"], -32602)
+        replies = self.mcp([*self.handshake(),
+                            self.call("set_mix", mix(3, stem, masterComp=True)),
+                            self.call("set_mix", mix(3, "master", masterComp=1), 4),
+                            self.call("set_mix", mix(3, "master", masterComp=False), 5),
+                            enable, self.call("set_mix", mix(3, "master", masterComp=False), 7),
+                            self.call("inspect_project", {}, 8)], "--allow-edits")
+        tools = {t["name"]: t for t in replies[1]["result"]["tools"]}
+        self.assertEqual(set(tools), {"inspect_project", "set_mix"})
+        fields = tools["set_mix"]["inputSchema"]["properties"]["changes"]["properties"]
+        self.assertEqual(fields["masterComp"]["type"], "boolean")
+        self.assertNotIn("masterCompReductionDb", fields)
+        for i in (2, 3, 6):
+            self.assertTrue(replies[i]["result"]["isError"])
+        self.assertEqual(replies[4]["result"]["structuredContent"]["revision"], 3)
+        for i in (5, 7):
+            current = replies[i]["result"]["structuredContent"]
+            self.assertEqual(current["revision"], 4)
+            self.assertIs(current["project"]["masterComp"], True)
+            self.assertNotIn("file", current["project"]["tracks"][-1])
+        self.assertEqual(request(old_media)[0], 404)
+        active = bounce("preview", 4)
+        report = active["report"]
+        self.assertGreater(report["masterCompReductionDb"], 0)
+        self.assertEqual(report["reductionDb"], 0)
+        compressed = session.preview.read_bytes()
+        self.assertNotEqual(compressed, plain)
+        with patch("service.project.render", side_effect=AssertionError("unexpected re-render")) as dsp:
+            copied = bounce("export", 4)
+            dsp.assert_not_called()
+        exported = Path(copied["exportPath"])
+        self.assertEqual(copied["report"], report)
+        self.assertEqual(copied["previewUrl"], active["previewUrl"])
+        self.assertFalse(exported.samefile(session.preview))
+        self.assertEqual(exported.read_bytes(), compressed)
+        replies = self.mcp([*self.handshake(),
+                            self.call("render_mix", {"kind": "export", "revision": 4}),
+                            self.call("set_mix", mix(4, "master", masterComp=False), 4)],
+                           "--allow-edits", "--allow-render")
+        fresh = replies[2]["result"]["structuredContent"]
+        self.assertEqual(fresh["report"], report)
+        self.assertEqual((self.path / fresh["relativePath"]).read_bytes(), compressed)
+        self.assertNotIn("masterComp", replies[3]["result"]["structuredContent"]["project"])
+        restored = bounce("preview", 5)
+        self.assertEqual(restored["report"], baseline["report"])
+        self.assertEqual(session.preview.read_bytes(), plain)
+        self.assertEqual(exported.read_bytes(), compressed)
+        self.assertEqual(source.read_bytes(), original)
+
     def test_mcp_fade_permissions_and_preview_lifetime(self):
         track_id = self.import_stem()
         session = Session(self.store, secrets.token_hex(32), 12345)
