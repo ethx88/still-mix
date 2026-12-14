@@ -36,6 +36,7 @@
 - [x] 0.1.23: phóng quanh clip ngắn, dịch vùng xem và tua/cắt đúng mốc trên timeline dài.
 - [x] 0.1.24: đọc dạng sóng nguồn của clip được chọn đến 40 giây bằng cực trị mẫu PCM nguyên.
 - [x] 0.1.25: hiện đường fade đã áp dụng của clip WAV trên timeline, không đổi sóng nguồn.
+- [x] 0.1.26: xuất đoạn đang xem từ bản nghe thử hợp lệ, giữ đúng mẫu và giữ bản xuất toàn bài.
 - [ ] Đo cách đọc nhiều clip mà không làm chậm phát/dựng.
 - [ ] Đối chiếu bằng tai trên thiết bị thật, đo độ trễ và xem xét tùy biến ngưỡng/tỉ lệ sau khi có phản hồi.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.

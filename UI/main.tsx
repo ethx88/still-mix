@@ -7,6 +7,7 @@ import { session, type Session } from "./session";
 import { Mixer, Inspector, Transport } from "./mixer";
 import { Arrangement, SelectionInfo } from "./arrangement";
 import { ClipWarning } from "./clip-warning";
+import { rangeFrames, rangeText } from "./arrangement-navigation";
 import { projectDocuments } from "./project-docs";
 
 const pages=[
@@ -193,6 +194,11 @@ function reading(value:number|null|undefined,unit:string) {
     (value>0?"+":"")+value.toFixed(1)+" "+unit:"Chưa xác minh";
 }
 
+function savedRange(m:Session) {
+  const r=m.rangeResult();
+  return r?rangeText({first:r.startFrame,end:r.endFrame})+" · "+rangeFrames(r.startFrame,r.endFrame):"";
+}
+
 function Output(p:{m:Session}) {
   const m=p.m;
   // Read the measured pre-protection peak, not the rounded WAV peak plus gain.
@@ -206,7 +212,7 @@ function Output(p:{m:Session}) {
       <Text style={{fontWeight:640,color:ink,fontSize:19}}>Master WAV</Text>
       <Text style={{fontSize:14,color:soft}}>PCM stereo · 48 kHz · 24-bit · Tạo tệp mới trong Exports/</Text>
       <If when={!!m.state()?.exportPath} else={
-        <Text style={{color:soft,fontSize:14}}>Chưa xuất phiên bản này trong phiên làm việc hiện tại.</Text>}>
+        <Text style={{color:soft,fontSize:14}}>{m.rangeResult()?"Chưa xuất WAV toàn bài.":"Chưa xuất phiên bản này trong phiên làm việc hiện tại."}</Text>}>
         <Text testID="export-path" style={{...mono,userSelect:"text"}}>{m.state()?.exportPath||""}</Text>
         <View style={{...row,gap:10}}>
           <Action title="Sao chép đường dẫn" id="copy" run={()=>{void m.copyPath();}}/>
@@ -236,6 +242,14 @@ function Output(p:{m:Session}) {
       </If>
       <ClipWarning m={m}/>
     </View>
+    <If when={!!m.rangeResult()}>
+      <View style={{...card,padding:20,gap:10}}>
+        <Text style={{fontWeight:640,color:ink,fontSize:17}}>Đoạn WAV · mọi kênh</Text>
+        <Text testID="range-saved" style={{...mono,color:green}}>{savedRange(m)}</Text>
+        <Text style={{fontSize:13,color:soft}}>Trích từ bản nghe thử, giữ nguyên tắt tiếng và solo. Không bao gồm mốc kết thúc.</Text>
+        <Text testID="range-path" style={{...mono,userSelect:"text"}}>{m.rangeResult()?.path||""}</Text>
+      </View>
+    </If>
     <If when={!!m.report()}>
       <View style={{...card,padding:20,gap:12}}>
         <Text style={{fontWeight:640,color:ink,fontSize:17}}>Số đo lần dựng gần nhất</Text>
@@ -295,9 +309,11 @@ function App() {
     panel.set(true);
   }
   const status=()=>m.problem() || (m.pending()?"Đang đồng bộ…":m.running()?
-    (m.measuring()?"Đang đo LUFS và true peak của bản xuất…":
+    (m.rangeBusy()?"Đang xuất đoạn WAV từ bản nghe thử…":m.measuring()?"Đang đo LUFS và true peak của bản xuất…":
       m.state()?.job.kind==="export"?"Đang xuất WAV…":"Đang dựng bản nghe thử…"):
     m.empty()?"Cần ít nhất một kênh để dựng thử hoặc xuất WAV.":
+    m.state()?.job.kind==="export-range" && m.state()?.job.state==="done"?
+      (m.rangeResult()?"Đã xuất đoạn · mọi kênh · "+savedRange(m):"Chưa xác minh được tệp WAV của đoạn này."):
     m.state()?.exportPath?"Đã xuất WAV · 48 kHz / 24-bit":
     m.preview()?"Bản nghe thử khớp với thiết lập đang mở.":"Sau khi chỉnh kênh, nhấn Dựng thử rồi Phát để nghe.");
   return <Window id="main" title="Stillmix" defaultSize={{width:1192,height:776}} minSize={{width:1024,height:660}}>
@@ -386,7 +402,7 @@ function App() {
         <View style={{width:7,height:7,borderRadius:4,backgroundColor:m.problem()?"#ff8172":m.locked()?accent:green}}/>
         <Text testID="status" accessibilityLiveRegion="polite"
           style={{color:m.problem()?"#ffab9d":soft,fontSize:12,flex:1,numberOfLines:2,userSelect:"text"}}>{status()}</Text>
-        <If when={!!m.state()?.exportPath && page()!=="output"}>
+        <If when={(!!m.state()?.exportPath || !!m.rangeResult()) && page()!=="output"}>
           <Action title="Xem tệp" id="view-output" run={()=>navigate("output")}/>
         </If>
         <Action title="Đồng bộ" id="refresh" icon="refresh" hiddenLabel disabled={m.pending()} run={()=>{void m.run("state");}}/>

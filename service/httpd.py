@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from engine.mixer import RenderCancelled
 from engine.project import require_tracks
-from . import clip_peaks, meter
+from . import clip_peaks, meter, range_export
 from .preflight import ClipPreflight
 from .project import Conflict, Store, _directory, _regular, check_revision, fields
 
@@ -47,6 +47,7 @@ class Session:
         self.peaks_gate = threading.Lock()
         self.peaks = self.peaks_track = None
         self.receipt = self.media = self.snap = None
+        self.range_preview_id = self.range_result = None
         self.export_receipt = self.measurement = None
         self.measurement_available = meter.trusted_ffmpeg() is not None  # No process launch.
         self.job = {"state": "idle", "kind": None, "message": ""}
@@ -60,13 +61,16 @@ class Session:
     def preview(self):
         return self.receipt.path if self.receipt else None
 
+    def forget_preview(self):
+        self.receipt = self.media = self.range_preview_id = self.range_result = None
+
     def discard_preview(self):
         if self.receipt and self.receipt.matches():
             try:
                 self.preview.unlink()
             except OSError:
                 pass
-        self.receipt = self.media = None
+        self.forget_preview()
 
     def refresh(self, *, committed=None):
         try:
@@ -79,11 +83,16 @@ class Session:
             snap = committed
         if self.receipt and not self.receipt.matches():
             # User deleted or modified our file. Revoke access without touching it.
-            self.receipt = self.media = None
+            self.forget_preview()
             if self.job["state"] == "done" and self.job["kind"] == "preview":
                 self.job = {"state": "error", "kind": "preview",
                             "message": "Bản nghe thử đã thay đổi. Hãy dựng lại."}
                 self.report = None
+        if self.range_result and not self.range_result.matches():
+            self.range_result = None
+        if not self.range_result and self.job["state"] == "done" and self.job["kind"] == "export-range":
+            self.job = {"state": "error", "kind": "export-range",
+                        "message": "Đoạn WAV hoặc bản nghe thử đã thay đổi."}
         if self.export_receipt and not self.export_receipt.matches():
             # Never adopt or delete an external replacement. Revoke only this export.
             self.export_receipt = self.export = self.measurement = None
@@ -102,7 +111,7 @@ class Session:
         with self.lock:
             if self.receipt is receipt:
                 # Failed proof: never delete this file or revoke a newer receipt.
-                self.receipt = self.media = None
+                self.forget_preview()
 
     def run_job(self, kind, snap, preview):
         try:
@@ -119,6 +128,7 @@ class Session:
                         self.discard_preview()
                         raise Conflict("Project changed. Render again.")
                     self.media = f"/media/{result.name}?token={secrets.token_hex(32)}"
+                    self.range_preview_id = secrets.token_hex(16)
                 elif self.snap == snap and receipt.matches():
                     self.export = str(result)
                     self.export_receipt = receipt
@@ -133,6 +143,40 @@ class Session:
                 message = "Đã dừng dựng âm thanh khi đóng phiên."
             with self.lock:
                 self.job = {"state": "error", "kind": kind, "message": message}
+
+    def run_range(self, receipt, preview_id, start, end):
+        # Never acquire self.lock inside the copy/publication locks.
+        def cancelled():
+            return self.closed or self.receipt is not receipt or self.range_preview_id != preview_id
+        result = None
+        try:
+            result = range_export.publish(self.store, receipt, preview_id, start, end,
+                                          cancel=cancelled, commit_gate=self.commit_gate)
+            with self.lock:
+                self.refresh()
+                if cancelled() or self.snap != receipt.snap or not receipt.matches() or not result.matches():
+                    raise Conflict("Đoạn WAV hoặc bản nghe thử đã thay đổi.")
+                self.range_result = result
+                self.job = {"state": "done", "kind": "export-range", "message": ""}
+        except Exception as exc:
+            if isinstance(exc, range_export.InvalidPreview):
+                self.revoke(receipt)
+            message = "Không xuất được đoạn WAV. Hãy kiểm tra bản nghe thử và thư mục đích."
+            if isinstance(exc, ValueError):
+                message = str(exc)
+            elif isinstance(exc, RenderCancelled):
+                message = "Đã dừng xuất đoạn do đóng phiên hoặc bản phối thay đổi."
+            if result is not None:
+                message = range_export.CHECK_EXPORTS
+            with self.lock:
+                # Refresh while still running: an external edit, including a
+                # same-revision file swap, must not hide the failed job on poll.
+                if not self.closed:
+                    try:
+                        self.refresh()
+                    except (OSError, ValueError, RenderCancelled):
+                        pass
+                self.job = {"state": "error", "kind": "export-range", "message": message}
 
     def run_measure(self, receipt):
         def cancelled():
@@ -202,8 +246,13 @@ class Session:
             if op in ("mix", "import", "import-batch", "remove"):
                 committed = self.store.edit(op, body, cancel=self.closing.is_set)
             self.refresh(committed=committed)
-            if op in ("preview", "export", "measure"):
-                if op == "measure":
+            if op in ("preview", "export", "measure", "export-range"):
+                if op == "export-range":
+                    fields(body, "revision", "previewId", "startFrame", "endFrame")
+                    if not isinstance(body["previewId"], str) or not re.fullmatch("[0-9a-f]{32}", body["previewId"]):
+                        raise ValueError("Mã bản nghe thử không hợp lệ.")
+                    range_export.validate_span(body["startFrame"], body["endFrame"])
+                elif op == "measure":
                     fields(body, "revision", "exportId")
                     if not isinstance(body["exportId"], str) or not re.fullmatch("[0-9a-f]{32}", body["exportId"]):
                         raise ValueError("Mã bản xuất không hợp lệ.")
@@ -214,7 +263,17 @@ class Session:
                     raise Conflict("Project changed. Refresh before rendering.")
                 if self.job["state"] == "running":
                     raise Conflict("A render is already running")
-                if op == "measure":
+                if op == "export-range":
+                    receipt = self.receipt
+                    if not receipt or self.range_preview_id != body["previewId"] or receipt.snap != self.snap:
+                        raise Conflict("Hãy chọn bản nghe thử hiện tại trước khi xuất đoạn.")
+                    start, end = body["startFrame"], body["endFrame"]
+                    range_export.validate_span(start, end, receipt.report.get("frames"))
+                    self.range_result = None  # The previous output remains on disk.
+                    self.worker = threading.Thread(target=self.run_range,
+                                                   args=(receipt, self.range_preview_id, start, end),
+                                                   name="stillmix-range", daemon=False)
+                elif op == "measure":
                     receipt = self.export_receipt
                     if (not receipt or receipt.export_id != body["exportId"] or receipt.snap != self.snap):
                         raise Conflict("Hãy chọn bản xuất mới nhất của phiên hiện tại.")
@@ -229,6 +288,8 @@ class Session:
                 self.worker.start()
             state = {**self.snap.wire(), "inputs": self.store.available(), "job": self.job,
                      "previewUrl": f"http://{self.host}{self.media}" if self.media else None,
+                     "rangeExportAvailable": True, "rangePreviewId": self.range_preview_id,
+                     "rangeExport": self.range_result.wire() if self.range_result else None,
                      "exportPath": self.export, "report": self.report,
                      "measurementAvailable": self.measurement_available, "sourcePeaksAvailable": True,
                      "exportId": self.export_receipt.export_id if self.export_receipt else None,
@@ -338,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "GET" and self.path == "/api/state":
             return self.reply(200, s.api())
         if self.command == "POST" and self.path in (
-                "/api/mix", "/api/preview", "/api/export", "/api/measure",
+                "/api/mix", "/api/preview", "/api/export", "/api/measure", "/api/export-range",
                 "/api/import", "/api/import-batch", "/api/remove", "/api/clip-peaks"):
             if (self.headers.get_content_type() != "application/json"
                     or self.headers.get("Transfer-Encoding") is not None
