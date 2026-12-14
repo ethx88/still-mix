@@ -17,7 +17,7 @@ from pathlib import Path
 
 from engine import demo_project, inspect_wav, render, storage, validate_project
 from engine.mixer import RenderCancelled
-from engine.project import MAX_BARS, MAX_FADE_FRAMES, MAX_START_FRAME, MAX_TRIM_FRAME, require_tracks
+from engine.project import MAX_BARS, MAX_FADE_FRAMES, MAX_START_FRAME, MAX_TRIM_FRAME, RATE, require_tracks
 from engine.resample import frame_count
 
 
@@ -127,15 +127,7 @@ class _Publication:
         except (OSError, ValueError):
             return False
 
-
-@dataclass(frozen=True)
-class _Export(_Publication):
-    export_id: str
-
-
-@dataclass(frozen=True)
-class _Preview(_Publication):
-    def copy_to(self, destination, *, cancel=None):
+    def _copy_to(self, destination, *, cancel=None, header=None):
         """A missing or altered source is a cache miss. Destination errors must propagate."""
         _check_cancel(cancel)
         if not self.matches():
@@ -147,6 +139,8 @@ class _Preview(_Publication):
         with source:
             if not self.matches(source):
                 return False
+            if header is not None and os.fstat(source.fileno()).st_nlink != 1:
+                return False
             remaining = self.signature[2]
             # This path stages only a WAV, never the floating-point mix spool.
             # Insufficient space is a destination error, not a failed receipt.
@@ -154,19 +148,58 @@ class _Preview(_Publication):
             _check_cancel(cancel)
             digest = sha256()
             with destination.open("xb") as staged:
+                if header is not None:
+                    os.fchmod(staged.fileno(), 0o600)
                 while remaining:
                     _check_cancel(cancel)
                     try:
                         chunk = source.read(min(remaining, COPY_BLOCK))
                     except OSError:
                         return False
-                    if not chunk:
+                    if not chunk or (header is not None and remaining == self.signature[2]
+                                     and not chunk.startswith(header)):
                         return False
                     staged.write(chunk)
                     digest.update(chunk)
                     remaining -= len(chunk)
+                # An export -> preview copy is also read back and verified by
+                # descriptor before linking. Bind it to this newly created file.
+                if header is not None:
+                    staged.flush()
+                    signature = identity(os.fstat(staged.fileno()))
             _check_cancel(cancel)
-            return self.matches(source) and digest.digest() == self.digest
+            if not self.matches(source) or digest.digest() != self.digest:
+                return False
+            return signature if header is not None else True
+
+
+@dataclass(frozen=True)
+class _Preview(_Publication):
+    def copy_to(self, destination, *, cancel=None):
+        return self._copy_to(destination, cancel=cancel)
+
+
+@dataclass(frozen=True)
+class _Export(_Publication):
+    export_id: str
+
+    def copy_to(self, destination, *, cancel=None):
+        """Return a staged signature or False. Never resolve a client path."""
+        # Reuse the same canonical header as range export in HTTP sessions only.
+        from .range_export import _header
+        _check_cancel(cancel)
+        p, r = self.snap.project, self.report
+        frames = round(RATE * 240 * p["bars"] / p["bpm"])
+        header = _header(frames)
+        if (not isinstance(r, dict) or type(r.get("frames")) is not int or r["frames"] != frames
+                or r.get("duration") != frames / RATE or r.get("sampleRate") != RATE
+                or r.get("channels") != 2 or r.get("bits") != 24
+                or self.signature[2] != len(header) + frames * 6
+                or not isinstance(r.get("tracks"), list) or len(r["tracks"]) != len(p["tracks"])
+                or any(not isinstance(row, dict) or row.get("id") != track["id"]
+                       for row, track in zip(r["tracks"], p["tracks"]))):
+            return False
+        return self._copy_to(destination, cancel=cancel, header=header)
 
 
 class Store:
@@ -404,7 +437,7 @@ class Store:
         final, report, _ = self._publish(kind, snap)
         return final, report
 
-    def _publish(self, kind, snap, *, session=False, preview=None, on_miss=None,
+    def _publish(self, kind, snap, *, session=False, preview=None, master=None, on_miss=None,
                  cancel=None, commit_gate=None):
         """Render or copy outside the edit lock; recheck inputs before no-replace publish."""
         _check_cancel(cancel)
@@ -419,17 +452,27 @@ class Store:
             with tempfile.TemporaryDirectory(prefix=".mix-", dir=folder) as stage:
                 temp = Path(stage) / "render.wav"
                 receipt = report = digest_bytes = None
+                reuse = copied_master = None
                 if (session and kind == "export" and preview is not None and preview.snap == snap
                         and preview.path.parent == self.root / OUTPUT["preview"]):
+                    reuse = preview
+                elif (session and kind == "preview" and preview is None and isinstance(master, _Export)
+                        and master.snap == snap and master.path.parent == self.root / OUTPUT["export"]):
+                    reuse = master
+                if reuse is not None:
                     candidate = Path(stage) / "copy.wav"
-                    if preview.copy_to(candidate, cancel=cancel):
-                        temp, report = candidate, deepcopy(preview.report)
-                        digest_bytes = preview.digest  # Verified during the copy.
+                    staged = reuse.copy_to(candidate, cancel=cancel)
+                    if staged:
+                        temp, report = candidate, deepcopy(reuse.report)
+                        if kind == "export":
+                            digest_bytes = reuse.digest  # Verified during the copy.
+                        else:
+                            copied_master = reuse  # Read back the staged preview before adoption.
                     else:
                         # Drop access even if stat still matches or the subsequent render fails.
                         # No project/edit lock is held while notifying the owning session.
                         if on_miss is not None:
-                            on_miss(preview)
+                            on_miss(reuse)
                         # A short read or digest mismatch may have staged a whole
                         # WAV. Free only this private copy before re-budgeting DSP.
                         candidate.unlink(missing_ok=True)
@@ -441,7 +484,13 @@ class Store:
                 _check_cancel(cancel)
                 json.dumps(report, allow_nan=False)
                 with _regular(temp, "r+b") as f:
-                    os.fchmod(f.fileno(), 0o600)
+                    if copied_master:
+                        info = os.fstat(f.fileno())
+                        if (identity(info) != staged or info.st_nlink != 1
+                                or info.st_size != copied_master.signature[2]):
+                            raise Conflict("Không xác minh được bản nghe thử.")
+                    else:
+                        os.fchmod(f.fileno(), 0o600)
                     os.fsync(f.fileno())
                     _check_cancel(cancel)
                     if session and digest_bytes is None:
@@ -450,6 +499,8 @@ class Store:
                             _check_cancel(cancel)
                             digest.update(chunk)
                         digest_bytes = digest.digest()
+                        if copied_master and digest_bytes != copied_master.digest:
+                            raise Conflict("Không xác minh được bản nghe thử.")
                     with self.locked(cancel=cancel):
                         if self._read() != snap:
                             raise Conflict("Project or stem changed. Render again.")
@@ -458,6 +509,12 @@ class Store:
                         # a dedicated gate; never acquire the UI lock under flock.
                         with commit_gate if commit_gate is not None else nullcontext():
                             _check_cancel(cancel)
+                            if copied_master:
+                                info = os.fstat(f.fileno())
+                                if (not copied_master.matches() or info.st_nlink != 1
+                                        or identity(info) != staged or identity(temp.lstat()) != staged):
+                                    raise Conflict("Bản xuất hoặc bản nghe thử đã thay đổi.")
+                                _check_cancel(cancel)
                             os.link(temp, final, follow_symlinks=False)
                         if session:
                             # Unlinking changes ctime. Record identity from the original open
