@@ -15,7 +15,8 @@ export type Report = {
   peakDb:number|null; peaks:number[]; overSamples:number; clippedSamples:number; reductionDb:number; masterCompReductionDb?:number;
   tracks:{id:string; peakDb:number|null; active?:boolean; sourceFrames?:number;
     sourceSampleRate?:number; convertedFrames?:number; startFrame?:number;
-    trimInFrame?:number; trimOutFrame?:number; placedFrames?:number; paddedFrames?:number}[];
+    trimInFrame?:number; trimOutFrame?:number; fadeInFrames?:number; fadeOutFrames?:number;
+    placedFrames?:number; paddedFrames?:number}[];
 };
 export type SourcePeaks = {id:string;frames:number;bins:number[]};
 type State = {

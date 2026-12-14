@@ -8,6 +8,7 @@ import { navigation, rangeText, ZoomBar, type Navigation } from "./arrangement-n
 import { ghostCount } from "./drag-geometry";
 import { handleWidth, minClipWidth } from "./trim-geometry";
 import { paintSource, sourceDisplay, type SourcePeaks } from "./clip-wave";
+import { fadeEnvelope, fadePoints, fadeSummary } from "./clip-fade";
 import { clipDrag } from "./clip-drag";
 import { ClipWarning } from "./clip-warning";
 import type { Project, Session, Track } from "./session";
@@ -101,6 +102,14 @@ function Handle(p:{id:string;name:string;left:number;right?:boolean;moving:boole
   </View>;
 }
 
+const gold="#ffda84";
+function renderedFade(m:Session,t:Track) {
+  const job=m.state()?.job;
+  if(t.instrument!=="wav" || m.current()?.id!==t.id || !m.trimEpoch() || m.trimDraft(t.id) ||
+      (job?.state==="error" && job.kind!=="measure")) return null;
+  return fadeEnvelope(m.project()!,t,m.report());
+}
+
 function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)=>void;
   snap:boolean;panel:boolean;layout:number;view:TimeView;sourcePeaks?:SourcePeaks|null}) {
   const m=p.m, t=()=>p.t, project=()=>m.project()!;
@@ -119,6 +128,13 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
     if(!marker && (!m.currentBounce() || !report || !report.tracks.some(k=>k.id===t().id && k.active!==false))) return null;
     const measured=sourceDisplay(p.sourcePeaks,t(),r,marker);
     return measured && axis(p.view,laneWidth()).visible(r.start,measured.frames)>=minClipWidth?measured:null;
+  });
+  const fade=computed(()=>{
+    if(!selected() || !active() || drag.side() || drag.frame()!==null) return null;
+    const f=renderedFade(m,t());
+    if(!f || axis(p.view,laneWidth()).visible(f.start,f.count)<minClipWidth) return null;
+    const points=fadePoints(f,p.view);
+    return points.length>1?{f,points}:null;
   });
   const ghost=()=>drag.frame()??0;
   const ghostText=()=>{
@@ -142,7 +158,8 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
     if(wave && r.count===null) return "WAV · Vào "+seconds(r.start)+". Dạng sóng nguồn trước hiệu ứng · "+
       seconds(wave.frames)+". Chưa dựng. Kéo vạch để đặt vị trí.";
     return "WAV · Vào "+seconds(r.start)+(r.count===null?" · Chưa rõ độ dài":" · Trong bản phối "+seconds(r.count))+
-      (wave?". Dạng sóng nguồn trước hiệu ứng":"");
+      (wave?". Dạng sóng nguồn trước hiệu ứng":"")+
+      (fade()?". Fade clip trước EQ và vang. "+fadeSummary(fade()!.f):"");
   };
   const choose=()=>p.choose(t().id);
   return <View testID={"row-"+t().id} style={{height:p.height,flexDirection:"row",borderBottomWidth:1,borderColor:edge,
@@ -240,10 +257,29 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
             paintSource(c,wave.bins,left,width,top+24,bottom-(shown>85?20:3),
               handles && handles.left>=0?handleWidth:0,handles?.right!=null?handleWidth:0);
           }
+          // Read-only gain trace, not a volume-scaled source waveform.
+          // No overlay view, handles or changes to hit testing.
+          const curve=fade();
+          if(curve) {
+            const low=bottom-(shown>85?22:5), high=top+26;
+            c.beginPath();
+            for(const [i,point] of curve.points.entries()) {
+              const x=a.x(point.frame), y=low-(low-high)*point.gain;
+              if(!i) c.moveTo(x,y); else c.lineTo(x,y);
+            }
+            c.strokeStyle="#201b24c0"; c.lineWidth=4; c.stroke();
+            c.strokeStyle=gold; c.lineWidth=1.8; c.stroke();
+          }
           if(shown>85) {
+            const note=!curve?"":shown>=325?"Fade clip · trước EQ/vang":shown>=222?"Fade clip":"";
+            const reserve=note?(shown>=325?160:62):0;
             c.font="550 12px sans-serif";
             c.fillText(seconds(r.start)+"   →   "+seconds(r.start+r.count!),origin+10,
-              wave?bottom-6:top+area/2+14,shown-20);
+              wave || curve?bottom-6:top+area/2+14,shown-20-reserve);
+            if(note) {
+              c.fillStyle=gold; c.font="600 11px sans-serif"; c.textAlign="right";
+              c.fillText(note,origin+shown-10,bottom-6,reserve-5);
+            }
           }
         } else {
           // These fixed-width marks denote onsets, NOT note lengths or
@@ -354,6 +390,7 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
   const report=()=>m.currentBounce()?m.report():null;
   const span=computed(()=>clipSpan(m.project()!,track(),report()));
   const peak=()=>report()?.tracks.find(r=>r.id===track().id)?.peakDb;
+  const fade=computed(()=>renderedFade(m,track()));
   const detail=()=>{
     const r=span(), t=track();
     return [
@@ -372,6 +409,12 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
         <Text style={{...mono,fontSize:12}}>{item()[1]}</Text>
       </View>
     }</Each>
+    <If when={!!fade()}>
+      <View style={{gap:3}}>
+        <Text style={{fontSize:11,fontWeight:600,color:gold}}>Fade clip · trước EQ/vang</Text>
+        <Text testID="fade-effective" style={{...mono,fontSize:11}}>{fadeSummary(fade()!)}</Text>
+      </View>
+    </If>
   </View>;
 }
 
