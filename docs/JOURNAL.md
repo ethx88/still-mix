@@ -58,3 +58,7 @@
 ## 14/12/2026 · 0.1.10, dừng dựng WAV khi đóng Stillmix
 - Khi đóng bình thường, phiên dịch vụ gửi yêu cầu dừng đến tác vụ đang dựng hoặc sao chép WAV. Chỉ dọn phần tạm của tác vụ đó; tệp nguồn và những bản xuất đã xong không bị đụng tới. Nếu bản xuất đã công bố đúng lúc đóng thì giữ lại. Không thay phạm vi quyền MCP.
 - Cùng ca Linux gửi tín hiệu đóng khi đang dựng WAV tổng hợp 96 kHz dài 64 giây: bản cũ vượt quá 5 giây chờ; ba lượt bản thử dừng, dọn tạm trong 0,066–0,425 giây. Bản xuất trước và dữ liệu dự án trùng byte. Kiểm thêm dừng khi đang chờ khóa dự án. Đây là số đo dịch vụ, không phải thời gian thoát ứng dụng trên Mac.
+
+## 14/12/2026 · 0.1.11, kiểm tra dung lượng trước khi dựng
+- Dựng một lượt mới kiểm tra chỗ cho phần dựng tạm và WAV xuất; chỉ sao chép bản nghe thử hợp lệ thì không tính phần dựng tạm. Cảnh báo nêu lượng chỗ cần thêm. Kiểm tra không đặt trước dung lượng, nên thay đổi dung lượng trong lúc chạy vẫn được xử lý bằng cách không công bố tệp dở. Giới hạn bản phối chưa đổi.
+- Bài chạy thật trên Linux giả lập báo hết chỗ ở tầng hệ điều hành mà không lấp đĩa: không dựng khi thiếu chỗ; bản nghe thử đúng và WAV cũ vẫn nguyên; thử lại sau khi có chỗ cho WAV trùng byte. Chưa thử trên macOS.

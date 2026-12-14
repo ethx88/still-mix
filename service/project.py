@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 
-from engine import demo_project, inspect_wav, render, validate_project
+from engine import demo_project, inspect_wav, render, storage, validate_project
 from engine.mixer import RenderCancelled
 from engine.project import MAX_FADE_FRAMES, MAX_START_FRAME, MAX_TRIM_FRAME, require_tracks
 from engine.resample import frame_count
@@ -139,6 +139,10 @@ class _Preview:
             if not self.matches(source):
                 return False
             remaining = self.signature[2]
+            # This path stages only a WAV, never the floating-point mix spool.
+            # Insufficient space is a destination error, not a failed receipt.
+            storage.check_copy_space(destination.parent, remaining)
+            _check_cancel(cancel)
             digest = sha256()
             with destination.open("xb") as staged:
                 while remaining:
@@ -415,6 +419,9 @@ class Store:
                         # No project/edit lock is held while notifying the owning session.
                         if on_miss is not None:
                             on_miss(preview)
+                        # A short read or digest mismatch may have staged a whole
+                        # WAV. Free only this private copy before re-budgeting DSP.
+                        candidate.unlink(missing_ok=True)
                         if self.read(cancel=cancel) != snap:
                             raise Conflict("Project or stem changed. Render again.")
                 if report is None:
