@@ -1,4 +1,4 @@
-# Stillmix 0.1.29 · bản thử NSH
+# Stillmix 0.1.30 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -50,6 +50,10 @@ bash scripts/run.command --project-dir "$HOME/Music/Stillmix/Ban-phoi-moi" --new
 ```
 
 Stillmix từ chối tạo mới nếu thư mục đã có `project.json`, kể cả khi tệp cũ không đọc được. Đưa WAV vào `Inputs/`, vào **Nguồn WAV** và chọn **Thêm kênh**. Muốn nhập nhiều tệp, bấm **Chọn nhiều**, đánh dấu theo thứ tự mong muốn rồi xác nhận. Nếu bất kỳ tệp nào không hợp lệ hoặc vượt 16 kênh, app giữ nguyên bàn mix, không nhập dở một phần. Dự án trống chưa thể dựng thử hay xuất. Sau này mở lại cùng thư mục **không dùng** `--new-empty`; bản demo và các dự án đang có giữ nguyên.
+
+## Bộ dựng WAV 24-bit
+
+Bản này đọc PCM 24-bit bằng phép căn byte đúng dấu và giải phóng sớm khối stereo xen kẽ. Không đổi nội dung WAV hay báo cáo, không thêm thư viện. Xem nhật ký để biết số đo Linux và giới hạn.
 
 ## Tăng tốc đổi tần số (tùy chọn)
 
