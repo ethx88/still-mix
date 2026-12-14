@@ -96,9 +96,14 @@ def samples(stream, channels, bits, frames):
     if len(data) != count:
         raise ValueError("WAV data truncated during render")
     if bits == 24:
-        # Sign extension via an unsigned byte, then XOR the sign bit.
-        return [((lo | mid << 8 | (hi ^ 128) << 16) - 8388608) / 8388608
-                for lo, mid, hi in zip(data[::3], data[1::3], data[2::3])]
+        # Left-align LE [lo, mid, hi] as [0, lo, mid, hi]. The signed
+        # 32-bit path divides by 2**31, preserving sample / 2**23 exactly.
+        aligned = bytearray(frames * channels * 4)
+        aligned[1::4] = data[0::3]
+        aligned[2::4] = data[1::3]
+        aligned[3::4] = data[2::3]
+        data = aligned
+        bits = 32
     words = array("h" if bits == 16 else "i", data)
     if sys.byteorder != "little":
         words.byteswap()

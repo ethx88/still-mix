@@ -46,3 +46,4 @@
 - [ ] Đối chiếu bằng tai trên thiết bị thật, đo độ trễ và xem xét tùy biến ngưỡng/tỉ lệ sau khi có phản hồi.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.
+- [x] 0.1.30: so PCM24 đúng dấu, đầu ra nguyên byte và RAM cho 16 stem; ghi giới hạn resample và macOS.

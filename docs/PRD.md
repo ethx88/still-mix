@@ -46,3 +46,6 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Chặng 2: xác minh UI macOS thật và nghe đối chiếu; import bằng picker gốc, waveform/trim chính xác, chuẩn hóa sample rate có kiểm thử, undo/redo. Đo latency thật riêng.
 - Chặng 3: engine nghe trực tiếp, EQ tham số, nén/limiter được đo, automation theo thời gian, thu input, MIDI và thêm nhạc cụ. Chỉ gọi là “chất lượng cao” sau khi kiểm tra méo tiếng, headroom, null test/so sánh và nghe trên thiết bị phù hợp.
 - Chặng 4: kiểm tra gói macOS sạch, ký, notarize và hướng dẫn phát hành. Chưa nằm trong bản thử Linux.
+
+## Giới hạn tài nguyên khi dựng WAV
+- Không giữ khối stereo xen kẽ sau khi tách kênh, không thêm thư viện mặc định. Chấp nhận tối ưu khi đầu ra WAV, báo cáo và xử lý lỗi giữ nguyên.
