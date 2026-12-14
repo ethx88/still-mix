@@ -1,0 +1,8 @@
+UI/.nsh/
+UI/connection.ts
+__pycache__/
+*.pyc
+.DS_Store
+build/
+dist/
+local-projects/
