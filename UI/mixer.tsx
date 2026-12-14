@@ -5,6 +5,7 @@ import { Action, Capsule, Fader, Mark, accent, card, db, edge, faint, focus, gre
 import type { Session, Track } from "./session";
 
 import { seekFrame } from "./wave";
+import { transportBeat } from "./arrangement-geometry";
 import { ClipWarning } from "./clip-warning";
 
 function Waveform(p:{m:Session}) {
@@ -130,7 +131,7 @@ const maxBars=64;
 function barBeat(m:Session) {
   const p=m.project();
   if(!p) return "—";
-  const beat=Math.min(p.bars*4-1,Math.floor(m.position()*p.bpm/60));
+  const beat=transportBeat(p,m.position());
   return String(1+Math.floor(beat/4)).padStart(2,"0")+" : "+(1+beat%4);
 }
 export function Transport(p:{m:Session;panel:boolean;toggle:()=>void}) {

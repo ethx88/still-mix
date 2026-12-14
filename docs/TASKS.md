@@ -67,3 +67,4 @@
 - [x] 0.1.45: giảm lệnh vẽ không cần thiết khi cuộn 16 kênh; kiểm ảnh, thao tác và đọc dữ liệu không đổi.
 - [x] 0.1.46: báo tệp nguồn không còn trong danh sách khi đủ bằng chứng, giữ nguyên xác thực và thứ tự nhập.
 - [x] 0.1.47: giữ tâm mẫu khi đổi mức phóng, kiểm đảo chiều, biên bài và mốc xuất.
+- [x] 0.1.48: đối chiếu nhãn phách với biên mẫu trên thước, kiểm BPM lẻ và giữ nguyên lệnh tua/xuất.

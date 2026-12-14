@@ -253,3 +253,35 @@ test("matching clock survives a gain change without reviving a preview, and leav
   expect(app.audio()).toEqual([]);
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
 });
+
+test("transport clock follows one real cue or ruler seek at a rounded bar boundary without writing",async()=>{
+  // 64-bar projects. Keep all playback checks within NSH's one-minute headless player.
+  for(const [bpm,bar,tick,windowFrames] of [
+    [191,48,2_834_764,30_157],[181,43,2_673_149,31_823],[199,49,2_778_693,28_945],
+    [96,20,2_280_000,30_000],[120,24,2_208_000,24_000]
+  ]) {
+    const frames=Math.round(48_000*240*64/bpm);
+    const startFrame=tick+Math.floor((windowFrames-9600)/2);
+    const body={...state,project:{...project,bars:64,bpm,tracks:[{...key,startFrame}]},
+      report:{...report,frames,duration:frames/48000,tracks:[{...report.tracks[0],startFrame,paddedFrames:frames-9600}]}};
+    const app=await open("./main.tsx",{...opts,clock:{},network:{"GET */api/state":{body}}});
+    await app.waitFor(zoom);
+    await app.waitUntil(()=>app.enabled("id:play"));
+    await app.press(zoom);
+    const range="Mẫu ["+tick+", "+(tick+windowFrames)+")";
+    expect(app.accessibility("id:range-frames")?.name).toBe(range);
+    expect(app.audio()).toEqual([]);
+    await app.press(cue);
+    await app.waitUntil(()=>app.audio().some(c=>c.command==="seek"));
+    const verify=()=>{
+      expect(Math.abs(app.audio().at(-1)!.position!*48000-tick)).toBeLessThan(.001);
+      expect(app.texts()).toContain(bar+" : 1");
+      expect(app.accessibility("id:range-frames")?.name).toBe(range);
+    };
+    verify();
+    await app.press("id:ruler",{position:{x:0,y:12}});
+    verify();
+    expect(app.audio().map(c=>c.command)).toEqual(["open","seek","seek"]);
+    expect(app.requests().map(q=>q.method)).toEqual(["GET","GET"]);
+  }
+});
