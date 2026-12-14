@@ -221,3 +221,8 @@
 - Nhãn trợ năng của Mute/Solo ghi cả số thứ tự hiện tại và tên kênh trên Dòng thời gian và Bàn mix. Không đổi chữ, kiểu nút, thứ tự Tab hoặc cách gửi lệnh.
 - NSH Web/Linux 1024 × 660 với 16 WAV tổng hợp: hai kênh Jazz số 15 và 16 có nhãn khác nhau. Dùng Enter trên nút Mute số 16 gửi đúng một lệnh cho kênh đó. Kênh 15, Master và nguồn WAV nguyên; không dựng lại. Kiểm tên dài, gỡ và đổi thứ tự.
 - Chưa thử VoiceOver hoặc macOS; hình chụp chỉ cho thấy vị trí nút, không chứng minh nội dung nhãn trợ năng.
+
+## 15/12/2026 · 0.1.44, giữ phần cuối tên WAV dài
+- Rút gọn phần đầu khi thiếu chỗ trong **Nguồn WAV**, giữ phần cuối tên để thấy STEM L.wav hay STEM R.wav. Không đổi tên thật, nhãn trợ năng, tệp nguồn hoặc lệnh nhập. Hai tên chỉ khác ở giữa vẫn có thể trông giống nhau nếu phần khác biệt bị rút gọn.
+- Kiểm NSH Web/Linux ở 1024 × 660 và 1440 × 960, tên tiếng Việt và ký tự ghép: cả hai đuôi nhìn rõ. Chọn bốn tệp có một WAV lỗi: nhập nhóm vẫn không ghi dở, giữ lựa chọn và báo đúng tên lỗi. Bỏ R rồi nhập một lần, ba tệp còn lại giữ thứ tự. Kiểm cuộn và Tab qua 16 hàng, các vị trí và hành vi không thay đổi.
+- Không đổi bộ trộn, API hoặc quyền MCP. Chưa kiểm hiển thị tên và VoiceOver trên macOS.
