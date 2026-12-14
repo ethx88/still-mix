@@ -14,10 +14,11 @@ function fixture(total:number) {
       clippedSamples:0,peaks:Array(96).fill(.4),tracks:tracks.map(t=>({id:t.id,active:true,peakDb:-12,
         startFrame:t.startFrame,fadeInFrames:9600,sourceFrames:240000,placedFrames:240000,paddedFrames:240000}))}};
 }
-async function launch(total=5) {
+async function launch(total=5,manualClock=false) {
   const state=fixture(total);
   let next:object=state;
-  const app=await open("./main.tsx",{platform:"linux",width:1440,height:960,colorScheme:"dark",network:{
+  const app=await open("./main.tsx",{platform:"linux",width:1440,height:960,colorScheme:"dark",
+    clock:manualClock?{}:null,network:{
     "GET */api/state":()=>({body:next}),
     "POST */api/clip-peaks":q=>{
       const {trackId,revision}=JSON.parse(q.body!);
@@ -159,4 +160,54 @@ test("four measured lanes do not trigger any further reads during transport or s
   await app.press("id:play");
   expect(posts().length).toBe(4);
   expect(app.requests().every(q=>q.url.endsWith("/api/state") || q.url.endsWith("/api/clip-peaks"))).toBe(true);
+});
+
+for(const cached of [0,4]) test("lane viewport: 16 WAVs, compact scroll with "+cached+" cached summaries",async()=>{
+  const {app,read,select,visible,label,posts}=await launch(16,true);
+  for(let i=0;i<cached;i++) await read(i);
+  await select(0);
+  await app.setViewport(1024,660);
+  await app.press("id:zoom-in");
+  const range="Mẫu [48000, 288000)";
+  const scroll="id:lane-scroll", region=(i:number)=>"id:region-stem"+i;
+  const reads=app.requests().length;
+  function verify(selected:number) {
+    expect(app.accessibility("id:range-frames")?.name).toBe(range);
+    const viewport=app.layout(scroll)!;
+    for(let i=0;i<16;i++) {
+      const row=app.layout("id:row-stem"+i)!;
+      const seen=row.y+row.height>viewport.y && row.y<viewport.y+viewport.height;
+      expect(visible(i)).toBe(i<cached && seen);
+      expect(label(i).includes("Chưa có dữ liệu sóng")).toBe(i>=cached && seen);
+      expect(app.accessibility(region(i))?.selected).toBe(i===selected);
+      expect(label(i).includes("Fade clip trước EQ và vang")).toBe(i===selected);
+    }
+  }
+  async function sweep(direction:number,selected:number) {
+    const initial=app.layout(region(0))!.y, before=app.workCounts();
+    for(let i=1;i<=8;i++) {
+      await app.scroll(scroll,direction*81);
+      expect(app.layout(region(0))!.y).toBe(initial-direction*i*81);
+      verify(selected);
+    }
+    const after=app.workCounts(), ops=after.ops-before.ops;
+    console.log("8 scroll steps, cached",cached,"direction",direction,"ops",ops);
+    // NSH 0.9 headless: two membership transitions per step, not 16 paints.
+    // Budget twice the observed 4 core operations per step, independent of FPS.
+    expect(ops<=8*8).toBe(true);
+    expect(after.layouts).toBe(before.layouts);
+  }
+  verify(0);
+  await app.press("id:inspector");verify(0);
+  await app.press("id:inspector");verify(0);
+  await sweep(1,0);
+  await app.press("id:inspector");verify(0);
+  await app.press(region(9),{position:{x:80,y:36}});verify(9);
+  await app.setViewport(1440,960);verify(9);
+  await app.setViewport(1024,660);verify(9);
+  await sweep(-1,9);
+  await app.press(region(0),{position:{x:80,y:36}});verify(0);
+  expect(posts()).toEqual(Array.from({length:cached},(_,i)=>({revision:7,trackId:"stem"+i})));
+  expect(app.requests().slice(reads).every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+  expect(app.audio()).toEqual([]);
 });

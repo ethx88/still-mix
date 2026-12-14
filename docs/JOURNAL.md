@@ -226,3 +226,8 @@
 - Rút gọn phần đầu khi thiếu chỗ trong **Nguồn WAV**, giữ phần cuối tên để thấy STEM L.wav hay STEM R.wav. Không đổi tên thật, nhãn trợ năng, tệp nguồn hoặc lệnh nhập. Hai tên chỉ khác ở giữa vẫn có thể trông giống nhau nếu phần khác biệt bị rút gọn.
 - Kiểm NSH Web/Linux ở 1024 × 660 và 1440 × 960, tên tiếng Việt và ký tự ghép: cả hai đuôi nhìn rõ. Chọn bốn tệp có một WAV lỗi: nhập nhóm vẫn không ghi dở, giữ lựa chọn và báo đúng tên lỗi. Bỏ R rồi nhập một lần, ba tệp còn lại giữ thứ tự. Kiểm cuộn và Tab qua 16 hàng, các vị trí và hành vi không thay đổi.
 - Không đổi bộ trộn, API hoặc quyền MCP. Chưa kiểm hiển thị tên và VoiceOver trên macOS.
+
+## 15/12/2026 · 0.1.45, giảm việc vẽ lại khi cuộn Dòng thời gian
+- Mỗi hàng chỉ cập nhật theo điều kiện trong/ngoài khung khi điều kiện thật sự đổi. Không đổi giới hạn đọc sóng, độ phóng, thứ tự kênh, cách chọn hoặc dấu cắt.
+- NSH Linux, 16 kênh, cùng tám bước cuộn: 244 → 32 thao tác giao diện, không sắp lại bố cục. Hai chu kỳ gồm 48 thao tác, bốn dạng sóng đã đọc: 6.546 → 5.698 thao tác, khoảng 13%; số lần commit, mục dựng và bố cục giữ nguyên. Lệnh vẽ trong 32 bước cuộn giảm 42.066 → 3.244 ở ca có đo riêng; đây không phải số khung hình hoặc số đo trên Mac.
+- NSH Web/Linux với cầu nối thật, 1024 × 660 và 1440 × 960: 10 ảnh đối chiếu khớp từng byte, giữ mức phóng/vị trí và không đọc lại sóng khi cuộn. Bài 4 dạng sóng dùng fixture NSH riêng. Chưa kiểm FPS hoặc thiết bị macOS.
