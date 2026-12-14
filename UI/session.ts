@@ -270,7 +270,7 @@ export function session() {
       if(!stillCurrent()) return;
       apply(next);
       if(next.revision===initial.revision && !next.sourcePeaks)
-        peaksError.set({id:track.id,revision:initial.revision,message:"Chỉ đọc clip có mẫu nguồn, dài tối đa 16 giây."});
+        peaksError.set({id:track.id,revision:initial.revision,message:"Chỉ đọc clip có mẫu nguồn, dài tối đa 40 giây."});
     } catch {
       if(stillCurrent()) peaksError.set({id:track.id,revision:initial.revision,message:"Chưa đọc được dạng sóng. Thử lại khi phiên rảnh."});
     } finally { if(!disposed) peaksBusy.set(false); }

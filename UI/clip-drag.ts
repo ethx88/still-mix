@@ -1,37 +1,43 @@
 import { cleanup, computed, effect, signal, type GestureResponderEvent as Touch } from "nsh";
-import { dragFrame, dragIntent, dragStart } from "./drag-geometry";
-import { handleWidth, trimHandles, trimHit, trimMove, type Geometry, type TrimMove, type TrimSide } from "./trim-geometry";
+import { dragFrame, dragIntent } from "./drag-geometry";
+import { axis, laneHit, visibleHandles, type TimeView } from "./arrangement-view";
+import { handleWidth, trimHit, trimMove, type Geometry, type TrimMove, type TrimSide } from "./trim-geometry";
 import type { clipSpan } from "./arrangement-geometry";
 import type { Session, Track } from "./session";
 
 type Capture={
   id:string;pointer:number;x:number;y:number;laneY:number;start:number;snap:boolean;
   width:number;height:number;layout:number;panel:boolean;revision:number;
-  bars:number;bpm:number;track:Track;selected:string;
+  bars:number;bpm:number;track:Track;selected:string;view:TimeView;contactX:number;
   edge:{bounds:Geometry;side:TrimSide}|null;
 };
 
 // A pointer gesture never modifies a draft, a player or a render report.
 // The same session writer as the inspector owns the one confirmed mutation.
 export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof clipSpan>,
-  snap:()=>boolean,layout:()=>number,panel:()=>boolean) {
+  snap:()=>boolean,layout:()=>number,panel:()=>boolean,view:()=>TimeView) {
   let width=0,height=0,suppressClick=false,disposed=false;
   const held=signal<Capture|null>(null), frame=signal<number|null>(null);
   const over=signal<TrimSide|"body"|null>(null), cut=signal<TrimMove|null>(null), laneWidth=signal(0);
   const handles=computed(()=>{
     const t=track();
     if(t.instrument!=="wav" || m.current()?.id!==t.id || !m.trimEpoch() || m.trimDraft(t.id)) return null;
-    return trimHandles(m.project()!,t,m.report(),laneWidth());
+    return visibleHandles(view(),laneWidth(),m.project()!,t,m.report());
   });
   const side=()=>held()?.edge?.side;
   const enabled=()=>!disposed && !m.locked() && !m.starting() && track().instrument==="wav";
+  function gripAt(x:number) {
+    const g=handles(), edge=trimHit(g,x);
+    return edge==="left" && g!.left<0?null:edge;
+  }
   function hit(x:number,y:number) {
-    return enabled() && y>=5 && y<height-5 && dragStart(span(),x,width);
+    return enabled() && y>=5 && y<height-5 && laneHit(view(),span(),x,width) &&
+      (span().start>=view().first || gripAt(x)==="right");
   }
   function fresh(g:Capture,refreshed=false) {
     return enabled() && m.state()?.revision===g.revision && m.project()?.bars===g.bars &&
       m.project()?.bpm===g.bpm && m.selected()===g.selected && (refreshed || track()===g.track) &&
-      (!g.edge || !!handles()) &&
+      (!g.edge || !!handles()) && view()===g.view &&
       track().id===g.id && (track().startFrame??0)===g.start && layout()===g.layout &&
       width===g.width && height===g.height && panel()===g.panel && snap()===g.snap;
   }
@@ -61,11 +67,11 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
     const bounds=handles(), laneY=e.locationY+(grip?5:0);
     const x=grip==="left" && bounds?bounds.left+handleWidth/2:
       grip==="right" && bounds?.right!=null?bounds.right-handleWidth/2:e.locationX;
-    const side=trimHit(bounds,x);
+    const side=gripAt(x);
     if((grip && side!==grip) || e.barrel || e.eraser || !hit(x,laneY)) return;
     const t=track(), project=m.project()!;
     held.set({id:t.id,track:t,start:t.startFrame??0,x:e.pageX,y:e.pageY,laneY,pointer:e.identifier,
-      width,height,layout:layout(),panel:panel(),revision:m.state()!.revision,bars:project.bars,bpm:project.bpm,
+      width,height,contactX:x,view:view(),layout:layout(),panel:panel(),revision:m.state()!.revision,bars:project.bars,bpm:project.bpm,
       selected:m.selected(),snap:snap(),edge:bounds && side?{bounds,side}:null});
   }
   async function saveTrim(g:Capture,result:TrimMove) {
@@ -94,11 +100,17 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
     if(intent==="cancel" || g.laneY+dy<0 || g.laneY+dy>=height) return cancel();
     if(intent==="drag") {
       suppressClick=true;
+      const v=g.view;
+      if(v.scale>1 && (g.contactX+dx<0 || g.contactX+dx>width)) return cancel();
       if(g.edge) {
         const change=trimMove(g.edge.bounds,g.edge.side,dx,g.snap);
         cut.set(change);
         frame.set(change?.startFrame??null);
-      } else frame.set(dragFrame(m.project()!,g.start,dx,g.width,g.snap));
+      } else frame.set(dragFrame(m.project()!,g.start,dx,axis(v,g.width).whole,g.snap));
+      if(v.scale>1 && frame()!==null) {
+        const right=g.edge?.side==="right", edge=frame()!+(right?cut()!.count:0);
+        if(right?(edge<=v.first || edge>v.end):(edge<v.first || edge>=v.end)) return cancel();
+      }
     } else if(frame()!==null) {
       // Returning to the click tolerance restores the exact original sample,
       // even when the start was off-grid and snap is on.
@@ -121,5 +133,5 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
   return {frame,over,handles,cut,side,cursor,size,down,cancel,
     grip:(e:Touch,side:TrimSide)=>{e.stopPropagation();down(e,side);},
     move:(e:Touch)=>update(e),up:(e:Touch)=>update(e,true),
-    hover:(x:number,y:number)=>over.set(hit(x,y)?trimHit(handles(),x)??"body":null),canClick:(count:number)=>!count || !suppressClick};
+    hover:(x:number,y:number)=>over.set(hit(x,y)?gripAt(x)??"body":null),canClick:(count:number)=>!count || !suppressClick};
 }

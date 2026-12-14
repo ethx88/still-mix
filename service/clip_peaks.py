@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 import stat
+import struct
 
 from engine import pcm
 from engine.mixer import RenderCancelled
@@ -11,7 +12,8 @@ from engine.project import RATE
 from engine.resample import frame_count
 from .project import Conflict, identity
 
-MAX_SECONDS = 16
+MAX_SECONDS = 40
+BLOCK_FRAMES = 4096
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,32 @@ def select(snap, track_id):
     return None
 
 
+def _pcm_peak(stream, channels, bits, frames):
+    # Only used with the checked PCM header and small blocks. Keep the
+    # mixer decoder untouched and normalize one sample magnitude per block.
+    size = frames * channels * (bits // 8)
+    raw = stream.read(size)
+    if len(raw) != size:
+        raise ValueError("WAV data truncated during waveform read")
+    if bits == 24:
+        # Left-align signed little-endian PCM24 in a signed 32-bit word.
+        # Dividing by 2**31 then equals the original sample / 2**23 exactly.
+        aligned = bytearray(frames * channels * 4)
+        aligned[1::4] = raw[0::3]
+        aligned[2::4] = raw[1::3]
+        aligned[3::4] = raw[2::3]
+        raw = aligned
+    # min/max scans both channels without combining opposite-phase samples.
+    count = frames * channels
+    if bits == 16:
+        words = struct.unpack(f"<{count}h", raw)
+        scale = 1 << 15
+    else:
+        words = struct.unpack(f"<{count}i", raw)
+        scale = 1 << 31
+    return max(max(words), -min(words)) / scale
+
+
 def read(root, item, cancelled):
     if len(item.asset) != 6 or item.room <= 0:
         return None
@@ -90,9 +118,8 @@ def read(root, item, cancelled):
             while cursor < end:
                 if cancelled():
                     raise RenderCancelled("Đã dừng đọc dạng sóng.")
-                size = min(end - cursor, 4096)
-                values = pcm.samples(stream, channels, bits, size)
-                peak = max(peak, max(values), -min(values))
+                size = min(end - cursor, BLOCK_FRAMES)
+                peak = max(peak, _pcm_peak(stream, channels, bits, size))
                 cursor += size
             bins.append(peak)
         check(os.fstat(stream.fileno()))
