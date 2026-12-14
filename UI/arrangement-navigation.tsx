@@ -44,7 +44,10 @@ export function navigation(m:Session,source:()=>SourcePeaks|null|undefined,inval
   };
   const zoom=(step:number)=>{
     const t=target();
-    const point=view().scale!==1?center():m.position()>0 || !t?player():t.start+(t.frames??0)/2;
+    // Preserve first + floor(count/2) between zoom levels. timeView subtracts
+    // floor(nextCount/2) from an integer anchor, so parity changes cancel
+    // on reversal. A real project-edge clamp sets the next visible center.
+    const point=view().scale!==1?Math.floor(center()):m.position()>0 || !t?player():t.start+(t.frames??0)/2;
     select(timeView(total(),view().scale*step,point));
   };
   const go=(frame:number)=>select(timeView(total(),view().scale,frame));
