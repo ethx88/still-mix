@@ -324,6 +324,11 @@ def _encode(spool, dest, frames, gain, cancel=None):
             n = min(_CHUNK, frames - first)
             values = array("d")
             values.fromfile(spool, 2 * n)
+            # Test the actual post-effects samples, not a gain-scaled peak.
+            # Exact zeros consume no dither and cannot raise any peak bin.
+            if not any(values):
+                wav.writeframesraw(bytes(n * 6))
+                continue
             words = [round(x * factor + (rand() - rand())) if x else 0 for x in values]
             if max(words) >= _SCALE or min(words) < -_SCALE:
                 # Guard against wraparound even if the protection policy changes.

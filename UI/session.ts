@@ -41,7 +41,11 @@ function errorText(error:unknown) {
     .split(bridgeToken).join("…").replace(/https?:\/\/\S+/g,"…").slice(0,260);
 }
 
-class Conflict extends Error {}
+const uncertainRange="Chưa xác nhận được đoạn đã xuất hay chưa. Kiểm tra Exports/ trước khi xuất lại.";
+class RangeRejected extends Error {}
+class Conflict extends Error {
+  staleRange=false;
+}
 async function request(path:string, body?:object):Promise<State> {
   const response = await fetch(origin+"/api/"+path,{
     method:body ? "POST" : "GET",
@@ -49,7 +53,21 @@ async function request(path:string, body?:object):Promise<State> {
     ...(body && {body:JSON.stringify(body)}),
     signal:AbortSignal.timeout(12000)
   });
-  if (response.status===409) throw new Conflict("Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.");
+  if(response.status===409) {
+    const conflict=new Conflict("Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.");
+    if(path==="export-range") {
+      // A busy job can finish and lose its preview before our refresh.
+      // Require the current bridge's exact rejection too. Never display
+      // the response body; unfamiliar/legacy messages stay generic.
+      try {
+        const detail=await response.json() as {error?:unknown};
+        conflict.staleRange=detail?.error==="Hãy chọn bản nghe thử hiện tại trước khi xuất đoạn.";
+      } catch { /* Still refresh once even if the 409 has no JSON body. */ }
+    }
+    throw conflict;
+  }
+  if(path==="export-range" && [400,401,403,404,413].includes(response.status))
+    throw new RangeRejected("Yêu cầu xuất đoạn bị từ chối. Kiểm tra lại trước khi thử.");
   const data = await response.json() as State & {error?:string};
   if (!response.ok) throw new Error(data.error || "Không thể lưu thay đổi.");
   if (!data.project || !Number.isInteger(data.revision) || !data.job) throw new Error("Dữ liệu phiên không hợp lệ.");
@@ -286,7 +304,7 @@ export function session() {
   }
   async function refreshBackground() {
     if(disposed || pending()) return;
-    const ticket=++serial;
+    const ticket=++serial, awaitingRange=rangeBusy();
     try {
       const next=await request("state");
       if(ticket!==serial || disposed) return;
@@ -305,7 +323,7 @@ export function session() {
          JSON.stringify(next.inputs)!==JSON.stringify(state()?.inputs)) apply(next);
     } catch(e) {
       if(ticket!==serial || disposed) return;
-      stop(); zoom.follow(null,0); offline.set(true); problem.set(errorText(e));
+      stop(); zoom.follow(null,0); offline.set(true); problem.set(awaitingRange?uncertainRange:errorText(e));
     } finally { if(ticket===serial) schedule(); }
   }
   async function run(path:string, params:object={}, command?:MixCommand) {
@@ -313,6 +331,7 @@ export function session() {
     if((path==="preview" || path==="export") && !canRender()) return false;
     const slice=path==="export-range"?rangeTarget(params as TimeView):null;
     if(path==="export-range" && (!slice || starting() || peaksBusy())) return false;
+    const revision=state()?.revision;
     const exportId=path==="measure"?measureId():null;
     if(path==="measure" && !exportId) return false;
     ++serial;
@@ -320,16 +339,39 @@ export function session() {
     pending.set(true); problem.set(""); note.set("");
     try {
       const payload=slice??(exportId?{exportId}:command?{trackId:command.trackId,changes:command.changes}:params);
-      const next=await request(path,path==="state"?undefined:{revision:state()?.revision,...payload});
+      const next=await request(path,path==="state"?undefined:{revision,...payload});
       if(disposed) return false;
+      if(slice && (next.job.kind!=="export-range" || !["running","done","error"].includes(next.job.state) ||
+         !Array.isArray(next.project.tracks) || !Array.isArray(next.inputs) ||
+         (next.job.state!=="error" && (!samePreview(next) || next.revision!==revision))))
+        throw new Error(uncertainRange);
       apply(next,command,slice??undefined);
+      if(slice && next.job.state==="done" && !rangeResult()) problem.set(uncertainRange);
       if(path==="import") selected.set(tracks().at(-1)?.id || "");
       return true;
     } catch(e) {
       if(disposed) return false;
       if(e instanceof Conflict) {
-        try { apply(await request("state")); }
+        try {
+          const next=await request("state");
+          if(disposed) return false;
+          apply(next);
+          // A worker may already have committed a file. Preserve the
+          // verified job error (including the Exports/ warning) from apply.
+          if(slice && next.job.state==="error") return false;
+          if(slice && e.staleRange && next.revision===revision && next.rangeExportAvailable===true &&
+             next.rangePreviewId===null && next.previewUrl===null && next.rangeExport===null &&
+             next.job.state==="idle" && next.job.kind===null && next.project.tracks.length>0) {
+            problem.set("Bản nghe thử đã hết hiệu lực. Nhấn Dựng thử để xuất đoạn.");
+            return false;
+          }
+        }
         catch { stop(); zoom.follow(null,0); offline.set(true); }
+      } else if(slice && !(e instanceof RangeRejected)) {
+        // A lost or malformed acknowledgement cannot prove that no file
+        // was written. Do not replay the POST or start another request.
+        problem.set(uncertainRange);
+        return false;
       } else if(path==="state") { stop(); zoom.follow(null,0); offline.set(true); }
       problem.set(errorText(e));
       return false;
