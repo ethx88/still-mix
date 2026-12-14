@@ -1,0 +1,101 @@
+import { expect, open, test } from "nsh/test";
+import { synthetic } from "./fixture-marker";
+
+test("64 bars: a real 200ms stem requires horizontal zoom, no render until requested",async()=>{
+  expect(synthetic).toBe(true);
+  const app=await open("./main.tsx",{platform:"linux",network:"live",width:1024,height:660,colorScheme:"dark"});
+  await app.waitFor("id:empty-workspace");
+  expect(app.texts().some(t=>t.endsWith("·     r0"))).toBe(true);
+  await app.press("id:empty-sources");
+  await app.waitFor("id:import-Stem.wav");
+  await app.press("id:import-Stem.wav");
+  await app.waitFor("id:sources-arrange");
+  await app.press("id:sources-arrange");
+  await app.waitFor("Chưa có bản nghe thử cho r1");
+  await app.press("id:bars-edit");
+  await app.type("id:bars-input","64");
+  await app.press("id:bars-apply");
+  await app.waitFor("Chưa có bản nghe thử cho r2");
+  expect(app.shows("00:00 / 02:40")).toBe(true);
+  await app.drag("label:Vào lúc",{x:97});
+  await app.waitFor("Chưa có bản nghe thử cho r3");
+  const posts=()=>app.requests().filter(q=>q.method==="POST");
+  const edit=JSON.parse(posts()[2].body!);
+  const id=edit.trackId, target="id:region-"+id;
+  await app.press("id:load-source-peaks");
+  await app.waitUntil(()=>posts().length===4 && app.enabled("id:load-source-peaks"));
+  const source=()=>app.accessibility(target)?.label?.includes("Dạng sóng nguồn");
+  const w=()=>app.layout(target)!.width;
+  for(const [width,height] of [[1024,660],[1440,960]]) {
+    await app.setViewport(width,height);
+    expect(w()*.2/160).toBeLessThan(2);
+    expect(source()).toBe(false);
+    expect(app.shows("id:edge-left-"+id)).toBe(false);
+    console.log("Baseline",width,height,"lane",w(),"clip",w()*.2/160,"start",edit.changes.startFrame);
+  }
+  expect(posts().map(q=>q.url.split("/api/")[1])).toEqual(["import","mix","mix","clip-peaks"]);
+  expect(app.shows("1×")).toBe(true);
+  await app.press("id:zoom-clip");
+  expect(app.shows("256×")).toBe(true);
+  expect(source()).toBe(true);
+  expect(app.shows("id:edge-left-"+id)).toBe(false); // Still just the marker.
+  expect(posts().length).toBe(4);
+  await app.press("id:preview");
+  await app.waitFor("Dựng lại",{timeout:68000});
+  const left="id:edge-left-"+id, right="id:edge-right-"+id;
+  await app.waitFor(right);
+  expect(source()).toBe(true);
+  for(const [width,height] of [[1440,960],[1024,660]]) {
+    await app.setViewport(width,height);
+    const a=app.layout(left)!, b=app.layout(right)!;
+    const pixels=b.x+b.width-a.x;
+    expect(Math.abs(pixels-w()*.2/.625)).toBeLessThan(1.5);
+    expect(a.clipped).toBe(false);
+    expect(b.clipped).toBe(false);
+    expect(app.layout("id:ruler")!.width).toBe(w());
+    expect(app.layout("id:playhead")!.width).toBe(w());
+    console.log("Zoom",width,height,"lane",w(),"clip",pixels);
+  }
+  await app.press("id:zoom-all");
+  expect(app.shows("1×")).toBe(true);
+  expect(app.shows(right)).toBe(false);
+  expect(source()).toBe(false);
+  await app.press("id:zoom-clip");
+  await app.waitFor(right);
+  // NSH's headless player clamps every file to one minute. Exercise the real
+  // 160s render clock within that range and check later windows in axis tests.
+  await app.press("id:overview",{position:{x:w()/2,y:20}});
+  for(let i=0;i<3;i++) await app.press("id:zoom-out");
+  await app.press("id:overview",{position:{x:Math.round(w()/4),y:25}});
+  const center=Math.floor(Math.round(w()/4)*7680000/w());
+  const expectedSeek=(center+96000)/48000;
+  expect(app.shows(left)).toBe(false);
+  expect(app.shows(right)).toBe(false);
+  await app.press("id:ruler",{position:{x:w()*.9,y:20}});
+  const seek=app.audio().at(-1);
+  expect(seek?.command).toBe("seek");
+  expect(Math.abs((seek?.position??-1)-expectedSeek)).toBeLessThan(.015);
+  expect(app.shows("00:42 / 02:40")).toBe(true);
+  console.log("Zoom seek",seek?.position,"seconds; expected",expectedSeek);
+  await app.press("id:zoom-clip");
+  await app.waitFor(right);
+  expect(posts().length).toBe(5);
+  const expected=9600+Math.round(-18*30000/w());
+  await app.dragAndHold(right,{x:-18});
+  expect(app.shows("id:ghost-"+id)).toBe(true);
+  expect(posts().length).toBe(5);
+  await app.drop();
+  await app.waitFor("Chưa có bản nghe thử cho r4");
+  expect(posts().length).toBe(6);
+  expect(JSON.parse(posts()[5].body!)).toEqual({revision:3,trackId:id,changes:{trimInFrame:0,trimOutFrame:expected}});
+  expect(app.shows("256×")).toBe(true);
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:undo"));
+  await app.press("id:wav-trim");
+  expect(app.value("id:trim-out")).toBe(String(Number((expected/48000).toFixed(6))).replace(".",","));
+  await app.press("id:undo");
+  await app.waitFor("Chưa có bản nghe thử cho r5");
+  expect(posts().length).toBe(7);
+  expect(JSON.parse(posts()[6].body!)).toEqual({revision:4,trackId:id,changes:{trimInFrame:0,trimOutFrame:0}});
+  expect(app.value("id:trim-out")).toBe("");
+},90000);

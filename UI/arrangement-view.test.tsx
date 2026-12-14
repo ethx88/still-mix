@@ -1,0 +1,228 @@
+import { expect, open, test, type OpenOptions } from "nsh/test";
+import { bridgePort } from "./connection";
+import { axis, fitClip, laneHit, maxScale, timeView, visibleHandles } from "./arrangement-view";
+import { clipSpan } from "./arrangement-geometry";
+import type { Track, Report } from "./session";
+
+const small:OpenOptions={platform:"linux",width:1024,height:660,colorScheme:"dark"};
+const total=7_680_000, start=40*48_000, count=9600;
+const key:Track={id:"keys",name:"Keys",instrument:"wav",startFrame:start,file:"Inputs/Keys.wav",
+  gainDb:-6,pan:0,lowDb:0,highDb:0,mute:false,solo:false,send:0};
+const bass={...key,id:"bass",name:"Bass",instrument:"bass",startFrame:undefined,file:undefined};
+const project={name:"Test",bars:64,bpm:96,masterDb:-3,tracks:[key,bass]};
+const state={revision:7,inputs:["Keys.wav"],project,job:{state:"idle",kind:null,message:""},
+  previewUrl:null,report:null,exportPath:null};
+const previewUrl="http://127.0.0.1:"+bridgePort+"/media/Stillmix-preview-r7-aaaaaaaaaaaa.wav?token="+"b".repeat(64);
+const row={id:key.id,active:true,startFrame:start,sourceFrames:count,placedFrames:count,paddedFrames:total-count,peakDb:-18};
+const report:Report={frames:total,duration:160,sampleRate:48_000,channels:2,bits:24,peakDb:-17,
+  overSamples:0,clippedSamples:0,peaks:Array(96).fill(.1),reductionDb:0,tracks:[row]};
+const sourcePeaks={id:key.id,frames:count,bins:Array(96).fill(.7)};
+const rendered={...state,report,previewUrl,sourcePeaks};
+const left="id:edge-left-keys",right="id:edge-right-keys",region="id:region-keys";
+const appWith=(body:object=rendered)=>open("./main.tsx",{...small,network:{"GET */api/state":{body}}});
+
+test("frame windows preserve the clock at 1× and beyond one minute; half-open right edge, exact 64-bar end",()=>{
+  expect(maxScale(24000)).toBe(1);
+  expect(maxScale(48000)).toBe(2);
+  expect(maxScale(12_288_000)).toBe(256);
+  for(const length of [57_600,480_000,6_310_137,7_680_000,12_287_999,12_288_000]) {
+    for(const scale of [1,2,8,64,256]) {
+      for(const center of [-1,0,Math.round(length*.78),length,length+1]) {
+        const v=timeView(length,scale,center);
+        expect(v.first>=0 && v.end<=length && v.count>=24_000).toBe(true);
+        if(scale===1) expect(v).toEqual({first:0,count:length,end:length,total:length,scale:1});
+        if(center>=length) expect(v.end).toBe(length);
+        for(const width of [554,970]) {
+          const a=axis(v,width);
+          expect(a.frame(0)).toBe(v.first);
+          expect(a.frame(width)).toBe(v.end-1);
+          expect(a.x(v.first)).toBe(0);
+          expect(a.x(v.end)).toBe(width);
+          const sample=v.first+Math.floor(.39*v.count);
+          expect(Math.abs(a.frame(a.x(sample))-sample)).toBeLessThan(2);
+        }
+      }
+    }
+  }
+  const v=fitClip(total,3_634_080,count);
+  expect(v).toEqual({first:3_623_880,count:30000,end:3_653_880,total,scale:256});
+  expect(axis(v,554).frame(554*.9)).toBe(3_650_880);
+});
+
+test("true edges only: viewport cuts through either side, misses a marker by one sample or clips the whole lane",()=>{
+  const span=clipSpan(project,key,report);
+  const marker=clipSpan(project,key);
+  const window=(first:number)=>timeView(total,256,first+15000);
+  const handles=(first:number)=>visibleHandles(window(first),554,project,key,report);
+  expect(handles(start)?.left).toBe(0);
+  expect(handles(start+count-30000)?.right).toBe(554);
+  expect(handles(start+1)!.left<0).toBe(true);
+  expect(handles(start+count-30001)?.right).toBe(null);
+  expect(handles(start+count)).toBe(null);
+  expect(handles(start-30000)).toBe(null);
+  expect(laneHit(window(start+1),marker,0,554)).toBe(false);
+  expect(laneHit(window(start-30000),marker,553,554)).toBe(false);
+  expect(laneHit(window(start),marker,0,554)).toBe(true);
+  expect(laneHit(window(start+count),span,0,554)).toBe(false);
+  const long={...report,tracks:[{...row,sourceFrames:96_000,placedFrames:96_000,paddedFrames:total-96_000}]};
+  expect(visibleHandles(window(start+1),554,project,key,long)).toBe(null);
+});
+
+test("one press fit, visible 200ms source, compact controls, clock seek, persistent view on track selection and reset",async()=>{
+  const app=await appWith();
+  await app.waitFor("id:zoom-clip");
+  expect(app.shows("1×")).toBe(true);
+  expect(app.enabled("id:pan-left")).toBe(false);
+  expect(app.enabled("id:pan-right")).toBe(false);
+  expect(app.shows(left)).toBe(false);
+  expect(app.accessibility(region)?.label?.includes("Dạng sóng nguồn")).toBe(false);
+  const w=()=>app.layout("id:ruler")!.width;
+  await app.press("id:ruler",{position:{x:w()*.25,y:20}});
+  expect(Math.abs((app.audio().at(-1)?.position??-1)-40)).toBeLessThan(.3);
+  await app.press("id:zoom-clip");
+  expect(app.shows("256×")).toBe(true);
+  expect(app.shows("00:39,787 – 00:40,412")).toBe(true);
+  expect(app.enabled("id:zoom-in")).toBe(false);
+  expect(app.accessibility(region)?.label).toContain("Dạng sóng nguồn");
+  const controls=["pan-left","zoom-out","zoom-scale","zoom-in","pan-right","zoom-clip","zoom-all","zoom-player","zoom-range"];
+  for(const [width,height] of [[1024,660],[1440,960]]) {
+    await app.setViewport(width,height);
+    let edge=0;
+    for(const id of controls) {
+      const b=app.layout("id:"+id)!;
+      expect(b.clipped).toBe(false);
+      expect(b.x>=edge).toBe(true);
+      edge=b.x+b.width;
+    }
+    expect(edge<=width).toBe(true);
+    expect(app.layout(left)?.clipped).toBe(false);
+    expect(app.layout(right)?.clipped).toBe(false);
+    expect(Math.abs(app.layout(left)!.x-app.layout(region)!.x-.34*w())).toBeLessThan(1.1);
+    await app.press("id:ruler",{position:{x:w()*.75,y:21}});
+    expect(Math.abs((app.audio().at(-1)?.position??-1)-40.25625)).toBeLessThan(.002);
+    expect(app.shows("00:40 / 02:40")).toBe(true);
+  }
+  await app.press("id:select-bass");
+  expect(app.shows("00:39,787 – 00:40,412")).toBe(true);
+  expect(app.shows("id:zoom-clip")).toBe(false);
+  await app.press("id:select-keys");
+  expect(app.shows(left)).toBe(true);
+  await app.press("id:zoom-all");
+  expect(app.shows("1×")).toBe(true);
+  expect(app.shows(left)).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
+
+test("pan without seeking: no draggable fake edge, no offscreen body gesture or marker, read-only overview",async()=>{
+  for(const body of [rendered,{...state,sourcePeaks}]) {
+    const app=await appWith(body);
+    await app.waitFor("id:zoom-clip");
+    await app.press("id:zoom-clip");
+    await app.press("id:pan-left");
+    expect(app.shows(left)).toBe(!!body.report);
+    expect(app.shows(right)).toBe(false);
+    await app.press("id:pan-right");
+    await app.press("id:pan-right");
+    expect(app.shows(left)).toBe(false);
+    expect(app.shows(right)).toBe(!!body.report);
+    await app.touch([{id:1,actions:[{type:"down",target:region,position:{x:2,y:31}},
+      {type:"move",position:{x:34,y:31}}]}]);
+    expect(app.shows("id:ghost-keys")).toBe(false);
+    await app.touch([{id:1,actions:[{type:"up"}]}]);
+    await app.press("id:pan-right");
+    expect(app.shows(left)).toBe(false);
+    expect(app.shows(right)).toBe(false);
+    expect(app.accessibility(region)?.label?.includes("Dạng sóng nguồn")).toBe(false);
+    await app.drag(region,{x:34});
+    await app.press("id:overview",{position:{x:0,y:12}});
+    expect(app.enabled("id:pan-left")).toBe(false);
+    expect(app.shows("00:00,000 – 00:00,625")).toBe(true);
+    await app.press("id:overview",{position:{x:app.layout("id:overview")!.width-1,y:12}});
+    expect(app.enabled("id:pan-right")).toBe(false);
+    expect(app.shows("02:39,375 – 02:40,000")).toBe(true);
+    expect(app.audio()).toEqual([]);
+    expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  }
+});
+
+test("zoomed placement, left and right trim use the same sample scale and one POST; undo unaffected",async()=>{
+  for(const target of [region,left,right]) {
+    const app=await open("./main.tsx",{...small,network:{
+      "GET */api/state":{body:rendered},
+      "POST */api/mix":req=>({body:{...state,revision:8,project:{...project,
+        tracks:[{...key,...JSON.parse(req.body!).changes},bass]}}})
+    }});
+    await app.waitFor("id:zoom-clip");
+    await app.press("id:zoom-clip");
+    const x=target===right?-30:30;
+    const delta=Math.round(x*30000/app.layout(region)!.width);
+    const changes=target===region?{startFrame:start+delta}:target===left?
+      {startFrame:start+delta,trimInFrame:delta,trimOutFrame:0}:{trimInFrame:0,trimOutFrame:count+delta};
+    await app.dragAndHold(target,{x});
+    expect(app.shows("id:ghost-keys")).toBe(true);
+    expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+    await app.drop();
+    await app.waitFor("Chưa có bản nghe thử cho r8");
+    expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+      {revision:7,trackId:key.id,changes}
+    ]);
+    expect(app.enabled("id:undo")).toBe(true);
+    expect(app.shows("256×")).toBe(true);
+  }
+});
+
+test("changing view cancels an active pointer; pan back, out-of-window releases or scale reset never save",async()=>{
+  const app=await appWith();
+  await app.waitFor("id:zoom-clip");
+  for(const button of ["pan-left","zoom-out","zoom-all"]) {
+    await app.press("id:zoom-clip");
+    await app.touch([{id:1,actions:[{type:"down",target:region,position:{x:270,y:31}},
+      {type:"move",position:{x:302,y:31}}]}]);
+    expect(app.shows("id:ghost-keys")).toBe(true);
+    await app.press("id:"+button);
+    expect(app.shows("id:ghost-keys")).toBe(false);
+    await app.touch([{id:1,actions:[{type:"up"}]}]);
+  }
+  await app.press("id:zoom-clip");
+  await app.drag(region,{x:308});
+  expect(app.shows("id:ghost-keys")).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
+
+test("duration changes invalidate an old window; playhead focus and panning never request audio",async()=>{
+  let data:object=rendered;
+  const app=await open("./main.tsx",{...small,network:{"GET */api/state":()=>({body:data})}});
+  await app.waitFor("id:zoom-clip");
+  await app.press("id:zoom-clip");
+  await app.press("id:zoom-player");
+  expect(app.shows("00:00,000 – 00:00,625")).toBe(true);
+  expect(app.shows(left)).toBe(false);
+  await app.press("id:pan-right");
+  expect(app.shows("00:00,312 – 00:00,937")).toBe(true);
+  data={...state,revision:8,project:{...project,bars:1}};
+  await app.press("id:refresh");
+  await app.waitFor("Chưa có bản nghe thử cho r8");
+  expect(app.shows("1×")).toBe(true);
+  expect(app.shows("id:zoom-clip")).toBe(false);
+  expect(app.enabled("id:pan-right")).toBe(false);
+  expect(app.layout("id:ruler")?.clipped).toBe(false);
+  expect(app.audio()).toEqual([]);
+  expect(app.requests().every(r=>r.method==="GET")).toBe(true);
+});
+
+test("a trim superseded by zoom during the final GET sends no stale edit",async()=>{
+  let reads=0;
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":()=>({body:rendered,delay:++reads>1?500:0})
+  }});
+  await app.waitFor("id:zoom-clip");
+  await app.press("id:zoom-clip");
+  await app.drag(right,{x:-16});
+  await app.press("id:pan-left");
+  await app.press("id:pan-right");
+  await app.waitFor("Bản dựng hoặc vùng chọn đã thay đổi. Dựng thử lại trước khi cắt.");
+  expect(app.shows(left)).toBe(true);
+  expect(app.shows(right)).toBe(true);
+  expect(app.requests().map(q=>q.method)).toEqual(["GET","GET"]);
+  expect(app.enabled("id:undo")).toBe(false);
+});

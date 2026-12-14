@@ -3,6 +3,8 @@ import { Button } from "nsh/base";
 import { Action, Fader, Mark, accent, db, edge, faint, focus, green, ink, label,
   mono, panText, row, soft, time, tint } from "./controls";
 import { arrangeSeek, barFrame, clipSpan, score } from "./arrangement-geometry";
+import { axis, timeView, type TimeView } from "./arrangement-view";
+import { navigation, rangeText, ZoomBar, type Navigation } from "./arrangement-navigation";
 import { ghostCount } from "./drag-geometry";
 import { handleWidth, minClipWidth } from "./trim-geometry";
 import { paintSource, sourceDisplay, type SourcePeaks } from "./clip-wave";
@@ -19,43 +21,52 @@ const fill={position:"absolute",top:0,bottom:0,left:0,right:0} as const;
 
 // Every lane shares one linear project axis. At long durations thin the
 // labels and omit minor subdivisions; never scale a lane by its own length.
-function grid(c:Context,w:number,h:number,p:Project,ruler=false) {
-  const barWidth=w/p.bars, frames=total(p);
+function grid(c:Context,w:number,h:number,p:Project,v:TimeView,ruler=false) {
+  if(w<=0) return;
+  const a=axis(v,w), barWidth=a.whole/p.bars;
   const split=barWidth>=132?16:barWidth>=40?4:1;
   let labelStep=1;
   while(labelStep*barWidth<87) labelStep*=2;
   for(let i=0;i<p.bars;i++) {
-    const at=barFrame(p,i), x=Math.floor(at*w/frames);
-    const next=barFrame(p,i+1)*w/frames;
+    const at=barFrame(p,i), x=Math.floor(a.x(at));
+    const next=a.x(barFrame(p,i+1));
+    if(next<=0 || x>=w) continue;
     if(!ruler && i%2) { c.fillStyle="#ffffff05"; c.fillRect(x,0,next-x,h); }
     for(let j=0;j<split;j++) {
       const beat=j%(split/4)===0;
       const top=ruler?(j===0?0:beat?h-12:h-5):0;
       c.fillStyle=ruler?(j===0?"#52545e":beat?"#484a51":"#393a40"):
         j===0?"#ffffff32":beat?"#ffffff1b":"#ffffff09";
-      c.fillRect(Math.floor(x+j*(next-x)/split),top,1,h-top);
+      const tick=barFrame(p,i+j/split);
+      const px=Math.floor(a.x(tick));
+      if(px<0 || px>=w) continue;
+      c.fillRect(px,top,1,h-top);
+      if(!ruler || i%labelStep!==0 || px+73>w) continue;
+      if(j!==0 && (v.scale===1 || (beat?barWidth/4:barWidth/split)<87)) continue;
+      c.fillStyle=ink; c.font="650 13px sans-serif";
+      c.fillText(j===0?String(i+1):(i+1)+" : "+(1+4*j/split),px+8,17);
+      c.fillStyle=soft; c.font="11px sans-serif"; c.fillText(stamp(tick),px+8,34);
     }
-    if(!ruler || i%labelStep!==0 || x+73>w) continue;
-    c.fillStyle=ink; c.font="650 13px sans-serif"; c.fillText(String(i+1),x+8,17);
-    c.fillStyle=soft; c.font="11px sans-serif"; c.fillText(stamp(at),x+8,34);
   }
 }
 
 // Only a single transparent overlay follows the player. Progress does not
 // regenerate the score, recompute spans or read any PCM.
-function Playhead(p:{m:Session}) {
+function Playhead(p:{m:Session;view:TimeView}) {
   return <Canvas testID="playhead"
-    style={{...fill,left:header,pointerEvents:"none"}} draw={(c,s)=>{
-      const m=p.m;
+    style={{...fill,left:header,bottom:p.view.scale>1?127:0,pointerEvents:"none"}} draw={(c,s)=>{
+      const m=p.m, v=p.view;
       if(!m.duration()) return;
-      const x=Math.min(s.width-1,Math.max(0,Math.floor(m.position()/m.duration()*s.width)));
+      const frame=Math.min(v.total-1,Math.round(m.position()*rate));
+      if(frame<v.first || frame>=v.end) return;
+      const x=Math.floor(axis(v,s.width).x(frame));
       c.fillStyle=m.preview()?"#ffffffd9":"#ffffff50"; c.fillRect(x,0,1,s.height);
       c.fillStyle=accent; c.beginPath(); c.moveTo(x-6,0); c.lineTo(x+7,0);
       c.lineTo(x+7,7); c.lineTo(x+.5,14); c.lineTo(x-6,7); c.closePath(); c.fill();
     }}/>;
 }
 
-function Ruler(p:{m:Session;add:()=>void;snap:boolean;toggleSnap:()=>void}) {
+function Ruler(p:{m:Session;add:()=>void;snap:boolean;toggleSnap:()=>void;view:TimeView}) {
   const m=p.m;
   let width=0;
   const hasWav=()=>m.tracks().some(t=>t.instrument==="wav");
@@ -70,11 +81,11 @@ function Ruler(p:{m:Session;add:()=>void;snap:boolean;toggleSnap:()=>void}) {
         disabled={m.tracks().length>=16} run={p.add}/>
     </View>
     <Canvas testID="ruler" accessibilityLabel={"Thước ô nhịp và thời gian · "+m.project()!.bars+" ô, "+
-      seconds(total(m.project()!))+(m.preview()?". Nhấn để tua.":". Dựng thử để bật tua.")}
+      seconds(total(m.project()!))+(p.view.scale>1?". Khung "+rangeText(p.view):"")+(m.preview()?". Nhấn để tua.":". Dựng thử để bật tua.")}
       style={{flex:1}} onLayout={e=>{width=e.bounds.size.width;}}
       onPress={e=>{if(width>0 && m.preview() && !m.locked())
-        m.seek(arrangeSeek(e.position.x,width,total(m.project()!))/rate);}}
-      draw={(c,s)=>grid(c,s.width,s.height,m.project()!,true)}/>
+        m.seek(axis(p.view,width).frame(e.position.x)/rate);}}
+      draw={(c,s)=>grid(c,s.width,s.height,m.project()!,p.view,true)}/>
   </View>;
 }
 
@@ -91,14 +102,14 @@ function Handle(p:{id:string;name:string;left:number;right?:boolean;moving:boole
 }
 
 function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)=>void;
-  snap:boolean;panel:boolean;layout:number;sourcePeaks?:SourcePeaks|null}) {
+  snap:boolean;panel:boolean;layout:number;view:TimeView;sourcePeaks?:SourcePeaks|null}) {
   const m=p.m, t=()=>p.t, project=()=>m.project()!;
   const selected=()=>m.current()?.id===t().id;
   const active=()=>!t().mute && (t().solo || !m.tracks().some(k=>k.solo));
   const color=()=>tint(t().instrument);
   const wav=()=>t().instrument==="wav";
   const span=computed(()=>clipSpan(project(),t(),m.currentBounce()?m.report():null));
-  const drag=clipDrag(m,t,span,()=>p.snap,()=>p.layout,()=>p.panel);
+  const drag=clipDrag(m,t,span,()=>p.snap,()=>p.layout,()=>p.panel,()=>p.view);
   const laneWidth=signal(0);
   const source=computed(()=>{
     if(!wav() || !selected() || !active() || !p.sourcePeaks || m.locked() || m.starting() ||
@@ -107,7 +118,7 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
     const marker=!report && !s.previewUrl && !s.exportPath && !s.exportId;
     if(!marker && (!m.currentBounce() || !report || !report.tracks.some(k=>k.id===t().id && k.active!==false))) return null;
     const measured=sourceDisplay(p.sourcePeaks,t(),r,marker);
-    return measured && laneWidth()*measured.frames/r.total>=minClipWidth?measured:null;
+    return measured && axis(p.view,laneWidth()).visible(r.start,measured.frames)>=minClipWidth?measured:null;
   });
   const ghost=()=>drag.frame()??0;
   const ghostText=()=>{
@@ -178,23 +189,25 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
       style={{flex:1,cursor:drag.cursor()}}
       hoverStyle={{backgroundColor:"#ffffff09"}}>
       <Canvas style={{...fill,pointerEvents:"none",opacity:drag.frame()!==null ? .35 : active()?1:.4}} draw={(c,s)=>{
-        const w=s.width, h=s.height, r=span(), fg=color(), left=w*r.start/r.total;
-        const width=w*(r.count??0)/r.total;
+        const w=s.width, h=s.height, r=span(), fg=color(), v=p.view, a=axis(v,w);
+        const left=a.x(r.start), width=a.span(r.count??0);
+        const origin=Math.max(left,0), shown=a.visible(r.start,r.count??0);
         const top=5, bottom=h-5, area=bottom-top;
-        grid(c,w,h,project());
-        const wave=source();
+        grid(c,w,h,project(),v);
+        const wave=source(), inView=r.start>=v.first && r.start<v.end;
         if(wav() && (r.outside || !width || width<1)) {
-          const x=Math.min(w-1,Math.floor(left));
+          if(!inView && !wave && !(r.outside && v.scale===1)) return;
+          const x=Math.max(0,Math.min(w-1,Math.floor(left)));
           // No report: keep the same single draggable marker. This optional
           // unboxed waveform is only a source reading, not a rendered clip.
           if(wave) {
             c.fillStyle=fg;
-            paintSource(c,wave.bins,left,w*wave.frames/r.total,top+24,bottom-3,1,0);
+            paintSource(c,wave.bins,left,a.span(wave.frames),top+24,bottom-3,1,0);
           }
-          const hint=wave?"Dạng sóng nguồn · "+seconds(r.start)+" · Kéo vạch để đặt":
+          const hint=wave?"Dạng sóng nguồn · "+seconds(r.start)+(inView?" · Kéo vạch để đặt":"") :
             r.outside?"Ngoài bản phối  ·  "+seconds(r.start):r.count===null?
             "Vào "+seconds(r.start)+"  ·  Dựng thử để xem độ dài":seconds(r.start)+"  ·  "+seconds(r.count);
-          if(!r.outside) {
+          if(inView) {
             c.fillStyle=fg; c.fillRect(x,top,1,area);
             c.fillRect(x<w/2?x:x-6,top,7,5);
           }
@@ -205,42 +218,44 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
         }
         // Widths are the rendered intervals, including a sub-pixel marker
         // above for clips shorter than a display pixel. Never pad a short clip.
-        c.save(); c.beginPath(); c.rect(left,top,width,area); c.clip();
+        if(!shown) return;
+        c.save(); c.beginPath(); c.rect(origin,top,shown,area); c.clip();
         c.fillStyle=fg+(selected()?"43":"28"); c.fillRect(left,top,width,area);
         c.fillStyle=fg+(selected()?"ee":"65"); c.fillRect(left,top,width,21);
         c.fillStyle=selected()?"#18171c":ink; c.font="600 12px sans-serif";
-        const caption=!wave?"":width>=320?"Dạng sóng nguồn · trước hiệu ứng":width>=217?"Dạng sóng nguồn":"";
+        const caption=!wave?"":shown>=320?"Dạng sóng nguồn · trước hiệu ứng":shown>=217?"Dạng sóng nguồn":"";
         if(caption) {
           c.font="550 11px sans-serif"; c.textAlign="right";
-          c.fillText(caption,left+width-10,top+15);
+          c.fillText(caption,origin+shown-10,top+15);
           c.textAlign="left"; c.font="600 12px sans-serif";
           c.save(); c.beginPath();
-          c.rect(left+9,top,width-18-(width>=320?197:105),21); c.clip();
-          c.fillText(t().name+"   ·   WAV",left+9,top+15);
+          c.rect(origin+9,top,shown-18-(shown>=320?197:105),21); c.clip();
+          c.fillText(t().name+"   ·   WAV",origin+9,top+15);
           c.restore();
-        } else if(width>62) c.fillText(t().name+"   ·   "+(wav()?"WAV":"Synth"),left+9,top+15);
+        } else if(shown>62) c.fillText(t().name+"   ·   "+(wav()?"WAV":"Synth"),origin+9,top+15);
         if(wav()) {
           c.fillStyle=fg;
           if(wave) {
             const handles=drag.handles();
-            paintSource(c,wave.bins,left,width,top+24,bottom-(width>85?20:3),
-              handles?handleWidth:0,handles?.right!=null?handleWidth:0);
+            paintSource(c,wave.bins,left,width,top+24,bottom-(shown>85?20:3),
+              handles && handles.left>=0?handleWidth:0,handles?.right!=null?handleWidth:0);
           }
-          if(width>85) {
+          if(shown>85) {
             c.font="550 12px sans-serif";
-            c.fillText(seconds(r.start)+"   →   "+seconds(r.start+r.count!),left+10,
-              wave?bottom-6:top+area/2+14,width-20);
+            c.fillText(seconds(r.start)+"   →   "+seconds(r.start+r.count!),origin+10,
+              wave?bottom-6:top+area/2+14,shown-20);
           }
         } else {
           // These fixed-width marks denote onsets, NOT note lengths or
           // amplitudes. Drums use the four instrument lanes, pitches use MIDI.
           const drum=t().instrument==="drums";
           const lo=drum?0:t().instrument==="bass"?29:53, hi=drum?3:lo+23;
-          const mark=Math.max(1,Math.min(drum?7:15,w/project().bars/15));
+          const mark=Math.max(1,Math.min(drum?7:15,a.whole/project().bars/15));
           const y0=top+30, range=bottom-y0-10;
           c.fillStyle=fg;
           for(const e of events()) {
-            const x=Math.floor(w*e.frame/r.total), y=Math.round(y0+(hi-e.note)/(hi-lo)*range);
+            if(e.frame<v.first || e.frame>=v.end) continue;
+            const x=Math.floor(a.x(e.frame)), y=Math.round(y0+(hi-e.note)/(hi-lo)*range);
             c.fillRect(x,y,mark,drum?5:4);
           }
         }
@@ -248,8 +263,10 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
         c.strokeRect(left+.5,top+.5,width-1,area-1); c.restore();
       }}/>
       <If when={!!drag.handles()}>
-        <Handle id={t().id} name={t().name} left={drag.handles()!.left}
-          moving={drag.frame()!==null} down={e=>drag.grip(e,"left")}/>
+        <If when={drag.handles()!.left>=0}>
+          <Handle id={t().id} name={t().name} left={drag.handles()!.left}
+            moving={drag.frame()!==null} down={e=>drag.grip(e,"left")}/>
+        </If>
         <If when={drag.handles()!.right!==null}>
           <Handle id={t().id} name={t().name} right left={drag.handles()!.right!-handleWidth}
             moving={drag.frame()!==null} down={e=>drag.grip(e,"right")}/>
@@ -258,14 +275,14 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
       <If when={drag.frame()!==null}>
         <Canvas style={{...fill,pointerEvents:"none"}} draw={(c,s)=>{
           const start=ghost(), length=drag.cut()?.count??ghostCount(project(),t(),m.currentBounce()?m.report():null,start);
-          const x=Math.min(s.width-1,Math.floor(s.width*start/span().total));
-          const w=s.width*(length??0)/span().total;
+          const a=axis(p.view,s.width), x=a.x(start), w=a.span(length??0);
           if(w>=1) {
             c.fillStyle="#e790be45"; c.fillRect(x,5,w,s.height-10);
             c.strokeStyle=tint("wav"); c.strokeRect(x+.5,5.5,w-1,s.height-11);
           }
-          const edge=drag.side()==="right"?Math.min(s.width-1,x+w):x;
-          c.fillStyle=ink; c.fillRect(edge,3,1,s.height-6);
+          const edge=drag.side()==="right"?x+w:x;
+          if(edge<0 || edge>s.width) return;
+          c.fillStyle=ink; c.fillRect(Math.min(s.width-1,Math.floor(edge)),3,1,s.height-6);
         }}/>
         <Text testID={"ghost-"+t().id} style={{position:"absolute",left:10,top:10,pointerEvents:"none",
           ...mono,color:ink,backgroundColor:"#311e30",paddingHorizontal:8,paddingVertical:4,borderRadius:4}}>
@@ -278,8 +295,9 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
 
 // This overview always shows the measured master, never a source clip.
 // A separate Mixer view retains the authenticated, stereo sample zoom.
-function Overview(p:{m:Session;mixer:()=>void}) {
+function Overview(p:{m:Session;mixer:()=>void;nav:Navigation}) {
   const m=p.m;
+  let width=0;
   const peaks=()=>{
     const report=m.report();
     return m.currentBounce() && report?.frames===total(m.project()!) && report.peaks?.length===96?report.peaks:[];
@@ -299,22 +317,30 @@ function Overview(p:{m:Session;mixer:()=>void}) {
       <Text style={{...mono,color:soft,fontSize:11}}>{"Giảm đều "+(m.report()?.reductionDb.toFixed(1)??"—")+" dB"}</Text>
     </Button>
     <View style={{flex:1,justifyContent:"center"}}>
-      <Canvas testID="overview" style={fill}
+      <Canvas testID="overview" style={{...fill,cursor:p.nav.view().scale>1?"pointer":"default"}}
+        onLayout={e=>{width=e.bounds.size.width;}}
+        onPress={e=>{const v=p.nav.view(); if(v.scale>1 && width>0) p.nav.go(arrangeSeek(e.position.x,width,v.total));}}
         accessibilityLabel={peaks().length?"Đỉnh mẫu đo trên toàn bản phối":"Chưa có dạng sóng"}
         draw={(c,s)=>{
-          grid(c,s.width,s.height,m.project()!);
+          const v=p.nav.view();
+          grid(c,s.width,s.height,m.project()!,timeView(v.total));
           const bins=peaks();
-          if(!bins.length) return;
-          const stride=s.width/bins.length;
+          const stride=s.width/(bins.length||1);
           c.fillStyle=green;
           for(let i=0;i<bins.length;i++) {
             const amp=Math.min(1,Math.max(0,bins[i]))*(s.height/2-6);
             if(amp) c.fillRect(i*stride,s.height/2-amp,Math.max(1,stride-1),amp*2);
           }
+          if(v.scale>1) {
+            const left=v.first*s.width/v.total, right=v.end*s.width/v.total;
+            c.fillStyle="#00000064"; c.fillRect(0,0,left,s.height); c.fillRect(right,0,s.width-right,s.height);
+            c.strokeStyle=accent; c.lineWidth=1;
+            c.strokeRect(left+.5,.5,right-left-1,s.height-1);
+          }
         }}/>
       <If when={peaks().length===0}>
-        <Text style={{fontSize:13,color:soft,textAlign:"center"}}>
-          {m.running()?"Đang dựng âm thanh…":"Dựng thử để xem dạng sóng và nghe bản phối."}
+        <Text style={{fontSize:13,color:soft,textAlign:"center",pointerEvents:"none"}}>
+          {m.running()?"Đang dựng âm thanh…":p.nav.view().scale>1?"Nhấn để chuyển khung nhìn":"Dựng thử để xem dạng sóng và nghe bản phối."}
         </Text>
       </If>
     </View>
@@ -353,28 +379,23 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
   snap:boolean;toggleSnap:()=>void;panel:boolean;sourcePeaks?:SourcePeaks|null}) {
   const m=p.m, viewport=signal(400), layout=signal(0);
   const invalidate=()=>layout.update(i=>i+1);
-  const height=()=>Math.max(81,Math.min(148,Math.floor((viewport()-34)/Math.max(4,m.tracks().length))));
+  const nav=navigation(m,()=>p.sourcePeaks,invalidate);
+  const height=()=>Math.max(81,Math.min(148,Math.floor(viewport()/Math.max(4,m.tracks().length))));
   return <View testID="arrangement" style={{flex:1}} onLayout={invalidate}
     onKeyDown={e=>{if(e.key==="Escape") invalidate();}}
     onTouchStartCapture={e=>{if(e.touches.length>1) invalidate();}}>
     <View style={{maxHeight:144}}><Scroll><ClipWarning m={m}/></Scroll></View>
     <View style={{flex:1}}>
-      <Ruler m={m} add={p.add} snap={p.snap} toggleSnap={p.toggleSnap}/>
+      <Ruler m={m} add={p.add} snap={p.snap} toggleSnap={p.toggleSnap} view={nav.view()}/>
       <Scroll testID="lane-scroll" style={{flex:1}} onLayout={e=>viewport.set(e.bounds.size.height)} onScroll={invalidate}>
         <Each of={m.tracks()} key={t=>t.id}>{(t,i)=>
           <Lane m={m} t={t()} index={i()} height={height()} choose={p.choose} panel={p.panel}
-            snap={p.snap} layout={layout()} sourcePeaks={p.sourcePeaks}/>
+            snap={p.snap} layout={layout()} sourcePeaks={p.sourcePeaks} view={nav.view()}/>
         }</Each>
-        <View style={{...row,height:34,paddingHorizontal:13,gap:13}}>
-          <Text style={{fontSize:11,color:soft,width:header-13}}>M · Tắt tiếng      S · Solo</Text>
-          <Text style={{fontSize:11,color:soft,flex:1,numberOfLines:1}}>
-            {(m.preview()?"Nhấn thước để tua. ":"")+(m.tracks().some(t=>t.instrument==="wav")?
-              "Kéo vạch hoặc thân WAV để di chuyển, kéo tay nắm để cắt.":"Dấu trên kênh Synth là thời điểm bắt đầu nốt.")}
-          </Text>
-        </View>
       </Scroll>
-      <Overview m={m} mixer={p.mixer}/>
-      <Playhead m={m}/>
+      <ZoomBar nav={nav} m={m} width={header}/>
+      <Overview m={m} mixer={p.mixer} nav={nav}/>
+      <Playhead m={m} view={nav.view()}/>
     </View>
   </View>;
 }

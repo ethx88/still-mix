@@ -1,4 +1,4 @@
-# Stillmix 0.1.22 · bản thử NSH
+# Stillmix 0.1.24 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -19,7 +19,11 @@ Chỉ chọn một thư mục dự án bạn muốn Stillmix đọc/ghi, không 
 
 ## Dạng sóng nguồn trên timeline
 
-Chọn một clip WAV đang hoạt động và bấm **Đọc dạng sóng nguồn** ở bảng bên phải. App đọc các đỉnh PCM thật của phần đang đặt trong bản phối, trước đổi tần số và các hiệu ứng. Đây không phải mức âm lượng sau mix. Không cần dựng thử để xem dạng sóng; nếu chưa dựng thì vùng này chỉ hiển thị và vạch bắt đầu vẫn là điểm kéo. Bản đầu chỉ đọc một clip chọn, phần có mẫu tối đa 16 giây. Chọn hoặc tua tự nó không quét âm thanh, không đổi tệp nguồn hay bản phối.
+Chọn một clip WAV đang hoạt động và bấm **Đọc dạng sóng nguồn** ở bảng bên phải. App đọc các đỉnh PCM thật của phần đang đặt trong bản phối, trước đổi tần số và các hiệu ứng. Đây không phải mức âm lượng sau mix. Không cần dựng thử để xem dạng sóng; nếu chưa dựng thì vùng này chỉ hiển thị và vạch bắt đầu vẫn là điểm kéo. Chỉ đọc một clip chọn, phần có mẫu tối đa 40 giây. Chọn hoặc tua tự nó không quét âm thanh, không đổi tệp nguồn hay bản phối.
+
+## Phóng dòng thời gian
+
+Bấm **Vừa clip** để phóng quanh clip WAV đã biết độ dài, hoặc **Mốc WAV** để tới vị trí đã đặt của clip. Có thể thu/phóng, dịch nửa khung, nhấn tổng quan để tới một mốc, hoặc bấm **Cả bài** để trở về. Cách nhìn mới không dời clip, không thay bản phối. Tay nắm chỉ hiện ở mép cắt thật, không ở mép nhìn.
 
 ## Độ dài bản phối
 

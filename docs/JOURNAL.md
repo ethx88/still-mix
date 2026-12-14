@@ -116,3 +116,11 @@
 - Trên timeline, chọn WAV đang hoạt động và bấm Đọc dạng sóng nguồn. Dùng đỉnh biên độ lớn nhất giữa các kênh PCM gốc, không trộn hai kênh để tránh mất xung lệch pha, trước đổi tần số, gain, fade và hiệu ứng. Tối đa 96 cột cho phần clip có mẫu, dài không quá 16 giây. Không dựng âm thanh chỉ để vẽ và không cho kéo mép từ vùng chỉ đọc.
 - Tách việc đọc khỏi nghe thử/xuất và không thực hiện trong lần tải trạng thái. Thay tệp cùng tên mất số đo cũ; thay vị trí hoặc gain có thể giữ số đo nếu cùng nguồn và đúng phần mẫu. Giao diện chỉ vẽ clip đang chọn và bỏ dữ liệu cũ khi chỉnh mép. Không thay engine, báo cáo dựng, file WAV hoặc quyền MCP.
 - Kiểm qua HTTP thật ở 44,1 và 96 kHz: xung ngay ngoài mép cắt không xuất hiện, xung lệch pha còn nguyên; bản nghe thử và nguồn giữ từng byte. Kiểm kết quả đến muộn khi thay tệp cùng revision và khi đã chọn clip khác. Chưa thử trên macOS.
+
+## 14/12/2026 · 0.1.23, phóng dòng thời gian
+- Phóng quanh clip WAV đã chọn bằng Vừa clip, về lại bằng Cả bài; có nút thu/phóng, dịch nửa khung và nhấn tổng quan để tới mốc. Dùng cùng đồng hồ mẫu cho thước, đầu phát, hình clip và cắt. Chỉ mép thật mới hiện tay nắm; đổi vùng xem giữa lượt kéo hủy thao tác. Không cần dựng lại hay lưu dự án để phóng.
+- Đã thử NSH Linux với WAV 200 ms trong bản phối 64 ô nhịp ở 96 BPM. Ở cửa sổ 1024 × 660, độ rộng clip từ 0,69 lên khoảng 178 điểm khi phóng quanh clip. Bài thật qua dịch vụ kiểm tua tới khoảng 42,144 giây, cắt một lần và hoàn tác được. Số đo là độ rộng hiển thị headless, không phải độ trễ phát trên Mac. Chưa thử macOS.
+
+## 14/12/2026 · 0.1.24, đọc dạng sóng cho clip dài hơn
+- Dạng sóng nguồn hỗ trợ phần clip đang đặt dài đến 40 giây. Đọc đỉnh theo mẫu PCM 16/24/32-bit đã lưu rồi chuẩn hóa một giá trị mỗi khối; không bỏ mẫu và không đổi bộ trộn, xuất, quyền MCP hay timeout 5 giây. Vẫn đọc theo yêu cầu cho một clip, không quét khi cập nhật trạng thái. Nếu có lượt dựng hoặc xuất mới, dừng lượt đọc dạng sóng.
+- Đo qua HTTP thật trên Linux với stereo 96 kHz/24-bit tổng hợp dài 40 giây: 5 lượt, trung vị 1,12 giây và chậm nhất 1,55 giây trong ca này. Chọn 40 giây thay vì 60 với khoảng đệm cho mức tải thay đổi. Không suy ra tốc độ nghe, phát thời gian thực hoặc máy macOS.
