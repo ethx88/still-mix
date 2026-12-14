@@ -183,4 +183,53 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
   await app.press("id:bars-up");
   await app.waitFor("Chưa có bản nghe thử cho r20");
   expect(app.enabled("id:redo")).toBe(false);
+
+  // A real mono sine, trimmed to 100 ms, hard-panned through the engine.
+  // 12,000/32,768 at -6 dB stem, -3 dB master: -17.7 dBFS on one side
+  // and exact digital silence on the other. All padding is silent too.
+  await app.press("id:wav-position");
+  await app.press("id:bars-edit");
+  await app.type("id:bars-input","1");
+  await app.press("id:bars-apply");
+  await app.waitFor("Chưa có bản nghe thử cho r21");
+  await app.press("id:solo-"+edits()[6].trackId);
+  await app.waitFor("Chưa có bản nghe thử cho r22");
+  await app.drag("label:Trái / phải",{x:-220});
+  await app.waitFor("Chưa có bản nghe thử cho r23");
+  expect(edits().at(-1).changes.pan).toBe(-1);
+  await app.press("id:preview");
+  await app.waitFor("id:wave-250",{timeout:45000});
+  expect(app.layout("id:mix-reduction")?.clipped).toBe(false);
+  await app.press("id:wave-250");
+  await app.waitFor("0,000 – 0,250 s");
+  expect(app.texts()).toContain("L -17.7   R −∞ dBFS");
+  for(const id of ["wave-250","wave-all","wave-next","wave-window","wave-stereo"]) {
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  }
+  await app.press("id:wave-next");
+  await app.waitFor("0,250 – 0,500 s");
+  expect(app.texts()).toContain("L −∞   R −∞ dBFS");
+  await app.press("id:wave-prev");
+  await app.waitFor("0,000 – 0,250 s");
+  expect(app.texts()).toContain("L -17.7   R −∞ dBFS");
+  await app.press("id:wave-all");
+  const width=app.layout("id:wave")!.width;
+  await app.press("id:wave",{position:{x:width-2,y:42}});
+  await app.press("id:wave-500");
+  await app.waitFor("2,000 – 2,500 s");
+  expect(app.enabled("id:wave-next")).toBe(false);
+  expect(app.texts()).toContain("L −∞   R −∞ dBFS");
+  const ranges=()=>app.requests().filter(q=>q.url.includes("/media/")).map(q=>q.headers.range??q.headers.Range);
+  expect(ranges().at(-1)).toBe("bytes=576044-720043");
+  await app.drag("label:Trái / phải",{x:220});
+  await app.waitFor("Chưa có bản nghe thử cho r24");
+  expect(edits().at(-1).changes.pan).toBe(1);
+  expect(app.shows("id:wave-window")).toBe(false);
+  expect(app.shows("id:wave-250")).toBe(false);
+  await app.press("id:preview");
+  await app.waitFor("id:wave-250",{timeout:45000});
+  await app.press("id:wave-250");
+  await app.waitFor("0,000 – 0,250 s");
+  expect(ranges().slice(-2)).toEqual(["bytes=0-43","bytes=44-72043"]);
+  expect(app.texts()).toContain("L −∞   R -17.7 dBFS");
 });

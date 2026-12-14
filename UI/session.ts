@@ -1,6 +1,7 @@
 import { AudioPlayer, Clipboard, cleanup, signal } from "nsh";
 import { bridgePort, bridgeToken } from "./connection";
 import { mixHistory, type MixCommand } from "./history";
+import { waveZoom } from "./wave";
 
 export type Track = {
   id:string; name:string; instrument:string; gainDb:number; pan:number;
@@ -10,7 +11,7 @@ export type Track = {
 export type Project = { name:string; bpm:number; bars:number; masterDb:number; tracks:Track[] };
 type TrimDraft = {baseIn:number; baseOut:number; inText?:string; outText?:string};
 type Report = {
-  duration:number; sampleRate:number; channels:number; bits:number;
+  frames:number; duration:number; sampleRate:number; channels:number; bits:number;
   peakDb:number|null; peaks:number[]; overSamples:number; clippedSamples:number; reductionDb:number;
   tracks:{id:string; peakDb:number|null; sourceSampleRate?:number; convertedFrames?:number}[];
 };
@@ -66,7 +67,7 @@ export function session() {
   const duration=()=>report()?.duration ?? 240*(project()?.bars || 0)/(project()?.bpm || 96);
   const running=()=>state()?.job.state==="running";
   const locked=()=>pending() || running() || offline() || !state();
-  const history=mixHistory();
+  const history=mixHistory(), zoom=waveZoom();
   const canUndo=()=>!locked() && !starting() && history.has("undo");
   const canRedo=()=>!locked() && !starting() && history.has("redo");
   const canRender=()=>!locked() && tracks().length>0;
@@ -140,6 +141,7 @@ export function session() {
     }
     state.set(next);
     offline.set(false);
+    zoom.follow(running()?null:preview(),next.revision,next.report);
     if(!tracks().some(t=>t.id===selected())) selected.set(tracks()[0]?.id || "");
     if(next.job.state==="error") problem.set(errorText(next.job.message||"Không dựng được âm thanh."));
   }
@@ -160,7 +162,7 @@ export function session() {
          JSON.stringify(next.inputs)!==JSON.stringify(state()?.inputs)) apply(next);
     } catch(e) {
       if(ticket!==serial || disposed) return;
-      stop(); offline.set(true); problem.set(errorText(e));
+      stop(); zoom.follow(null,0); offline.set(true); problem.set(errorText(e));
     } finally { if(ticket===serial) schedule(); }
   }
   async function run(path:string, params:object={}, command?:MixCommand) {
@@ -180,8 +182,8 @@ export function session() {
       if(disposed) return false;
       if(e instanceof Conflict) {
         try { apply(await request("state")); }
-        catch { stop(); offline.set(true); }
-      } else if(path==="state") { stop(); offline.set(true); }
+        catch { stop(); zoom.follow(null,0); offline.set(true); }
+      } else if(path==="state") { stop(); zoom.follow(null,0); offline.set(true); }
       problem.set(errorText(e));
       return false;
     } finally {
@@ -205,9 +207,9 @@ export function session() {
     }
     catch { problem.set("Không sao chép được đường dẫn."); }
   }
-  cleanup(()=>{ disposed=true; ++serial; clearTimeout(timer); stop(); });
+  cleanup(()=>{ disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
-  return {state,project,tracks,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
+  return {state,project,tracks,zoom,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
     running,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

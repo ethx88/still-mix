@@ -1,5 +1,6 @@
 import { expect, open, test, type OpenOptions, type StubRequest } from "nsh/test";
 import { bridgePort } from "./connection";
+import { seekFrame, stereoPeaks, validHeader, waveZoom } from "./wave";
 
 const host="http://127.0.0.1:"+bridgePort;
 function project() {
@@ -645,19 +646,25 @@ test("history: compact toolbar, confirmed changes only, exact inverse, redo then
 test("history: WAV trim endpoints stay paired and absent frame fields restore to zero",async()=>{
   const app=await fixture(withStem());
   const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  // A recorded POST is not an acknowledgement. Wait for each exact
+  // revision and the single writer to unlock before the next gesture.
+  const commit=async(id:string,revision:number)=>{
+    await app.press("id:"+id);
+    await app.waitUntil(()=>app.shows("Chưa có bản nghe thử cho r"+revision) && app.enabled("id:refresh"));
+  };
   await app.press("id:select-stem");
-  await app.press("id:start-later");
+  await commit("start-later",8);
   await app.press("id:wav-trim");
   await app.type("id:trim-out","0.125");
   expect(edits().length).toBe(1);
-  await app.press("id:trim-save");
-  await app.press("id:undo");
+  await commit("trim-save",9);
+  await commit("undo",10);
   expect(edits()[2]).toEqual({revision:9,trackId:"stem",changes:{trimInFrame:0,trimOutFrame:0}});
   expect(app.value("id:trim-out")).toBe("");
-  await app.press("id:undo");
+  await commit("undo",11);
   expect(edits()[3]).toEqual({revision:10,trackId:"stem",changes:{startFrame:0}});
-  await app.press("id:redo");
-  await app.press("id:redo");
+  await commit("redo",12);
+  await commit("redo",13);
   expect(edits()[5]).toEqual({revision:12,trackId:"stem",changes:{trimInFrame:0,trimOutFrame:6000}});
   expect(app.value("id:trim-out")).toBe("0,125");
 });
@@ -798,4 +805,168 @@ test("history: render locks both buttons and a successful undo invalidates playi
   expect(app.enabled("id:undo")).toBe(false);
   expect(app.enabled("id:redo")).toBe(true);
   expect(app.shows("96 BPM")).toBe(true);
+});
+
+// Synthetic bridge capabilities, never the session's own preview or API key.
+const waveUrl=(revision=7,token="b")=>host+"/media/Stillmix-preview-r"+revision+"-aaaaaaaaaaaa.wav?token="+token.repeat(64);
+const waveReport={frames:480_000,duration:10,sampleRate:48_000,channels:2,bits:24,peaks:Array(96).fill(.125),
+  peakDb:-18,prePeakDb:-18,overSamples:0,clippedSamples:0,reductionDb:0,tracks:[]};
+function header() {
+  const b=new Uint8Array(44), v=new DataView(b.buffer);
+  const put=(i:number,tag:string)=>{for(const c of tag) b[i++]=c.charCodeAt(0);};
+  put(0,"RIFF"); v.setUint32(4,2_880_036,true); put(8,"WAVEfmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,2,true);
+  v.setUint32(24,48_000,true); v.setUint32(28,288_000,true); v.setUint16(32,6,true);
+  v.setUint16(34,24,true); put(36,"data"); v.setUint32(40,2_880_000,true);
+  return b;
+}
+
+test("wave zoom accepts only the current preview and canonical PCM24 RIFF layout",()=>{
+  const z=waveZoom();
+  for(const url of [null,waveUrl(6),waveUrl().replace("/media/","/api/"),waveUrl()+"x",
+    waveUrl().replace("127.0.0.1","localhost"),waveUrl().replace("preview","export")]) {
+    z.follow(url,7,waveReport);
+    expect(z.available()).toBe(false);
+  }
+  for(const patch of [{duration:9},{sampleRate:44_100},{channels:1},{bits:16},{frames:0},{peaks:[]}]) {
+    z.follow(waveUrl(),7,{...waveReport,...patch});
+    expect(z.available()).toBe(false);
+  }
+  z.follow(waveUrl(),7,waveReport);
+  expect(z.available()).toBe(true);
+  expect(validHeader(header(),480_000)).toBe(true);
+  expect(validHeader(header(),479_999)).toBe(false);
+  expect(validHeader(header().slice(0,43),480_000)).toBe(false);
+  for(let i=0;i<44;i++) {
+    const b=header(); b[i]^=1;
+    expect(validHeader(b,480_000)).toBe(false);
+  }
+});
+
+test("wave zoom bins include both ends of all 192 cells and preserve signed left/right extrema",async()=>{
+  for(const count of [12_000,24_000] as const) {
+    const buf=new Uint8Array(count*6+2).subarray(1,-1);
+    const left:number[]=[],right:number[]=[];
+    const put=(i:number,n:number)=>{buf[i]=n&255;buf[i+1]=(n>>8)&255;buf[i+2]=(n>>16)&255;};
+    for(let k=0;k<192;k++) {
+      const a=Math.ceil(k*count/192), b=Math.ceil((k+1)*count/192)-1;
+      const l=k===0?-8_388_608:(k%2===0?1:-1)*(k+1000);
+      const r=k===191?8_388_607:(k%2===0?-1:1)*(2000-k);
+      put(6*a,l); put(6*b+3,r);
+      left.push(Math.abs(l)/8_388_608); right.push(Math.abs(r)/8_388_608);
+    }
+    const result=await stereoPeaks(buf,()=>true);
+    expect(result.left).toEqual(left); expect(result.right).toEqual(right);
+    const area={first:256*48_000-count,count};
+    expect(seekFrame(area,-1,600)).toBe(area.first);
+    expect(seekFrame(area,300,600)).toBe(area.first+count/2);
+    expect(seekFrame(area,600,600)).toBe(12_287_999);
+  }
+  await expect(stereoPeaks(new Uint8Array(71_999),()=>true)).rejects.toThrow();
+  let current=true;
+  setTimeout(()=>{current=false;},0);
+  await expect(stereoPeaks(new Uint8Array(144_000),()=>current)).rejects.toThrow();
+});
+
+// NSH's network stubs send text/JSON only. For binary edge cases supply a
+// synthetic Response directly to the helper; live.test and blank.test also
+// exercise the real native fetch/HTTP path with freshly rendered fixtures.
+function partial(url:string,range:string,defect="") {
+  const [first,last]=range.slice(6).split("-").map(Number);
+  const n=last-first+1, data=first===0?header():new Uint8Array(n);
+  const response=new Response(defect==="short"?data.subarray(1):defect==="long"?new Uint8Array(n+1):data,{
+    status:defect==="status"?200:206,headers:{
+      "Content-Type":defect==="type"?"text/plain":"audio/wav",
+      "Content-Length":String(defect==="length"?n+1:n),
+      "Content-Range":"bytes "+(defect==="offset"?first+1:first)+"-"+last+"/"+(defect==="size"?2_880_043:2_880_044)
+    }});
+  Object.defineProperty(response,"url",{value:defect==="url"?url+"x":url});
+  return response;
+}
+async function until(done:()=>boolean) {
+  const limit=Date.now()+3000;
+  while(!done() && Date.now()<limit) await new Promise<void>(resolve=>setTimeout(resolve,1));
+  expect(done()).toBe(true);
+}
+test("wave zoom rejects a full response, wrong URL, range, total, content type or byte count",async()=>{
+  const original=globalThis.fetch, z=waveZoom();
+  try {
+    z.follow(waveUrl(),7,waveReport);
+    for(const defect of ["status","url","offset","size","length","type","short","long"]) {
+      globalThis.fetch=async(url,init)=>{
+        const range=new Headers(init?.headers).get("range")!;
+        return partial(String(url),range,range==="bytes=0-43"?"":defect);
+      };
+      z.show(12_000,0);
+      await until(()=>!z.loading());
+      expect(z.failed()).toBe(true);
+      expect(z.detail()).toBeNull();
+    }
+  } finally {z.clear(); globalThis.fetch=original;}
+});
+
+test("wave zoom holds one range at a time, coalesces requests and drops revoked replies",async()=>{
+  const original=globalThis.fetch, z=waveZoom(), requests:string[]=[];
+  const replies:(()=>void)[]=[];
+  try {
+    globalThis.fetch=(url,init)=>new Promise<Response>(resolve=>{
+      const range=new Headers(init?.headers).get("range")!;
+      requests.push(range);
+      replies.push(()=>resolve(partial(String(url),range)));
+    });
+    z.follow(waveUrl(),7,waveReport);
+    z.show(12_000,0); replies.shift()!();
+    await until(()=>requests.length===2);
+    for(let i=0;i<10;i++) z.move(1);
+    z.show(24_000,9.99);
+    expect(requests).toEqual(["bytes=0-43","bytes=44-72043"]);
+    replies.shift()!();
+    await until(()=>requests.length===3);
+    expect(requests[2]).toBe("bytes=2736044-2880043");
+    expect(z.detail()).toBeNull();
+    replies.shift()!();
+    await until(()=>!z.loading());
+    expect(z.detail()?.first).toBe(456_000);
+    expect(z.detail()?.count).toBe(24_000);
+    expect(z.hasNext()).toBe(false);
+    z.move(-1);
+    expect(requests.length).toBe(4);
+    z.follow(waveUrl(7,"c"),7,waveReport); // Same revision, different preview.
+    expect(z.detail()).toBeNull();
+    z.show(12_000,0);
+    expect(requests.length).toBe(4);
+    replies.shift()!();
+    await until(()=>requests.length===5);
+    expect(requests[4]).toBe("bytes=0-43");
+    z.follow(null,8); // External edit while the replacement header is pending.
+    replies.shift()!();
+    await new Promise<void>(resolve=>setTimeout(resolve,10));
+    expect(requests.length).toBe(5);
+    expect(z.available()).toBe(false);
+    expect(z.detail()).toBeNull();
+    expect(z.failed()).toBe(false);
+  } finally {z.clear(); globalThis.fetch=original;}
+});
+
+test("wave zoom failure leaves the overview seekable and an external revision clears the controls",async()=>{
+  let revision=7;
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>({body:revision===7?{...state(),report:waveReport,previewUrl:waveUrl()}:{...state(),revision}}),
+    "GET */media/*":{status:416,body:"not available"}
+  }});
+  await app.waitFor("id:wave-250");
+  await app.press("id:wave-250");
+  await app.waitFor("Không đọc được chi tiết. Đang hiện tổng quan.");
+  expect(app.layout("id:wave-status")?.clipped).toBe(false);
+  expect(app.accessibility("id:wave-all")?.selected).toBe(true);
+  expect(app.shows("id:wave-window")).toBe(false);
+  expect(app.texts().some(t=>t.includes("token="))).toBe(false);
+  await app.press("id:wave");
+  expect(app.audio().some(a=>a.command==="seek" && Math.abs((a.position??0)-5)<.05)).toBe(true);
+  revision++;
+  await app.press("id:refresh");
+  await app.waitFor("Chưa có bản nghe thử cho r8");
+  expect(app.shows("id:wave-status")).toBe(false);
+  expect(app.shows("id:wave-250")).toBe(false);
+  expect(app.audio().at(-1)?.command).toBe("close");
 });

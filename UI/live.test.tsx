@@ -25,6 +25,29 @@ test("NSH → local API → mixer → preview transport and master export",async
   await app.press("id:preview");
   await app.waitFor("Dựng lại",{timeout:45000});
   expect(app.enabled("id:play")).toBe(true);
+  // Only an explicit zoom reads WAV bytes. The overview still uses the
+  // existing report, and inspection does not open the audio device.
+  const reads=()=>app.requests().filter(q=>q.url.includes("/media/"));
+  const ranges=()=>reads().map(q=>q.headers.range??q.headers.Range);
+  expect(reads().length).toBe(0);
+  await app.press("id:wave-250");
+  await app.waitFor("0,000 – 0,250 s");
+  expect(ranges()).toEqual(["bytes=0-43","bytes=44-72043"]);
+  expect(app.enabled("id:wave-prev")).toBe(false);
+  expect(app.audio().length).toBe(0);
+  await app.press("id:wave-next");
+  await app.waitFor("0,250 – 0,500 s");
+  expect(ranges().at(-1)).toBe("bytes=72044-144043");
+  await app.press("id:wave");
+  expect(app.audio().some(a=>a.command==="seek" && Math.abs((a.position??0)-.375)<.001)).toBe(true);
+  await app.press("id:wave-all");
+  await app.press("id:wave");
+  await app.press("id:wave-500");
+  await app.waitFor("id:wave-window");
+  expect(Math.abs(parseInt(ranges().at(-1)!.split("=")[1])-1368044)).toBeLessThan(2000);
+  expect(reads().length).toBe(4);
+  expect(reads().every(q=>q.method==="GET" && !Object.keys(q.headers).some(k=>k.toLowerCase()==="x-stillmix"))).toBe(true);
+  await app.press("id:wave-all");
   await app.press("id:play");
   await app.waitFor("Tạm dừng");
   const audio=app.audio();
