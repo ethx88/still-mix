@@ -10,7 +10,8 @@ const stamp=(frame:number)=>time(frame/48000)+","+String(Math.floor(frame/48)%10
 export const rangeText=(v:Pick<TimeView,"first"|"end">)=>stamp(v.first)+" – "+stamp(v.end);
 export const rangeFrames=(first:number,end:number)=>"Mẫu ["+first+", "+end+")";
 
-export function navigation(m:Session,source:()=>SourcePeaks|null|undefined,invalidate:()=>void) {
+export function navigation(m:Session,source:()=>SourcePeaks|null|undefined,invalidate:()=>void,
+  reveal:(id:string)=>void) {
   const total=computed(()=>{const p=m.project()!; return barFrame(p,p.bars);});
   const view=computed(()=>{
     const remembered=m.timelineView();
@@ -29,13 +30,17 @@ export function navigation(m:Session,source:()=>SourcePeaks|null|undefined,inval
     const row=source(), state=m.state();
     const marker=!!state && !state.report && !state.previewUrl && !state.exportPath && !state.exportId;
     const frames=span.count??(row && marker?sourceDisplay(row,t,span,true)?.frames:null)??null;
-    return {start:span.start,frames};
+    return {id:t.id,start:span.start,frames};
   });
   const center=()=>view().first+view().count/2;
   const player=()=>Math.round(m.position()*48_000);
   const focus=()=>{
     const t=target();
-    if(t) select(fitClip(total(),t.start,t.frames));
+    if(!t || t.id!==m.current()?.id) return;
+    select(fitClip(total(),t.start,t.frames));
+    // Fit is explicit. A vertical scroll can hide a clip even when the
+    // horizontal window is already correct and select() does nothing.
+    reveal(t.id);
   };
   const zoom=(step:number)=>{
     const t=target();

@@ -226,3 +226,73 @@ test("a trim superseded by zoom during the final GET sends no stale edit",async(
   expect(app.requests().map(q=>q.method)).toEqual(["GET","GET"]);
   expect(app.enabled("id:undo")).toBe(false);
 });
+
+const longLanes=()=>Array.from({length:11},(_,i)=>({...key,id:"wav"+i,name:"WAV "+i,file:"Inputs/"+i+".wav",startFrame:0}));
+const lanes="id:lane-scroll",fit="id:zoom-clip";
+test("12 tracks: fit a 250 ms clip off-screen in both axes, then fit again after scrolling without changing zoom",async()=>{
+  const air={...key,startFrame:12084000};
+  const current={...project,bpm:60,tracks:[...longLanes(),air]};
+  const app=await appWith({...state,project:current,sourcePeaks:{...sourcePeaks,frames:12000}});
+  await app.waitFor(region);
+  await app.scroll(lanes,2500);
+  await app.press("id:select-keys");
+  await app.press("id:nav-mix");
+  await app.press("id:nav-arrange");
+  await app.waitFor("Vừa clip");
+  expect(app.layout(region)?.clipped).toBe(false);
+  for(let i=0;i<2;i++) {
+    await app.scroll(lanes,-2500);
+    expect(app.layout(region)?.clipped).toBe(true);
+    expect(app.accessibility(region)?.label?.includes("Dạng sóng nguồn")).toBe(false);
+    await app.press(fit);
+    expect(app.layout(region)?.clipped).toBe(false);
+    expect(app.shows("256×")).toBe(true);
+    expect(app.shows("04:11,375 – 04:12,375")).toBe(true);
+    expect(app.accessibility(region)?.label).toContain("Dạng sóng nguồn");
+    expect(app.shows(left)).toBe(false);
+  }
+  await app.keyboard.press("up");
+  expect(app.accessibility(region)?.selected).toBe(true);
+  const y=app.layout(region)!.y;
+  await app.press(fit);
+  expect(app.layout(region)!.y).toBe(y);
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+  expect(app.audio()).toEqual([]);
+});
+
+test("marker fit reveals its own lane only on request, not for +/- or sync, and forgets removed IDs",async()=>{
+  const rows=[bass,...longLanes(),key];
+  let data={...state,project:{...project,tracks:rows}};
+  const app=await open("./main.tsx",{...small,network:{"GET */api/state":()=>({body:data})}});
+  await app.waitFor(region);
+  await app.scroll(lanes,2500);
+  await app.press("id:select-keys");
+  await app.scroll(lanes,-2500);
+  for(const id of ["zoom-in","zoom-out","refresh"]) {
+    await app.press("id:"+id);
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+    expect(app.layout(region)?.clipped).toBe(true);
+  }
+  expect(app.shows("Mốc WAV")).toBe(true);
+  await app.press(fit);
+  expect(app.shows("8×")).toBe(true);
+  expect(app.shows("00:30,000 – 00:50,000")).toBe(true);
+  expect(app.layout(region)?.clipped).toBe(false);
+  expect(app.accessibility(region)?.label).toContain("Chưa rõ độ dài");
+  await app.scroll(lanes,-2500);
+  data={...data,revision:8,project:{...project,tracks:rows.slice(0,-1)}};
+  await app.press("id:refresh");
+  await app.waitFor("Chưa có bản nghe thử cho r8");
+  expect(app.shows(region)).toBe(false);
+  expect(app.shows(fit)).toBe(false);
+  expect(app.accessibility("id:region-bass")?.selected).toBe(true);
+  expect(app.layout("id:region-bass")?.clipped).toBe(false);
+  await app.press("id:select-wav0");
+  const y=app.layout("id:region-wav0")!.y;
+  await app.press(fit);
+  expect(app.layout("id:region-wav0")!.y).toBe(y);
+  expect(app.shows("00:00,000 – 00:20,000")).toBe(true);
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+  expect(app.audio()).toEqual([]);
+});
+
