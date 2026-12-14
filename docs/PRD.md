@@ -45,6 +45,8 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Khi nguồn WAV đã xác minh bị ngắn đến mức điểm đầu cắt không còn mẫu, hiển thị cách sửa trước khi dựng. Phân biệt với âm lượng bằng 0, tắt kênh hoặc nằm ngoài bản phối. Không tự sửa cắt hay chặn xuất.
 
+- Hướng dẫn chỉnh clip rỗng phải chỉ rõ số kênh, kể cả khi trùng tên. Không gợi ý Bỏ cắt trên kênh đang chọn nếu đó không phải kênh có cảnh báo.
+
 ## Tiêu chí nghiệm thu
 1. Tạo dự án demo và nghe được bản mix thực. Khi giảm gain, đổi pan hoặc mute/solo, waveform hoặc các phép đo trên bản xuất phản ánh đúng thay đổi. Track không solo/mute hoạt động theo luật thống nhất.
 2. File xuất đọc được bằng công cụ độc lập; kiểm sample rate, bit depth, stereo, thời lượng, peak, và trạng thái khi render lỗi. Render lặp lại giữ kết quả trong kiểm thử xác định. Không thay dữ liệu nguồn.

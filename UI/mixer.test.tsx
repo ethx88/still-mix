@@ -1484,7 +1484,7 @@ test("preflight: manual sync, offline and a changed revision never retain the ol
 });
 
 const emptyCut={id:"vox",sourceFrames48:12_000};
-const emptyMessage="Vox: Điểm bắt đầu cắt đã tới hoặc vượt cuối WAV.";
+const emptyMessage="Kênh 1 · Vox: Điểm bắt đầu cắt đã tới hoặc vượt cuối WAV.";
 
 test("empty cuts: 48 kHz EOF, one sample left, active lanes and ordered metadata only",()=>{
   const p=tailFixture().project, [a,b]=p.tracks;
@@ -1581,4 +1581,81 @@ test("empty cuts: same revision source swap appears and clears on the existing p
   await app.waitUntil(()=>app.enabled("id:play"));
   expect(warning()).toBe(false);
   expect(app.requests().every(q=>q.method==="GET" && q.url===host+"/api/state")).toBe(true);
+});
+
+test("empty cuts: guide by ID, not the inspector name; keep focus, scroll and unsaved text",async()=>{
+  const [vox,keys]=tailFixture().project.tracks;
+  const a={...vox,name:"Keys"}, b={...keys,trimInFrame:2400};
+  const data={...state(),project:{...project(),tracks:[b,a]}};
+  const next=(rows:object[])=>({...data,preflightEmptyTrims:rows});
+  let snapshot=next([emptyCut]);
+  const app=await open("./main.tsx",{...desktop,platform:"linux",width:1024,height:660,clock:{},network:{
+    "GET */api/state":()=>({body:snapshot})
+  }});
+  const advice="Chọn kênh 2 trên Dòng thời gian rồi mở Cắt clip.";
+  const repair="Mở Cắt clip để sửa hoặc chọn Bỏ cắt.";
+  const warning="id:empty-trim-warning";
+  await app.waitFor(advice);
+  expect(app.accessibility(warning)?.label).toBe("Kênh 2 · Keys: Điểm bắt đầu cắt đã tới hoặc vượt cuối WAV.");
+  const y=app.layout("id:row-keys")!.y;
+  await app.press("id:wav-trim");
+  expect(app.enabled("id:trim-reset")).toBe(true); // The other track also has a saved cut.
+  expect(app.shows(repair)).toBe(false);
+  await app.clear("id:trim-in");
+  await app.type("id:trim-in","0,032");
+  const poll=async(rows:object[])=>{
+    snapshot=next(rows);
+    await app.clock!.fastForward(5500);
+  };
+  await poll([{id:"keys",sourceFrames48:2400},emptyCut]);
+  await app.waitFor("Chọn từng kênh nêu trên ở Dòng thời gian rồi mở Cắt clip.");
+  expect(app.accessibility(warning)?.label).toContain("Kênh 1, 2:");
+  expect(app.shows(repair)).toBe(false);
+  await poll([emptyCut]);
+  await app.waitFor(advice);
+  expect(app.accessibility("id:select-keys")?.selected).toBe(true);
+  expect(app.layout("id:row-keys")?.y).toBe(y);
+  expect(app.value("id:trim-in")).toBe("0,032");
+  await app.keyboard.press("backspace");
+  expect(app.value("id:trim-in")).toBe("0,03");
+  await app.press("id:select-vox");
+  await app.waitFor(repair);
+  expect(app.shows(advice)).toBe(false);
+  await poll([]);
+  await app.waitUntil(()=>!app.shows(warning));
+  expect(app.shows(repair)).toBe(false);
+  await app.keyboard.press("up");
+  expect(app.accessibility("id:select-keys")?.selected).toBe(true);
+  await app.press("id:wav-trim");
+  expect(app.value("id:trim-in")).toBe("0,03");
+  expect(app.requests().map(r=>r.method)).toEqual(["GET","GET","GET","GET"]);
+  expect(app.audio().length).toBe(0);
+});
+
+test("empty cuts: long labels and sixteen warnings use two lines total at compact size",async()=>{
+  const stem=tailFixture().project.tracks[0], name="W".repeat(96);
+  const tracks=Array.from({length:16},(_,i)=>({...stem,name,id:"w"+i}));
+  const rows=tracks.map(t=>({id:t.id,sourceFrames48:12_000}));
+  const data={...state(),project:{...project(),tracks},preflightEmptyTrims:rows.slice(-1)};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,clock:{},network:{
+    "GET */api/state":()=>({body:data})
+  }});
+  const title="id:empty-trim-warning", hint="id:empty-trim-advice";
+  await app.waitFor("Chọn kênh 16 trên Dòng thời gian rồi mở Cắt clip.");
+  expect(app.accessibility(title)?.label).toContain("Kênh 16 · "+name+":");
+  expect(app.texts().some(t=>t.startsWith("Kênh 16 · "+"W".repeat(23)+"…:"))).toBe(true);
+  const compact=()=>{
+    expect(app.layout(title)?.height).toBe(17);
+    expect(app.layout(hint)?.height).toBe(16);
+    expect(app.layout("id:export")?.clipped).toBe(false);
+    expect(app.enabled("id:export")).toBe(true);
+  };
+  compact();
+  data.preflightEmptyTrims=rows;
+  await app.clock!.fastForward(5500);
+  await app.waitFor("Chọn từng kênh nêu trên ở Dòng thời gian rồi mở Cắt clip.");
+  expect(app.accessibility(title)?.label).toContain("Kênh "+tracks.map((_,i)=>i+1).join(", ")+":");
+  compact();
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  expect(app.audio().length).toBe(0);
 });

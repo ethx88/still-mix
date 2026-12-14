@@ -191,3 +191,7 @@
 - Khi điểm đầu cắt chạm hoặc vượt cuối tệp WAV đã xác minh, Stillmix chỉ cách chỉnh hoặc bỏ cắt. Chỉ hiện cho kênh tham gia phối trong phạm vi bản nhạc, không đoán từ mức đỉnh hoặc độ im lặng. Không sửa dự án, chặn xuất hay tự dựng.
 - Kiểm qua NSH Web/Linux và dịch vụ thật: Guitar có điểm cắt ở 0,25 giây. Sau khi thay WAV cùng tên từ vừa đúng 12.000 mẫu quy đổi lên 12.001 mẫu, cảnh báo biến mất ở lượt kiểm kế. Không thêm thao tác đọc PCM; báo cáo và tệp xem trước/xuất vẫn trùng bản đối chiếu.
 - Đã kiểm thêm WAV 44,1/48/96 kHz, mute, solo, tệp thay cùng tên và dữ liệu không đủ để kết luận. Chưa thử trên macOS hoặc nghe trên phần cứng thật.
+
+## 15/12/2026 · 0.1.38, chỉ đúng kênh cần sửa clip
+- Cảnh báo clip rỗng thêm số kênh. Nếu đang mở kênh khác, nhắc chọn kênh đúng trên Dòng thời gian; chỉ gợi ý **Bỏ cắt** khi cảnh báo thuộc đúng kênh đang chọn. Nhiều cảnh báo thì chỉ dẫn chọn từng kênh. Không chọn kênh hay sửa clip thay người dùng.
+- NSH Web/Linux 1024 × 660 kiểm tên trùng, tên dài, 16 kênh và cả hai hướng dẫn. Vùng timeline không đổi chỗ, không ghi dự án, không tua hoặc dựng. Chưa thử VoiceOver và macOS native.
