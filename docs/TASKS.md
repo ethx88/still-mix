@@ -54,3 +54,4 @@
 - [ ] Trên Mac, kiểm chuyển hai màn hình nhiều lần khi đang phát, đo gián đoạn âm thanh nếu có.
 - [x] 0.1.34: khi đổi màn hình, đưa hàng kênh đang chọn vào khung một lần; kiểm 12 kênh, cuộn tay và không ghi dự án.
 - [ ] Trên Mac, kiểm đổi màn hình nhiều kênh bằng chuột và bàn phím; đo cuộn và xác nhận VoiceOver không bị ngắt.
+- [x] 0.1.35: Vừa clip và Mốc WAV hiển thị hàng đang chọn trên timeline hẹp; kiểm khi đã đúng mức phóng và sau cuộn tay, không ghi dự án.

@@ -473,9 +473,10 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
   snap:boolean;toggleSnap:()=>void;panel:boolean;sourcePeaks?:SourcePeaks|null}) {
   const m=p.m, viewport=signal(400), layout=signal(0);
   const invalidate=()=>layout.update(i=>i+1);
-  const nav=navigation(m,()=>p.sourcePeaks,invalidate);
   const height=()=>Math.max(81,Math.min(148,Math.floor(viewport()/Math.max(4,m.tracks().length))));
   const refs=new Map<string,LaneRefs>();
+  const nav=navigation(m,()=>p.sourcePeaks,invalidate,
+    id=>refs.get(id)?.row?.reveal({vertical:"nearest",animated:false}));
   const reveal=revealOnEntry(m.current()?.id);
   const scroll=signal(0);
   const top=()=>Math.max(0,Math.min(scroll(),height()*m.tracks().length-viewport()));

@@ -153,6 +153,7 @@ test("freshness check refuses to resume a preview after an external edit",async(
   const app=await open("./main.tsx",{...desktop,network:{
     "GET */api/state":()=>({body:{...state(),revision,previewUrl:revision===7?host+"/media/fixture.wav":null}})
   }});
+  await app.waitUntil(()=>app.shows("Dựng lại") && app.enabled("id:play"));
   await app.press("id:play");
   await app.waitFor("Tạm dừng");
   await app.press("id:play");
@@ -687,26 +688,45 @@ test("history: rejected reversal, failed new edit and no-op keep the existing st
       }
       return {body:data};
     }}});
-  await app.press("id:flat");
-  await app.press("id:mute-guitar");
-  reject=true;
-  await app.press("id:undo");
+  // A press can return before the initial GET or a writer has settled.
+  // An error and a no-op keep their revision: also require a new request
+  // and the writer to unlock before changing the response of the stub.
+  const posts=()=>app.requests().filter(q=>q.method==="POST");
+  const settled=(r:number)=>app.shows("Chưa có bản nghe thử cho r"+r) && app.enabled("id:refresh");
+  await app.waitUntil(()=>settled(7) && app.enabled("id:flat"));
+  const press=async(id:string,revision:number,next:number,changes:Record<string,number|boolean>,fail=false)=>{
+    const count=posts().length;
+    expect(settled(revision)).toBe(true);
+    expect(app.enabled("id:"+id)).toBe(true);
+    reject=fail;
+    await app.press("id:"+id);
+    await app.waitUntil(()=>posts().length>count && settled(next));
+    const writes=posts();
+    expect(writes.length).toBe(count+1);
+    expect(writes[count].url.endsWith("/api/mix")).toBe(true);
+    expect(JSON.parse(writes[count].body!)).toEqual({revision,trackId:"guitar",changes});
+    expect(app.shows("Không lưu được.")).toBe(fail);
+  };
+  const flat={pan:0,lowDb:0,highDb:0,send:0};
+  await press("flat",7,8,flat);
+  await press("mute-guitar",8,9,{mute:true});
+  await press("undo",9,9,{mute:false},true);
   expect(app.enabled("id:redo")).toBe(false);
   expect(app.accessibility("id:mute-guitar")?.selected).toBe(true);
-  reject=false;
-  await app.press("id:undo");
+  await press("undo",9,10,{mute:false});
   expect(app.enabled("id:redo")).toBe(true);
-  await app.press("id:flat"); // Already flat, same revision.
-  reject=true;
-  await app.press("id:solo-guitar");
+  await press("flat",10,10,flat); // Already flat, same revision.
   expect(app.enabled("id:redo")).toBe(true);
-  reject=false;
-  await app.press("id:redo");
+  await press("solo-guitar",10,10,{solo:true},true);
+  expect(app.enabled("id:redo")).toBe(true);
+  expect(app.accessibility("id:solo-guitar")?.selected).toBe(false);
+  await press("redo",10,11,{mute:true});
   expect(app.accessibility("id:mute-guitar")?.selected).toBe(true);
-  await app.press("id:undo");
-  await app.press("id:undo");
+  await press("undo",11,12,{mute:false});
+  await press("undo",12,13,{pan:.12,send:.2});
   expect(app.enabled("id:undo")).toBe(false);
   expect(app.texts()).toContain("R 12");
+  expect(posts().length).toBe(9);
 });
 
 test("history: conflict or observed external revision clears both stacks without resubmitting",async()=>{

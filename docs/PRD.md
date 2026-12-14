@@ -39,6 +39,8 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Khi đổi giữa Dòng thời gian và Bàn mix, đưa hàng kênh đang chọn vào khung một lần nếu cần; không đổi focus, đầu phát, vùng thời gian hay dữ liệu dự án.
 
+- Khi bấm Vừa clip hoặc Mốc WAV, đưa hàng đã chọn vào tầm nhìn cùng với vùng thời gian đích, kể cả khi mức phóng đã đúng. Không can thiệp lúc cuộn tay hoặc tua.
+
 ## Tiêu chí nghiệm thu
 1. Tạo dự án demo và nghe được bản mix thực. Khi giảm gain, đổi pan hoặc mute/solo, waveform hoặc các phép đo trên bản xuất phản ánh đúng thay đổi. Track không solo/mute hoạt động theo luật thống nhất.
 2. File xuất đọc được bằng công cụ độc lập; kiểm sample rate, bit depth, stereo, thời lượng, peak, và trạng thái khi render lỗi. Render lặp lại giữ kết quả trong kiểm thử xác định. Không thay dữ liệu nguồn.

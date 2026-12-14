@@ -176,3 +176,8 @@
 - Khi mở Dòng thời gian hoặc Bàn mix, cuộn vừa đủ để thấy hàng của kênh đang chọn. Chỉ cuộn một lần mỗi lượt vào; không đổi focus hoặc kéo lại khi người dùng cuộn tay. Giữ vị trí phát, mức phóng ngang và Master.
 - Đã kiểm trên NSH Web/Linux 1024 × 660, 12 kênh: kênh 12 hiện trong Bàn mix, kênh 11 hiện khi trở về timeline. Bốn lượt đọc, không có lệnh ghi hoặc tua, dữ liệu dự án nguyên từng byte. Hồi quy thêm hàng đầu, cuộn tay, đồng bộ và khi kênh không còn.
 - Không đổi âm thanh, đường xuất hoặc giới hạn tài nguyên. Chưa thử thao tác này trên giao diện macOS native.
+
+## 14/12/2026 · 0.1.35, thấy clip khi phóng tới
+- Vừa clip và Mốc WAV đưa hàng của kênh đã chọn vào tầm nhìn, kể cả khi bấm lại ở đúng mức phóng. Không đổi focus, vị trí phát hoặc cách cuộn tay.
+- NSH Web/Linux 1024 × 660, 64 ô, 12 WAV: một clip 250 ms ở giây 251,75 hiện đúng ở 256× kể cả sau khi cuộn tay lên rồi bấm lại; hiển thị đúng 96 cột sóng đã đọc. Mốc WAV cũng hiện đúng hàng ở 8×. Không dựng, xuất, ghi dự án hay đọc lại dạng sóng ngoài lần đọc người dùng yêu cầu.
+- Chưa kiểm trên macOS; kiểm thêm bàn phím, VoiceOver và khi mở dự án nhiều kênh trên thiết bị thật.
