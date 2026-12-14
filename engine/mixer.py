@@ -8,13 +8,22 @@ import random
 import tempfile
 import wave
 
-from . import pcm, synth
-from .project import RATE, validate_project
+from . import pcm, resample, synth
+from .project import RATE, require_tracks, validate_project
 
 _CHUNK = 8192
 _CEILING = 10 ** (-1 / 20)
 _SCALE = 1 << 23
 _BINS = 96
+
+
+class RenderCancelled(RuntimeError):
+    """Cooperative stop observed before this render committed an output."""
+
+
+def _check_cancel(cancel):
+    if cancel is not None and cancel():
+        raise RenderCancelled("Render cancelled")
 
 
 def _db(peak):
@@ -34,6 +43,79 @@ def _split(stream, info, frames):
             yield raw[::2], raw[1::2]
         else:
             yield raw, None
+
+
+def _pad_tail(source, placed, remaining, stereo):
+    """Extend a bounded trim with zeros so EQ and room decay past the cut."""
+    for first in range(0, remaining, _CHUNK):
+        size = min(remaining - first, _CHUNK)
+        if first < placed:
+            left, right = next(source)
+            missing = size - len(left)
+            if missing:
+                left.extend([0.] * missing)
+                if stereo:
+                    right.extend([0.] * missing)
+        else:
+            left = [0.] * size
+            right = [0.] * size if stereo else None
+        yield left, right
+
+
+def _fade(source, placed, incoming, outgoing):
+    """Scale only the placed source edges, before timeline padding, EQ and room.
+
+    Separate short loops multiply in the overlap and never scan middle samples.
+    A one-frame fade has a zero numerator and a safe divisor of one.
+    """
+    up = max(1, incoming - 1)
+    down = max(1, outgoing - 1)
+    first = 0
+    for left, right in source:
+        stop = first + len(left)
+        if first < incoming:
+            for i in range(min(incoming, stop) - first):
+                gain = (first + i) / up
+                left[i] *= gain
+                if right is not None:
+                    right[i] *= gain
+        if outgoing and stop > placed - outgoing and first < placed:
+            for i in range(max(0, placed - outgoing - first), min(placed, stop) - first):
+                gain = (placed - 1 - first - i) / down
+                left[i] *= gain
+                if right is not None:
+                    right[i] *= gain
+        yield left, right
+        first = stop
+
+
+def _place(source, start, stereo):
+    """Delay a 48 kHz stream without allocating the silent prefix.
+
+    The caller requests exactly project_frames - start frames from the reader.
+    Keep only a partial block across iterations. Whole leading blocks can skip
+    processing because the channel has no filter history yet. Trailing zeroes
+    from the reader still pass through the EQ and shared room as usual.
+    """
+    whole, offset = divmod(start, _CHUNK)
+    for _ in range(whole):
+        yield None
+    if not offset:
+        yield from source
+        return
+    left = [0.] * offset
+    right = [0.] * offset if stereo else None
+    for x, y in source:
+        left.extend(x)
+        if stereo:
+            right.extend(y)
+        if len(left) >= _CHUNK:
+            yield left[:_CHUNK], right[:_CHUNK] if stereo else None
+            left = left[_CHUNK:]
+            if stereo:
+                right = right[_CHUNK:]
+    if left:
+        yield left, right
 
 
 class _Tone:
@@ -87,7 +169,10 @@ class _Channel:
     def add(self, left, right, aux):
         if self.sources is None:
             return
-        x, y = next(self.sources)
+        block = next(self.sources)
+        if block is None:  # Entire block precedes this WAV's placement.
+            return
+        x, y = block
         self.eq_l.apply(x)
         if y is None:
             y = x
@@ -129,31 +214,71 @@ class _Room:
         self.time += len(aux)
 
 
-def _prepare(project, frames, stack, asset_root):
+def _prepare(project, frames, stack, asset_root, cancel=None):
     any_solo = any(track["solo"] for track in project["tracks"])
     for track in project["tracks"]:
+        _check_cancel(cancel)
         active = not track["mute"] and (not any_solo or track["solo"])
         instrument = track["instrument"]
         stereo = False
-        source_frames = frames
+        source_frames = timeline_frames = frames
+        start = track.get("startFrame", 0)
+        remaining = max(0, frames - start)
+        conversion = {}
+        trim = {k: track[k] for k in ("trimInFrame", "trimOutFrame") if k in track}
+        placed = remaining
         data = None
         if instrument == "wav":
             stream, info = stack.enter_context(pcm.open_wav(track["file"], asset_root=asset_root))
-            source_frames = info["frames"]
+            source_frames = timeline_frames = info["frames"]
             stereo = info["channels"] == 2
-            if active:
-                data = _split(stream, info, frames)
+            rate = info["sampleRate"]
+            if rate != RATE:
+                timeline_frames = resample.frame_count(source_frames, rate)
+                conversion = {"sourceSampleRate": rate, "convertedFrames": timeline_frames}
+            # The source may have shortened since editing. A trim beyond EOF
+            # remains stored but contributes no samples, even if still soloed.
+            first = trim.get("trimInFrame", 0)
+            stop = min(timeline_frames, trim.get("trimOutFrame", timeline_frames))
+            placed = min(max(0, stop - first), remaining)
+            if active and placed:
+                # Preserve the old path including its own padding by default.
+                # A trim bounds the decoder first; extend only AFTER conversion.
+                read_frames = placed if trim else remaining
+                if rate != RATE:
+                    data = resample.blocks(stream, info, read_frames, _CHUNK,
+                                           first_output=first, isolate_start=bool(first))
+                else:
+                    if first:
+                        stream.seek(first * info["channels"] * (info["bits"] // 8), os.SEEK_CUR)
+                    data = _split(stream, info, read_frames)
+                if read_frames < remaining:
+                    data = _pad_tail(data, placed, remaining, stereo)
         elif active:
             raw = synth.blocks(instrument, project["bpm"], project["bars"], frames, _CHUNK)
             data = ((samples, None) for samples in raw)
+        # Placement is independent of mute/solo. All lengths except sourceFrames
+        # are at 48 kHz. trimmedFrames counts excluded source plus project
+        # overflow; paddedFrames counts lead silence plus the unfilled tail.
+        fades = {k: min(placed, track[k]) for k in ("fadeInFrames", "fadeOutFrames") if k in track}
+        if data is not None:
+            if fades:
+                data = _fade(data, placed, fades.get("fadeInFrames", 0), fades.get("fadeOutFrames", 0))
+            if start:
+                data = _place(data, start, stereo)
         yield _Channel(track, data, stereo), {
             "id": track["id"], "active": active, "sourceFrames": source_frames,
-            "trimmedFrames": max(0, source_frames - frames),
-            "paddedFrames": max(0, frames - source_frames),
+            "trimmedFrames": timeline_frames - placed,
+            "paddedFrames": frames - placed,
+            **conversion,
+            **({"startFrame": start} if start else {}),
+            **({"placedFrames": placed} if start or trim else {}),
+            **trim,
+            **fades,
         }
 
 
-def _mix(channels, frames, spool, master):
+def _mix(channels, frames, spool, master, cancel=None):
     room = _Room() if any(ch.send and ch.sources is not None for ch in channels) else None
     peak, overloaded = 0., 0
     for first in range(0, frames, _CHUNK):
@@ -161,6 +286,9 @@ def _mix(channels, frames, spool, master):
         left, right = [0.] * n, [0.] * n
         aux = [0.] * n if room else None
         for channel in channels:
+            # A block of many converted stems can be expensive: don't wait
+            # for all remaining channels before responding to a stop.
+            _check_cancel(cancel)
             channel.add(left, right, aux)
         if room:
             room.apply(left, right, aux)
@@ -175,7 +303,7 @@ def _mix(channels, frames, spool, master):
     return peak, overloaded
 
 
-def _encode(spool, dest, frames, gain):
+def _encode(spool, dest, frames, gain, cancel=None):
     # Seeded TPDF dither at 24-bit conversion. Preserve exact digital silence,
     # including hard-panned channels and WAV padding.
     rand = random.Random(0x51A7).random
@@ -186,6 +314,7 @@ def _encode(spool, dest, frames, gain):
     with wave.open(dest, "wb") as wav:
         wav.setparams((2, 3, RATE, frames, "NONE", "not compressed"))
         for first in range(0, frames, _CHUNK):
+            _check_cancel(cancel)
             n = min(_CHUNK, frames - first)
             values = array("d")
             values.fromfile(spool, 2 * n)
@@ -210,9 +339,17 @@ def _encode(spool, dest, frames, gain):
     return peaks, clipped
 
 
-def render(project, output, *, asset_root=None):
-    """Render an approved new path. No publication, replacement or source edits."""
+def render(project, output, *, asset_root=None, cancel=None):
+    """Render an approved new path without replacing files or editing sources.
+
+    Pass a nonblocking predicate such as threading.Event.is_set to cancel.
+    A truthy result raises RenderCancelled and discards this render's scratch
+    files. Cancellation is cooperative: once the final check passes, the
+    atomic link may commit and is never undone.
+    """
+    _check_cancel(cancel)
     project = validate_project(project)
+    require_tracks(project)
     target = Path(output)
     if target.suffix.lower() != ".wav":
         raise ValueError("output must be a new .wav path")
@@ -221,18 +358,22 @@ def render(project, output, *, asset_root=None):
     frames = round(RATE * 240 * project["bars"] / project["bpm"])
     master = 10 ** (project["masterDb"] / 20)
     with ExitStack() as stack:
-        channels, tracks = zip(*_prepare(project, frames, stack, asset_root))
+        channels, tracks = zip(*_prepare(project, frames, stack, asset_root, cancel))
+        _check_cancel(cancel)
         spool = stack.enter_context(tempfile.TemporaryFile())
-        peak, overloaded = _mix(channels, frames, spool, master)
+        peak, overloaded = _mix(channels, frames, spool, master, cancel)
+        _check_cancel(cancel)
         protection = min(1., _CEILING / peak) if peak else 1.
         for track, channel in zip(tracks, channels):
             track["peakDb"] = _db(channel.peak)
         # Link a fully written same-directory temporary file to commit. A
         # competing writer cannot be overwritten between validation and commit.
         with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".stillmix-") as tmp:
-            peaks, clipped = _encode(spool, tmp, frames, master * protection)
+            peaks, clipped = _encode(spool, tmp, frames, master * protection, cancel)
+            _check_cancel(cancel)
             tmp.flush()
             os.fsync(tmp.fileno())
+            _check_cancel(cancel)
             os.link(tmp.name, target)
     return {
         "sampleRate": RATE, "channels": 2, "bits": 24,

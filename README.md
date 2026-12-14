@@ -1,4 +1,4 @@
-# Stillmix 0.1.0 · bản thử NSH
+# Stillmix 0.1.10 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -10,16 +10,46 @@ Bản thử nhắm **macOS 15+**, Python 3.10+ và [Native Shell của Longbridg
 bash scripts/run.command --project-dir "$HOME/Music/Stillmix/Demo"
 ```
 
-Chỉ chọn một thư mục dự án bạn muốn Stillmix đọc/ghi, không chọn cả thư mục chứa tài liệu hoặc bản ghi khác. Bản thử tạo hoặc mở bản mẫu trong thư mục đó. Giao diện là NSH native, không dùng webview; bộ trộn và dự án chạy trên máy. Ứng dụng quản lý phiên dịch vụ 127.0.0.1 và giao diện đi cùng; khi đóng app, phiên dịch vụ kết thúc.
+Chỉ chọn một thư mục dự án bạn muốn Stillmix đọc/ghi, không chọn cả thư mục chứa tài liệu hoặc bản ghi khác. Bản thử tạo hoặc mở bản mẫu trong thư mục đó. Giao diện là NSH native, không dùng webview; bộ trộn và dự án chạy trên máy. Ứng dụng quản lý phiên dịch vụ 127.0.0.1 và giao diện đi cùng. Khi đóng bình thường giữa lúc dựng, Stillmix dừng công việc đang làm và dọn tệp tạm của lượt đó; các WAV đã xuất trước vẫn giữ nguyên.
 
 1. Chỉnh âm lượng và cân trái/phải của một track; thử mute/solo để so sánh.
 2. Dựng bản nghe thử từ thiết lập hiện tại trước khi nghe. Khi chỉnh tiếp, dựng lại thay vì nghe nhầm bản cũ.
-3. Xuất file master WAV 48 kHz, 24-bit, stereo vào `Exports/` trong dự án. Bản nghe thử nằm trong `Previews/`; không thay thế file nguồn.
-4. Với stem ngoài, dùng một tệp **PCM WAV 48 kHz**, mono/stereo, 16/24/32-bit trong `Inputs/` của dự án đã chọn. Đây chưa phải trình nhập đa định dạng hay thu trực tiếp.
+3. Xuất file master WAV 48 kHz, 24-bit, stereo vào `Exports/` trong dự án. Bản nghe thử nằm trong `Previews/`; không thay thế file nguồn. Nếu bản nghe thử và dữ liệu chưa đổi trong phiên đó, **Xuất** sao chép đúng bản đã dựng vào tệp mới, không chạy lại bộ trộn.
+4. Với stem ngoài, dùng một tệp **PCM WAV 44,1 / 48 / 96 kHz**, mono/stereo, 16/24/32-bit trong `Inputs/` của dự án đã chọn. Giữ nguyên tệp nguồn; khi dựng, tệp khác 48 kHz được chuyển về 48 kHz. Chọn kênh WAV trong **Bàn mix** để đặt thời điểm vào, hoặc mở tab **Fade** để tăng/giảm âm lượng dần trong tối đa một giây, rồi dựng lại bản nghe thử. Tab **Cắt clip** giữ một khoảng từ/đến tính theo giây của tệp nguồn; không tự dời điểm clip vào bản phối. Bỏ trống mốc cuối để lấy tới hết WAV, hoặc dùng **Bỏ cắt** để lấy lại toàn bộ. Không thay đổi tệp nguồn; nếu bật vang, đuôi vang vẫn có thể còn. Đây chưa phải trình nhập đa định dạng hay thu trực tiếp. Đổi tần số nhiều stem cùng lúc có thể làm bước dựng lâu hơn.
+
+## Tạo bàn mix trống
+
+Nếu muốn bắt đầu bằng stem của mình thay cho các track demo, chọn **một thư mục dự án mới**:
+
+```sh
+bash scripts/run.command --project-dir "$HOME/Music/Stillmix/Ban-phoi-moi" --new-empty
+```
+
+Stillmix từ chối tạo mới nếu thư mục đã có `project.json`, kể cả khi tệp cũ không đọc được. Đưa WAV vào `Inputs/`, vào **Nguồn WAV** và chọn **Thêm kênh**. Muốn nhập nhiều tệp, bấm **Chọn nhiều**, đánh dấu theo thứ tự mong muốn rồi xác nhận. Nếu bất kỳ tệp nào không hợp lệ hoặc vượt 16 kênh, app giữ nguyên bàn mix, không nhập dở một phần. Dự án trống chưa thể dựng thử hay xuất. Sau này mở lại cùng thư mục **không dùng** `--new-empty`; bản demo và các dự án đang có giữ nguyên.
+
+## Tăng tốc đổi tần số (tùy chọn)
+
+Mặc định bộ trộn chỉ dùng thư viện chuẩn Python. Nếu môi trường Python đã có bản **NumPy** đáng tin cậy, có thể bật riêng cho một lần mở app:
+
+```sh
+STILLMIX_NUMPY=1 bash scripts/run.command --project-dir "$HOME/Music/Stillmix/Demo"
+```
+
+Tùy chọn này chỉ tăng tốc bộ lọc chuyển 44,1/96 kHz về 48 kHz. Stem 48 kHz và nhạc cụ tổng hợp không cần chuyển. Nếu thiếu NumPy hoặc phép tự kiểm không đạt, bộ trộn quay về cách mặc định, không tự cài gì. Lần dựng đầu phải nạp thư viện; với clip ngắn chưa chắc nhanh hơn. Muốn tắt, mở lại như bình thường, không đặt biến này. Xem [số đo Linux và cách đối chiếu đầu ra HTTP/MCP](SPEC-interfaces.md#đối-chiếu-hai-bộ-lọc-chuyển-tần-số).
 
 ## Công cụ cho agent
 
 Xem [skill và MCP](agent/README.md). MCP chạy stdio, giới hạn đúng một thư mục dự án và mặc định chỉ đọc. Bật quyền chỉnh hoặc xuất chỉ cho máy chủ đã được chọn; không đưa token phiên NSH vào cấu hình MCP. Để đọc tài liệu trong ứng dụng, mở mục PRD, Nhật ký hoặc Công việc. Nội dung được gom từ các tệp Markdown của dự án; cập nhật bằng `python3 scripts/sync_docs.py`.
+
+## Kiểm tra đỉnh giữa các mẫu (tùy chọn)
+
+Trong app, **Đỉnh mẫu** tính theo dBFS trên các mẫu PCM đã lưu, không phải true peak. Muốn ước tính true peak (dBTP) của một WAV đã xuất, chạy trên máy cục bộ:
+
+```sh
+python3 -B -S scripts/check_true_peak.py "/đường/dẫn/bản-phối.wav"
+```
+
+Lệnh chỉ đọc một tệp WAV stereo PCM24 48 kHz theo định dạng xuất của Stillmix, tối đa 64 giây. Nếu có FFmpeg từ một vị trí cục bộ được hỗ trợ, lệnh in riêng đỉnh mẫu và true peak ước tính. Nếu thiếu FFmpeg hoặc phép đo không khả dụng, chỉ hiện đỉnh mẫu và trả mã 3, không coi đó là đạt. Mã 1 báo ước tính trên 0 dBTP, chưa chứng minh bản thu bị méo; số làm tròn 0,0 dBTP chưa đủ để kết luận ở phía nào của 0. Mã 2 là WAV không hợp lệ hoặc thay đổi lúc đọc. Không tự cài đặt, chỉnh hay tải tệp lên, và không đổi cách xuất của app.
 
 ## Kiểm thử và giới hạn
 

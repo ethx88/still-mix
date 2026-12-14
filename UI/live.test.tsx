@@ -42,7 +42,7 @@ test("NSH → local API → mixer → preview transport and master export",async
   await app.waitFor("id:view-output",{timeout:45000});
   await app.press("id:view-output");
   expect(app.texts().some(t=>t.includes("Exports/") && t.endsWith(".wav"))).toBe(true);
-  expect(app.texts()).toContain("Mẫu bị cắt đỉnh sau bảo vệ: 0");
+  expect(app.texts()).toContain("Mẫu bị cắt đỉnh khi ghi WAV: 0");
   await app.press("id:nav-mix");
   await app.press("id:play");
   await app.waitFor("Tạm dừng");

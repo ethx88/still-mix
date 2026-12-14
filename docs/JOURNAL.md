@@ -12,3 +12,49 @@
 - Luồng NSH headless thử kéo gain/pan, mute/solo, dựng bản nghe thử, gửi lệnh phát/tua/dừng cho Native AudioPlayer, xuất WAV thực và vô hiệu hóa bản cũ khi đổi thiết lập. Đã kiểm độc lập định dạng và các mẫu PCM trên file thật; chưa nghe qua thiết bị Mac.
 - Kết quả tổng hợp: 23 kiểm thử engine/dịch vụ/staging, 3 luồng bridge/MCP thực, 9 bài NSH. MCP mặc định chỉ đọc, có cờ riêng cho chỉnh và xuất; kiểm hai chế độ qua stdio. Kiểm tra dự án dùng số revision và không thay file nguồn.
 - Giao diện NSH đọc PRD, nhật ký và công việc từ Markdown đóng gói. Không dùng mã, hình, font đóng gói hay logo từ Sweep. Chưa phát hành GitHub hay ký/notarize.
+
+## 14/12/2026 · 0.1.1, đổi tần số WAV
+- Nhận thêm PCM WAV 44,1 và 96 kHz, đổi về 48 kHz khi dựng mà không viết lại file nguồn. Bản xuất vẫn stereo WAV 24-bit/48 kHz. Track WAV đã ở 48 kHz đi theo đường cũ; bài đối chiếu byte và báo cáo trên mẫu cũ đều khớp.
+- Bài thử Linux đi qua dịch vụ nhập, dựng trước và xuất ở cả hai tần số mới; giữ đúng mốc và tần số 750 Hz trong ca thử, kênh cần im lặng vẫn im lặng. Bản nghe thử và bản xuất trùng byte.
+- Đây là xử lý offline. Trong ca tổng hợp 16 track stereo dài 1,2 giây trên Linux, cùng thời lượng chuyển từ 44,1 hoặc 96 kHz mất khoảng 10 giây, so với 0,51 giây cho đầu vào 48 kHz. Không suy ra thời gian trên macOS hay mọi dự án; ưu tiên cải thiện thời gian dựng nhiều stem tiếp theo.
+
+## 14/12/2026 · 0.1.2, tăng tốc đổi tần số tùy chọn
+- Đường mặc định và đầu vào 48 kHz giữ nguyên. Nếu Python đã có NumPy tin cậy, đặt `STILLMIX_NUMPY=1` trước khi chạy để thử tăng tốc FIR cho WAV 44,1/96 kHz. Không tự cài thư viện; nếu không có hoặc kiểm tra không đạt, quay lại đường chuẩn.
+- Với 16 stem stereo tổng hợp dài 1,2 giây trên Linux, lượt dựng ở tiến trình mới mất khoảng **1,94 thay vì 9,41 giây** ở 44,1 kHz và **1,57 thay vì 9,37 giây** ở 96 kHz (tính cả nạp thư viện); đỉnh bộ nhớ tăng khoảng 10–11 MiB trong ca này. Mặc định vẫn tắt. Không dùng số đó để tuyên bố tốc độ trên Mac hay chạy thời gian thực.
+- Các tệp WAV và báo cáo trùng nhau ở mẫu đối chiếu, trong đó có bài dựng qua HTTP và MCP thật. So sánh các phép tính trên mọi tín hiệu chưa được bảo đảm tới từng byte vì dấu phẩy động có thể làm tròn khác. Không đổi quyền MCP và không đưa lên GitHub.
+- Kiểm tra riêng dịch vụ thật qua ba lượt mỗi chế độ: mặc định, bật NumPy, và bật nhưng không có NumPy. Tổng cộng 27 WAV qua HTTP và MCP trùng từng byte, báo cáo trùng trên ca hai nguồn 44,1/96 kHz. Trung vị dựng thử đầu ở ca này 2,89 → 1,19 giây, xuất sau đó 1,98 → 0,42 giây; các số này bao gồm dịch vụ trên Linux và không suy ra thiết bị khác. Bộ kiểm thử chính 44 bài đạt; kiểm thử engine có bật tùy chọn cũng đạt.
+
+## 14/12/2026 · 0.1.3, bắt đầu với bàn mix trống
+- Mở bằng `--new-empty` cùng đường dẫn rõ ràng để tạo dự án không có các track mẫu. Không ghi đè một `project.json` đã có; mặc định vẫn mở bình thường hoặc tạo demo như trước.
+- Chưa có track thì giao diện chỉ dẫn **Nguồn WAV**, không hiện sóng giả và không cho dựng/xuất. Thêm stem đầu tiên bật các nút; bỏ stem cuối trả về trạng thái trống, không xóa file nguồn.
+- Bài headless Linux đi qua dự án trống → chọn stem WAV → xuất WAV thật → gỡ stem, và chạy lại luồng demo. Chưa thử trên macOS thật.
+
+## 14/12/2026 · 0.1.4, đặt điểm vào của stem WAV
+- Có thể lùi thời điểm bắt đầu của từng track WAV mà không sửa tệp nguồn. Mốc tính theo thời gian của bản phối, không phụ thuộc BPM. Đặt về 0 sẽ phục hồi cách phát cũ. Khi rút ngắn bài, phần sau điểm kết thúc không xuất ra, nhưng mốc đã đặt không bị mất.
+- Sửa vị trí dùng chung kiểm tra revision ở giao diện và MCP; vẫn phải bật quyền chỉnh trên MCP. Thay đổi làm bản nghe thử cũ hết hiệu lực.
+- Luồng thật trên Linux dùng hai WAV tổng hợp. Kênh 44,1 kHz lệch đúng 8.191 mẫu ở đầu ra 48 kHz; kênh 48 kHz không dịch, các tệp nguồn giữ nguyên. WAV nghe thử trùng WAV xuất. Bài đối chiếu này đạt ở cả chế độ mặc định và khi bật NumPy. Chưa thử phát trên macOS.
+- NSH headless thử thêm stem vào bàn mix trống, dịch +10 ms, tải lại vẫn thấy mốc, xuất, đặt về 0 rồi gỡ track. Mẫu WAV xuất có đúng 480 khung im lặng đầu tiên ở 48 kHz. Chưa chạy qua loa hay thiết bị macOS.
+
+## 14/12/2026 · 0.1.5, mờ đầu và cuối track WAV
+- Mỗi track WAV có thể tăng hoặc giảm dần âm lượng ở biên trong tối đa một giây, mặc định tắt. Xử lý trước EQ/vang và không đổi tệp nguồn; đuôi vang có thể còn sau phần khô.
+- Kiểm tra Linux bằng cách đọc mẫu PCM độc lập từ WAV xuất: tín hiệu thử có đúng điểm đầu và cuối bằng 0, phần giữa không đổi trong sai số lượng tử, bản nghe thử trùng bản xuất, đặt lại khôi phục đúng WAV ban đầu và checksum nguồn giữ nguyên. Chưa thử thiết bị phát macOS.
+
+## 14/12/2026 · 0.1.6, xuất nhanh sau khi nghe thử
+- Nếu người dùng bấm **Xuất** và dự án lẫn WAV nguồn vẫn khớp bản nghe thử của phiên đang mở, app sao chép WAV đã dựng vào một tệp riêng. Nếu kiểm tra không đạt, bộ trộn dựng lại khi hợp lệ hoặc báo xung đột. Export qua MCP vẫn dựng mới, không thay đổi quyền.
+- Với bản phối tổng hợp 1,2 giây gồm hai WAV 44,1/96 kHz, 3 lượt đối chiếu qua HTTP trên Linux cho trung vị bước xuất sau khi nghe thử từ **1,34 giây xuống khoảng 0,02 giây**. WAV và báo cáo trùng khớp; đổi fade hoặc thay nguồn không dùng lại bản cũ. Đây chỉ là số đo bước xuất có sẵn bản nghe thử, gồm cả chờ kiểm tra trạng thái; chưa đo trên macOS.
+
+## 14/12/2026 · 0.1.7, phân biệt đỉnh mẫu và true peak
+- Giao diện ghi rõ đỉnh mẫu dBFS trước bảo vệ và trong WAV; bộ trộn không thêm limiter hay tự giảm true peak. Công cụ tùy chọn đo một WAV đã xuất bằng FFmpeg cục bộ, không sửa tệp hay tải âm thanh.
+- Hai mẫu tổng hợp trong luồng xuất thật trên Linux: mẫu nóng có đỉnh đã lưu −1,0 dBFS nhưng đỉnh giữa mẫu +2,0 dBTP, có sẵn trong tệp nguồn; mẫu thấp hơn đo −10,0 dBFS / −7,0 dBTP. Các tệp nghe thử và xuất giống từng byte, checksum nguồn không đổi. FFmpeg làm tròn đến 0,1 dB; đây không phải chứng nhận thiết bị, phép đo macOS hoặc kết luận về méo tiếng.
+
+## 14/12/2026 · 0.1.8, nhập nhiều track WAV
+- Chọn nhiều tệp đã có trong Inputs/ rồi xác nhận một lần. Thứ tự track mới theo thứ tự chọn. Nếu một tệp không hợp lệ hoặc vượt sức chứa, không ghi dở một phần và không làm mất bản nghe thử đang đúng. Giữ nút thêm từng tệp, không thay quyền MCP.
+- Luồng HTTP Linux kiểm tra một WAV lỗi, đường dẫn không hợp lệ và lựa chọn trùng/đã liên kết đều không đổi dự án. Khi nhập hai WAV hợp lệ ở 44,1/96 kHz, bản xuất stereo có đúng tín hiệu trái/phải; bản nghe thử trùng WAV xuất và checksum tệp gốc giữ nguyên. Chưa thử trên thiết bị macOS.
+
+## 14/12/2026 · 0.1.9, cắt clip WAV
+- Lưu mốc đầu và cuối nguồn cùng một lần. Mốc cuối là điểm không gồm trong clip; để trống thì giữ tới cuối tệp. Không dời vị trí clip, không xóa hay sửa nguồn.
+- Bài Linux đi qua HTTP và MCP: WAV 44,1 kHz có hai dấu thử ngoài khoảng cắt; sau xuất, chỉ còn tín hiệu trong khoảng, đúng vị trí và fade. WAV nghe thử và export giống nhau; bỏ cắt khôi phục bản dựng cũ từng byte. Đã thử đường đổi tần số mặc định và tùy chọn NumPy. Chưa thử trên thiết bị macOS.
+
+## 14/12/2026 · 0.1.10, dừng dựng WAV khi đóng Stillmix
+- Khi đóng bình thường, phiên dịch vụ gửi yêu cầu dừng đến tác vụ đang dựng hoặc sao chép WAV. Chỉ dọn phần tạm của tác vụ đó; tệp nguồn và những bản xuất đã xong không bị đụng tới. Nếu bản xuất đã công bố đúng lúc đóng thì giữ lại. Không thay phạm vi quyền MCP.
+- Cùng ca Linux gửi tín hiệu đóng khi đang dựng WAV tổng hợp 96 kHz dài 64 giây: bản cũ vượt quá 5 giây chờ; ba lượt bản thử dừng, dọn tạm trong 0,066–0,425 giây. Bản xuất trước và dữ liệu dự án trùng byte. Kiểm thêm dừng khi đang chờ khóa dự án. Đây là số đo dịch vụ, không phải thời gian thoát ứng dụng trên Mac.

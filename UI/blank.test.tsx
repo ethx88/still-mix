@@ -1,0 +1,125 @@
+// Only in the separate disposable --new-empty fixture made by check_ui.py.
+// Guard writes with the test-only marker, a fresh project and two synthetic WAVs.
+import { expect, open, test } from "nsh/test";
+import { synthetic } from "./fixture-marker";
+
+test("empty local project → one real WAV → 10 ms placement + fades → export → reset → remove → batch → trim",async()=>{
+  expect(synthetic).toBe(true);
+  const app=await open("./main.tsx",{platform:"macos",network:"live",width:1024,height:660,colorScheme:"dark"});
+  await app.waitFor("id:empty-workspace");
+  expect(app.shows("Untitled")).toBe(true);
+  expect(app.texts().some(t=>t.endsWith("·     r0"))).toBe(true);
+  expect(app.shows("id:wave")).toBe(false);
+  expect(app.enabled("id:preview")).toBe(false);
+  expect(app.enabled("id:export")).toBe(false);
+  await app.press("id:empty-sources");
+  await app.waitFor("id:import-Stem.wav");
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  await app.press("id:import-Stem.wav");
+  await app.waitFor("id:sources-mix");
+  await app.press("id:sources-mix");
+  await app.waitFor("Chưa có bản nghe thử cho r1");
+  expect(app.shows("Kênh âm thanh · 1")).toBe(true);
+  expect(app.shows("label:Âm lượng Stem")).toBe(true);
+  expect(app.enabled("id:preview")).toBe(true);
+  expect(app.enabled("id:export")).toBe(true);
+  await app.press("id:start-later");
+  await app.waitFor("Chưa có bản nghe thử cho r2");
+  const edits=()=>app.requests().filter(q=>q.url.endsWith("/api/mix")).map(q=>JSON.parse(q.body!));
+  expect(edits().length).toBe(1);
+  expect(edits()[0]).toMatchObject({revision:1,changes:{startFrame:480}});
+  await app.press("id:wav-fades");
+  await app.drag("label:Fade vào",{x:9});
+  await app.waitFor("Chưa có bản nghe thử cho r3");
+  await app.drag("label:Fade ra",{x:13});
+  await app.waitFor("Chưa có bản nghe thử cho r4");
+  expect(edits().length).toBe(3);
+  const incoming=edits()[1].changes.fadeInFrames;
+  const outgoing=edits()[2].changes.fadeOutFrames;
+  for(const frames of [incoming,outgoing]) {
+    expect(frames).toBeGreaterThan(0);
+    expect(frames).toBeLessThan(4800);
+    expect(frames%48).toBe(0);
+  }
+  // Explicitly read the saved project, not just the drag label.
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:export"));
+  expect(app.texts()).toContain((incoming/48)+" ms");
+  expect(app.texts()).toContain((outgoing/48)+" ms");
+  await app.press("id:wav-position");
+  expect(app.texts()).toContain("0,01 s");
+  await app.press("id:export");
+  await app.waitFor("id:view-output",{timeout:45000});
+  await app.press("id:view-output");
+  expect(app.texts().some(t=>t.includes("Exports/") && t.endsWith(".wav"))).toBe(true);
+  expect(app.texts()).toContain("Mẫu bị cắt đỉnh khi ghi WAV: 0");
+  expect(app.texts().some(t=>t.includes("Đỉnh mẫu trước bảo vệ:") && t.includes("Đỉnh mẫu WAV:") && !t.includes("—"))).toBe(true);
+  expect(app.layout("id:peak-guidance")?.clipped).toBe(false);
+  await app.press("id:nav-mix");
+  await app.press("id:wav-fades");
+  await app.press("id:fade-reset");
+  await app.waitFor("Chưa có bản nghe thử cho r5");
+  expect(edits()[3]).toMatchObject({revision:4,changes:{fadeInFrames:0,fadeOutFrames:0}});
+  expect(app.enabled("id:fade-reset")).toBe(false);
+  await app.press("id:wav-position");
+  expect(app.texts()).toContain("0,01 s");
+  await app.press("id:start-zero");
+  await app.waitFor("Chưa có bản nghe thử cho r6");
+  expect(edits()[4]).toMatchObject({revision:5,changes:{startFrame:0}});
+  expect(app.texts()).toContain("0,00 s");
+  expect(app.shows("id:view-output")).toBe(false);
+  await app.press("id:nav-sources");
+  await app.press("id:remove-Stem.wav");
+  await app.waitFor("id:import-Stem.wav");
+  await app.press("id:nav-mix");
+  expect(app.shows("id:empty-workspace")).toBe(true);
+  expect(app.shows("id:view-output")).toBe(false);
+  expect(app.enabled("id:export")).toBe(false);
+  expect(app.enabled("id:preview")).toBe(false);
+  expect(app.audio().length).toBe(0);
+
+  // Original path above stays a single import. Now add both stems in reverse
+  // alphabetical order to the same empty project, with one revisioned request.
+  await app.press("id:empty-sources");
+  await app.press("id:batch-start");
+  await app.press("id:batch-toggle-Stem.wav");
+  await app.press("id:batch-toggle-Second.wav");
+  expect(app.texts()).toContain("Đã chọn 2 · Còn 16/16 chỗ");
+  expect(app.requests().filter(q=>q.url.endsWith("/api/import-batch")).length).toBe(0);
+  await app.press("id:batch-submit");
+  await app.waitFor("id:remove-Second.wav");
+  await app.press("id:scan");
+  await app.waitUntil(()=>app.enabled("id:remove-Stem.wav"));
+  const batches=app.requests().filter(q=>q.url.endsWith("/api/import-batch"));
+  expect(batches.length).toBe(1);
+  expect(JSON.parse(batches[0].body!)).toEqual({revision:7,names:["Stem.wav","Second.wav"]});
+  expect(app.requests().filter(q=>q.url.endsWith("/api/import")).length).toBe(1);
+  await app.press("id:sources-mix");
+  await app.waitFor("Chưa có bản nghe thử cho r8");
+  expect(app.shows("Kênh âm thanh · 2")).toBe(true);
+  expect(app.layout("label:Âm lượng Stem")!.y).toBeLessThan(app.layout("label:Âm lượng Second")!.y);
+
+  // The 200 ms fixture cannot supply a 500 ms endpoint. The service must
+  // reject it without advancing r8, and the editor must retain both fields.
+  await app.press("id:wav-trim");
+  await app.clear("id:trim-in");
+  await app.type("id:trim-in","0,025");
+  await app.type("id:trim-out","0.5");
+  expect(edits().length).toBe(5);
+  await app.press("id:trim-save");
+  await app.waitUntil(()=>app.texts().some(t=>t.includes("9600") && t.includes("48 kHz")));
+  expect(app.value("id:trim-in")).toBe("0,025");
+  expect(app.value("id:trim-out")).toBe("0.5");
+  await app.clear("id:trim-out");
+  await app.type("id:trim-out","0.125");
+  await app.press("id:trim-save");
+  await app.waitFor("Chưa có bản nghe thử cho r9");
+  expect(edits()[6]).toMatchObject({revision:8,changes:{trimInFrame:1200,trimOutFrame:6000}});
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:trim-reset"));
+  expect(app.value("id:trim-out")).toBe("0,125");
+  await app.press("id:trim-reset");
+  await app.waitFor("Chưa có bản nghe thử cho r10");
+  expect(edits()[7]).toMatchObject({revision:9,changes:{trimInFrame:0,trimOutFrame:0}});
+  expect(app.value("id:trim-out")).toBe("");
+});

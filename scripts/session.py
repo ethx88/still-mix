@@ -78,10 +78,12 @@ def await_port(service):
     raise RuntimeError("Không khởi động được dịch vụ Stillmix trên máy này.")
 
 
-def start_service(project, token):
+def start_service(project, token, *, new_empty=False):
     env = dict(os.environ, STILLMIX_TOKEN=token, PYTHONDONTWRITEBYTECODE="1")
-    return sp.Popen([sys.executable, "-B", "-m", "service.httpd",
-                     "--project-dir", str(project), "--port", "0"],
+    args = [sys.executable, "-B", "-m", "service.httpd", "--project-dir", str(project), "--port", "0"]
+    if new_empty:
+        args.append("--new-empty")
+    return sp.Popen(args,
                     cwd=ROOT, env=env, stdin=sp.DEVNULL, stdout=sp.PIPE)
 
 
@@ -106,7 +108,9 @@ def interrupt(_signal, _frame):
     raise KeyboardInterrupt
 
 
-def launch(project, *, build_only=False):
+def launch(project, *, build_only=False, new_empty=False):
+    if new_empty and (build_only or project is None):
+        raise ValueError("--new-empty needs an explicit project directory and cannot build headless.")
     nsh = shutil.which("nsh")
     if not nsh:
         raise RuntimeError("Cần CLI Native Shell của Longbridge (NSH 0.9.x) trong PATH.")
@@ -125,7 +129,7 @@ def launch(project, *, build_only=False):
         tmp = Path(folder)
         service = app = None
         try:
-            service = start_service(tmp / "synthetic-build" if build_only else project, token)
+            service = start_service(tmp / "synthetic-build" if build_only else project, token, new_empty=new_empty)
             port = await_port(service)
             ui = stage_ui(ROOT, tmp, port, token, tests=build_only)
             if build_only:
@@ -154,11 +158,16 @@ def launch(project, *, build_only=False):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--project-dir", type=Path, default=Path.home()/"Music"/"Stillmix"/"Demo")
+    cli.add_argument("--project-dir", type=Path)
+    cli.add_argument("--new-empty", action="store_true", help="Initialize a blank project in an explicitly chosen unused workspace.")
     cli.add_argument("--headless-build", action="store_true", help="Build NSH bytecode only; does not launch macOS UI.")
     args = cli.parse_args()
+    if args.new_empty and (args.project_dir is None or args.headless_build):
+        cli.error("--new-empty requires --project-dir and cannot be combined with --headless-build")
+    selected = (args.project_dir or Path.home()/"Music"/"Stillmix"/"Demo").expanduser()
     try:
-        launch(args.project_dir.expanduser().resolve(), build_only=args.headless_build)
+        launch(selected.absolute() if args.new_empty else selected.resolve(),
+               build_only=args.headless_build, new_empty=args.new_empty)
     except KeyboardInterrupt:
         raise SystemExit(130)
     except (OSError, ValueError, RuntimeError, sp.CalledProcessError) as exc:

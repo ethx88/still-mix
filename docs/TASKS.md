@@ -10,8 +10,17 @@
 
 ## Tiếp theo
 - [ ] Thử native macOS: mở cửa sổ, phát/seek qua thiết bị thật, thay đổi đầu ra và đóng ứng dụng.
-- [ ] Hỗ trợ dự án trống không có các track demo; bố trí stem đầu tiên rõ ràng.
-- [ ] Nâng nhập liệu: file picker native và chuyển sample rate 44,1/96 kHz → 48 kHz có kiểm tra.
-- [ ] Cắt/đặt vị trí clip, waveform zoom và lịch sử hoàn tác không phá nguồn.
+- [x] 0.1.3: tạo dự án trống khi chọn rõ thư mục mới; dẫn tới thao tác thêm stem đầu tiên.
+- [x] 0.1.1: chuyển WAV 44,1/96 kHz → 48 kHz đã kiểm tra trên Linux.
+- [x] 0.1.2: tăng tốc đổi tần số tùy chọn khi Python đã có NumPy; giữ mặc định không cần cài thêm.
+- [ ] Nhập bằng file picker native. NSH 0.9.0 có hộp thoại chọn tệp ở tầng Rust, chưa có API trực tiếp cho TSX. Giữ phương án qua Inputs/ tới khi có đường native được kiểm trên Mac. Đo chi phí dựng trên thiết bị Mac và trên bản phối ngắn trước khi cân nhắc bật tăng tốc theo mặc định.
+- [x] 0.1.4: đặt vị trí bắt đầu cho clip WAV và kiểm cùng bản xuất.
+- [x] 0.1.5: kiểm fade đầu/cuối WAV qua NSH, dịch vụ và tệp đã giải mã.
+- [x] 0.1.6: đo đường xuất không dựng lại bản nghe thử còn khớp, kiểm sao chép độc lập và dựng mới khi đầu vào thay đổi.
+- [x] 0.1.7: ghi rõ đồng hồ đỉnh mẫu dBFS, có lệnh đọc true peak tùy chọn với FFmpeg.
+- [x] 0.1.8: chọn và thêm nhiều WAV cùng lúc trong Inputs/; dự án không đổi nếu một tệp trong nhóm không đạt.
+- [x] 0.1.9: kiểm cắt phần đầu/cuối clip WAV không phá nguồn.
+- [x] 0.1.10: kiểm đóng giữa lúc dựng WAV, giữ bản xuất cũ.
+- [ ] Waveform zoom và lịch sử hoàn tác.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.

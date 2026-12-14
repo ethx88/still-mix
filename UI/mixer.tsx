@@ -1,5 +1,5 @@
-import { Canvas, Scroll, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Canvas, Scroll, Text, View, signal } from "nsh";
+import { Button, Input } from "nsh/base";
 import { Action, Capsule, Fader, Mark, accent, card, db, edge, faint, focus, green,
   ink, label, mono, number, panText, percent, row, soft, time, tint } from "./controls";
 import type { Session, Track } from "./session";
@@ -9,7 +9,7 @@ function Waveform(p:{m:Session}) {
   let width=0;
   const loaded=()=>!!m.report()?.peaks?.length;
   return <View style={{height:88,borderRadius:10,overflow:"hidden",justifyContent:"center",backgroundColor:"#101013"}}>
-    <Canvas testID="wave" accessibilityLabel="Đỉnh tín hiệu theo thời gian"
+    <Canvas testID="wave" accessibilityLabel="Đỉnh mẫu PCM theo thời gian"
       style={{position:"absolute",left:0,top:0,right:0,bottom:0}}
       onLayout={e=>{width=e.bounds.size.width;}}
       onPress={e=>{ if(m.preview() && width>0) m.seek(e.position.x/width*m.duration()); }}
@@ -81,9 +81,158 @@ function Transport(p:{m:Session}) {
         {m.preview()?"Nghe thử · r"+m.state()!.revision+"   /   Nhấn dạng sóng để tua":
           m.running()?"Đang xử lý…":"Chưa có bản nghe thử cho r"+(m.state()?.revision??0)}
       </Text>
-      <Text style={{...mono,color:soft}}>{"Đỉnh  "+db(m.report()?.peakDb)+" dBFS"}</Text>
-      <Text style={{...mono,color:soft}}>{"Giảm  "+db(m.report()?.reductionDb)+" dB"}</Text>
+      <Text testID="mix-sample-peak" style={{...mono,color:soft}}>{"Đỉnh mẫu "+db(m.report()?.peakDb)+" dBFS"}</Text>
+      <Text testID="mix-reduction" style={{...mono,color:soft}}>{"Giảm đều "+(m.report()?.reductionDb.toFixed(1)??"—")+" dB"}</Text>
     </View>
+  </View>;
+}
+
+// A WAV starts on the 48 kHz project clock, independent of the source rate.
+// Keep exact frame counts through the slider: formatting is display-only.
+const rate=48_000, stepFrames=480, lastFrame=3_071_999;
+const startText=(frame:number)=>(frame/rate).toFixed(frame%stepFrames?5:2).replace(".",",")+" s";
+const outside=(m:Session,t:Track)=>t.instrument==="wav" && (t.startFrame??0)>=Math.round(m.duration()*rate);
+
+function Placement(p:{m:Session;t:Track}) {
+  const m=p.m;
+  const start=()=>p.t.startFrame??0;
+  const end=()=>Math.round(m.duration()*rate);
+  // Shortening the arrangement must not quantize or overwrite a saved start.
+  const max=()=>Math.max(start(),Math.floor(Math.min(lastFrame,end()-1)/stepFrames)*stepFrames);
+  function place(frame:number) {
+    if(p.t.instrument!=="wav" || !Number.isInteger(frame) || frame<0 || frame>lastFrame || frame===start()) return;
+    void m.mix(p.t.id,{startFrame:frame});
+  }
+  return <View style={{gap:5}}>
+    <Fader id="wav-start" title="Vào lúc" min={0} max={max()} step={stepFrames} value={start()}
+      color={tint("wav")} format={startText} disabled={m.locked()} commit={place}/>
+    <View style={{...row,justifyContent:"space-between"}}>
+      <Action id="start-earlier" title="−10 ms" hint="Vào sớm hơn 10 mili giây" disabled={m.locked() || !start()}
+        run={()=>place(Math.max(0,start()-stepFrames))}/>
+      <Action id="start-zero" title="0 s" hint="Về đầu bản phối" disabled={m.locked() || !start()} run={()=>place(0)}/>
+      <Action id="start-later" title="+10 ms" hint="Vào muộn hơn 10 mili giây"
+        disabled={m.locked() || start()+stepFrames>=end() || start()+stepFrames>lastFrame}
+        run={()=>place(start()+stepFrames)}/>
+    </View>
+    <If when={outside(m,p.t)}>
+      <Text testID="start-warning" accessibilityLiveRegion="polite" style={{fontSize:12,lineHeight:17,color:accent}}>
+        Kênh nằm ngoài bản phối nên không phát. Đưa kênh vào sớm hơn hoặc thêm ô nhịp.
+      </Text>
+    </If>
+  </View>;
+}
+
+// Durations are stored on the same project clock as placement. Dragging
+// snaps to whole milliseconds; opening a finer agent edit never rounds it.
+const msFrames=rate/1000;
+const fadeText=(frames:number)=>(frames/msFrames).toFixed(frames%msFrames?3:0).replace(".",",")+" ms";
+
+// Round once on the project's 48 kHz clock. A tiny positive end must never
+// round to zero and accidentally mean "through the end of the file".
+function parsePoint(raw:string):number|null {
+  const s=raw.trim().replace(",",".");
+  if(!s) return 0;
+  if(!/^(?:\d{1,3}(?:\.\d{1,9})?|\.\d{1,9})$/.test(s)) return null;
+  const [whole,decimal=""]=s.split(".");
+  const nanos=Number(whole)*1e9+Number(decimal.padEnd(9,"0"));
+  if(nanos>180e9) return null;
+  const frames=Math.round(nanos*rate/1e9);
+  return nanos>0 && !frames?null:frames;
+}
+const pointText=(frames:number)=>String(Number((frames/rate).toFixed(6))).replace(".",",");
+
+function ClipTrim(p:{m:Session;t:Track}) {
+  const m=p.m;
+  const from=()=>p.t.trimInFrame??0, until=()=>p.t.trimOutFrame??0;
+  const draft=()=>m.trimDraft(p.t.id);
+  const stale=()=>!!draft() && (draft()!.baseIn!==from() || draft()!.baseOut!==until());
+  const inText=()=>draft()?.inText??pointText(from());
+  const outText=()=>draft()?.outText??(until()?pointText(until()):"");
+  const first=()=>draft()?.inText===undefined?from():parsePoint(inText());
+  const end=()=>draft()?.outText===undefined?until():parsePoint(outText());
+  const dirty=()=>first()!==from() || end()!==until();
+  const issue=()=>{
+    if(stale()) return "Mốc cắt đã đổi. Nhấn Hủy để lấy mốc mới.";
+    const a=first(), b=end();
+    if(a===null || b===null) return "Nhập 0–180 giây. Mốc khác 0 phải đủ một mẫu.";
+    if(b!==0 && b<=a) return "Mốc đến phải sau mốc từ.";
+    return "";
+  };
+  function type(key:"inText"|"outText",value:string) {
+    if(!m.locked()) m.setTrimDraft(p.t.id,{baseIn:from(),baseOut:until(),...draft(),[key]:value});
+  }
+  async function save(reset:boolean) {
+    const id=p.t.id;
+    const trimInFrame=reset?0:first(), trimOutFrame=reset?0:end();
+    if(p.t.instrument!=="wav" || stale() || m.locked() || trimInFrame===null || trimOutFrame===null ||
+      (!reset && (issue() || !dirty()))) return;
+    if(await m.mix(id,{trimInFrame,trimOutFrame})) m.setTrimDraft(id);
+  }
+  const field={...mono,fontSize:12,width:115,height:28,paddingHorizontal:8,borderRadius:7,
+    borderWidth:1,borderColor:edge,backgroundColor:"#101013",placeholderColor:soft,caretColor:accent};
+  return <View style={{gap:4}}>
+    <View style={{...row,justifyContent:"space-between"}}>
+      <Text style={{color:soft,fontSize:13}}>Từ (giây)</Text>
+      <Input testID="trim-in" accessibilityLabel="Từ giây thứ" value={inText()} placeholder="0"
+        autoCapitalize="none" autoCorrect={false} readonly={m.locked()} selectTextOnFocus
+        style={field} focusStyle={{borderColor:accent}} onChange={e=>type("inText",e.value)}/>
+    </View>
+    <View style={{...row,justifyContent:"space-between"}}>
+      <Text style={{color:soft,fontSize:13}}>Đến (giây)</Text>
+      <Input testID="trim-out" accessibilityLabel="Đến trước giây thứ" value={outText()} placeholder="Cuối tệp"
+        autoCapitalize="none" autoCorrect={false} readonly={m.locked()} selectTextOnFocus
+        style={field} focusStyle={{borderColor:accent}} onChange={e=>type("outText",e.value)}/>
+    </View>
+    <Text testID="trim-hint" accessibilityLiveRegion="polite" style={{fontSize:12,lineHeight:16,color:issue()?accent:soft}}>
+      {issue()||"Từ đầu WAV, không lấy mốc đến. Đến trống hoặc 0: hết tệp."}
+    </Text>
+    <View style={{...row,justifyContent:"space-between"}}>
+      <Action id="trim-save" title="Lưu" primary disabled={m.locked() || !!issue() || !dirty()} run={()=>{void save(false);}}/>
+      <Action id="trim-cancel" title="Hủy" disabled={m.locked() || !draft()} run={()=>m.setTrimDraft(p.t.id)}/>
+      <Action id="trim-reset" title="Bỏ cắt" disabled={m.locked() || stale() || (!from() && !until())}
+        run={()=>{void save(true);}}/>
+    </View>
+  </View>;
+}
+
+function WavTools(p:{m:Session;t:Track}) {
+  const m=p.m, section=signal("position");
+  const incoming=()=>p.t.fadeInFrames??0;
+  const outgoing=()=>p.t.fadeOutFrames??0;
+  const active=()=>incoming()>0 || outgoing()>0;
+  const trimmed=()=>!!(p.t.trimInFrame || p.t.trimOutFrame);
+  const sections=[{id:"position",name:"Vị trí"},{id:"fades",name:"Fade"},{id:"trim",name:"Cắt clip"}];
+  function setFade(key:"fadeInFrames"|"fadeOutFrames",frames:number) {
+    if(p.t.instrument!=="wav" || !Number.isInteger(frames) || frames<0 || frames>rate) return;
+    void m.mix(p.t.id,{[key]:frames});
+  }
+  return <View style={{gap:8}}>
+    <View style={{...row,padding:3,borderRadius:9,backgroundColor:"#101013",gap:3}}>
+      <Each of={sections}>{item=>
+        <Button testID={"wav-"+item().id} accessibilityLabel={item().name} selected={section()===item().id}
+          focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#3b3b43"}} onPress={()=>section.set(item().id)}
+          style={{...row,flex:item().id==="trim"?1.24:1,height:26,gap:4,justifyContent:"center",borderRadius:7,
+            backgroundColor:section()===item().id?"#34343b":"#101013"}}>
+          <Text style={{fontSize:12,fontWeight:610,numberOfLines:1,color:section()===item().id?ink:soft}}>{item().name}</Text>
+          <If when={item().id==="fades" && active()}>
+            <View testID="fade-active" style={{width:6,height:6,borderRadius:3,backgroundColor:tint("wav")}}/>
+          </If>
+          <If when={item().id==="trim" && (trimmed() || !!m.trimDraft(p.t.id))}>
+            <View testID="trim-indicator" style={{width:6,height:6,borderRadius:3,backgroundColor:m.trimDraft(p.t.id)?accent:tint("wav")}}/>
+          </If>
+        </Button>
+      }</Each>
+    </View>
+    <If when={section()==="position"}><Placement m={m} t={p.t}/></If>
+    <If when={section()==="trim"}><ClipTrim m={m} t={p.t}/></If>
+    <If when={section()==="fades"}>
+      <Fader id="fade-in" title="Fade vào" min={0} max={rate} step={msFrames} value={incoming()}
+        color={tint("wav")} format={fadeText} disabled={m.locked()} commit={n=>setFade("fadeInFrames",n)}/>
+      <Fader id="fade-out" title="Fade ra" min={0} max={rate} step={msFrames} value={outgoing()}
+        color={tint("wav")} format={fadeText} disabled={m.locked()} commit={n=>setFade("fadeOutFrames",n)}/>
+      <Action id="fade-reset" title="Tắt cả hai fade" disabled={m.locked() || !active()}
+        run={()=>{void m.mix(p.t.id,{fadeInFrames:0,fadeOutFrames:0});}}/>
+    </If>
   </View>;
 }
 
@@ -102,8 +251,9 @@ function Strip(p:{m:Session;t:Track}) {
       <Capsule title={t().instrument} color={color()}/>
       <View style={{gap:3,flex:1}}>
         <Text style={{fontSize:15,fontWeight:620,color:picked()?color():ink,numberOfLines:1}}>{t().name}</Text>
-        <Text style={{fontSize:11,color:active()?soft:faint,numberOfLines:1}}>
-          {!active()?"Đang tắt":(t().instrument==="wav"?"WAV":"Synth")+"  ·  "+panText(t().pan)}
+        <Text style={{fontSize:11,color:outside(m,t())?accent:active()?soft:faint,numberOfLines:1}}>
+          {outside(m,t())?"Ngoài bản phối":!active()?"Đang tắt":t().instrument==="wav"?
+            "WAV · "+startText(t().startFrame??0):"Synth  ·  "+panText(t().pan)}
         </Text>
       </View>
     </Button>
@@ -114,7 +264,8 @@ function Strip(p:{m:Session;t:Track}) {
     <Fader compact id={"gain-"+id()} title={"Âm lượng "+t().name} min={-60} max={12} step={.5} value={t().gainDb}
       color={active()?color():faint} format={v=>db(v)+" dB"} disabled={m.locked()}
       commit={gainDb=>{void m.mix(id(),{gainDb});}}/>
-    <Text style={{...mono,width:51,textAlign:"right",color:soft}}>{db(peak())}</Text>
+    <Text accessibilityLabel={"Đỉnh mẫu "+t().name+" sau EQ và pan, trước hiệu ứng vang: "+db(peak())+" dBFS"}
+      style={{...mono,width:51,textAlign:"right",color:soft}}>{db(peak())}</Text>
   </View>;
 }
 
@@ -122,12 +273,13 @@ function Inspector(p:{m:Session;t:Track}) {
   const m=p.m;
   const t=()=>p.t, color=()=>tint(t().instrument);
   const edit=(key:string,v:number)=>{ void m.mix(t().id,{[key]:v}); };
-  return <View style={{...card,padding:15,gap:13}}>
+  return <View style={{...card,padding:15,gap:t().instrument==="wav"?9:13}}>
     <View style={{...row,gap:10}}>
       <Capsule title={t().instrument} color={color()}/>
       <Text testID="channel-name" style={{flex:1,fontWeight:650,fontSize:17,color:ink,numberOfLines:1}}>{t().name}</Text>
     </View>
     <View style={{height:1,backgroundColor:edge}}/>
+    <If when={t().instrument==="wav"}><WavTools m={m} t={t()}/></If>
     <Fader id="pan" title="Trái / phải" min={-1} max={1} step={.01} value={t().pan}
       color={color()} format={panText} disabled={m.locked()} commit={n=>edit("pan",n)}/>
     <Fader id="low" title="Âm trầm" min={-12} max={12} step={.5} value={t().lowDb}
@@ -150,7 +302,7 @@ export function Mixer(p:{m:Session}) {
         <View style={{...row,gap:8,height:24}}>
           <Text style={{fontSize:17,fontWeight:620,color:ink}}>{"Kênh âm thanh · "+m.tracks().length}</Text>
           <View style={{flex:1}}/>
-          <Text style={{...label,letterSpacing:.2,marginRight:14}}>ĐỈNH · dBFS</Text>
+          <Text testID="strip-sample-peak" style={{...label,letterSpacing:.2,marginRight:14}}>ĐỈNH MẪU · dBFS</Text>
         </View>
         <View style={{...card,overflow:"hidden"}}>
           <Each of={m.tracks()} key={t=>t.id}>{t=><Strip m={m} t={t()}/>}</Each>

@@ -92,6 +92,86 @@ class Workspace(unittest.TestCase):
         self.assertEqual(stem.read_bytes(), original)
         self.assertEqual(len(self.store.read().project["tracks"]), 4)
 
+    def import_stem(self):
+        path = self.store.inputs / "Take.wav"
+        write_stem(path)
+        snap = self.store.edit("import", {"name": path.name, "revision": 0})
+        return snap.project["tracks"][-1]["id"]
+
+    def test_wav_position_canonical_zero_persistence_and_conflict(self):
+        track_id = self.import_stem()
+        before = self.store.path.read_bytes()
+        self.assertNotIn(b"startFrame", before)
+        same = self.store.edit("mix", mix(1, track_id, startFrame=0))
+        self.assertEqual(same.revision, 1)
+        self.assertEqual(self.store.path.read_bytes(), before)
+        end = self.store.edit("mix", mix(1, track_id, startFrame=3_071_999))
+        self.assertEqual(end.revision, 2)
+        self.assertEqual(Store(self.path).read().project["tracks"][-1]["startFrame"], 3_071_999)
+        with self.assertRaises(Conflict):
+            self.store.edit("mix", mix(1, track_id, startFrame=0))
+        self.assertEqual(self.store.edit("mix", mix(2, track_id, startFrame=3_071_999)), end)
+        reset = self.store.edit("mix", mix(2, track_id, startFrame=0, pan=.5))
+        self.assertEqual(reset.revision, 3)
+        self.assertEqual(reset.project["tracks"][-1]["pan"], .5)
+        self.assertNotIn(b"startFrame", self.store.path.read_bytes())
+
+    def test_position_is_wav_only_strict_integer_and_atomic(self):
+        track_id = self.import_stem()
+        before = self.store.read()
+        for bad in (True, False, -1, 0.0, 1.0, 1.5, 3_072_000, "4800", None):
+            with self.subTest(value=bad), self.assertRaises(ValueError):
+                self.store.edit("mix", mix(1, track_id, gainDb=-12, startFrame=bad))
+        for other in ("master", "guitar", "piano", "drums", "bass"):
+            for value in (0, 1):
+                with self.subTest(track=other, value=value), self.assertRaises(ValueError):
+                    self.store.edit("mix", mix(1, other, startFrame=value))
+        with self.assertRaises(ValueError):
+            self.store.edit("mix", mix(1, track_id, startFrame=1, file="Inputs/Other.wav"))
+        self.assertEqual(self.store.read(), before)
+
+    def test_wav_fades_reset_independently_and_zero_stays_absent(self):
+        track_id = self.import_stem()
+        initial = self.store.path.read_bytes()
+        self.assertNotIn(b"fadeInFrames", initial)
+        self.assertNotIn(b"fadeOutFrames", initial)
+        zero = mix(1, track_id, fadeInFrames=0, fadeOutFrames=0)
+        self.assertEqual(self.store.edit("mix", zero).revision, 1)
+        self.assertEqual(self.store.path.read_bytes(), initial)
+        changes = mix(1, track_id, startFrame=3, fadeInFrames=48_000, fadeOutFrames=1)
+        current = self.store.edit("mix", changes)
+        self.assertEqual(current.revision, 2)
+        self.assertEqual(Store(self.path).read(), current)
+        with self.assertRaises(Conflict):
+            self.store.edit("mix", zero)
+        repeated = self.store.edit("mix", {**changes, "revision": 2})
+        self.assertEqual(repeated, current)
+        out = self.store.edit("mix", mix(2, track_id, fadeInFrames=0))
+        stem = out.project["tracks"][-1]
+        self.assertNotIn("fadeInFrames", stem)
+        self.assertEqual((stem["fadeOutFrames"], stem["startFrame"]), (1, 3))
+        self.store.edit("mix", mix(3, track_id, fadeInFrames=1, fadeOutFrames=48_000))
+        reset = self.store.edit("mix", {**zero, "revision": 4})
+        self.assertEqual(reset.revision, 5)
+        self.assertEqual(reset.project["tracks"][-1]["startFrame"], 3)
+        self.assertNotIn(b"fadeInFrames", self.store.path.read_bytes())
+        self.assertNotIn(b"fadeOutFrames", self.store.path.read_bytes())
+
+    def test_fades_are_wav_only_and_reject_invalid_changes_atomically(self):
+        track_id = self.import_stem()
+        before = self.store.read()
+        for key in ("fadeInFrames", "fadeOutFrames"):
+            for value in (False, True, -1, 0.0, 1.0, 1.5, 48_001, "100", None):
+                with self.subTest(field=key, value=value), self.assertRaises(ValueError):
+                    self.store.edit("mix", mix(1, track_id, gainDb=-7, **{key: value}))
+            for other in ("master", "guitar", "piano", "drums", "bass"):
+                for value in (0, 1):
+                    with self.subTest(field=key, track=other, value=value), self.assertRaises(ValueError):
+                        self.store.edit("mix", mix(1, other, **{key: value}))
+        with self.assertRaises(ValueError):
+            self.store.edit("mix", mix(1, track_id, fadeInFrames=1, file="Inputs/Other.wav"))
+        self.assertEqual(self.store.read(), before)
+
     def test_stale_and_failed_bounces_publish_nothing(self):
         def change(project, target, **kwargs):
             write_stem(target)
@@ -247,6 +327,98 @@ class Workspace(unittest.TestCase):
             self.assertEqual((wav.getsampwidth(), wav.getframerate(), wav.getnchannels()), (3, 48000, 2))
             self.assertEqual(wav.getnframes(), data["report"]["frames"])
         self.assertFalse((self.path.parent / "bad.wav").exists())
+
+    def test_mcp_position_scope_schema_and_preview_revocation(self):
+        track_id = self.import_stem()
+        session = Session(self.store, secrets.token_hex(32), 12345)
+        self.addCleanup(session.close)
+        session.api("mix", mix(1, "master", bars=1, bpm=200))
+        session.api("mix", mix(2, track_id, solo=True))
+        session.api("preview", {"revision": 3})
+        session.worker.join(timeout=20)
+        self.assertEqual(session.api()["job"]["state"], "done")
+        old_media = session.media
+        self.assertIsNotNone(old_media)
+        request = self.call("set_mix", mix(3, track_id, startFrame=12_345), 5)
+        for flags in ((), ("--allow-render",)):
+            replies = self.mcp([*self.handshake(), request], *flags)
+            self.assertEqual(replies[-1]["error"]["code"], -32602)
+            self.assertEqual(self.store.read().revision, 3)
+        unchanged = session.api("mix", mix(3, track_id, startFrame=0))
+        self.assertEqual(unchanged["revision"], 3)
+        self.assertEqual(session.media, old_media)
+        replies = self.mcp([*self.handshake(),
+                            self.call("set_mix", mix(3, track_id, startFrame=1.0), 3),
+                            self.call("set_mix", mix(3, "piano", startFrame=0), 4), request,
+                            self.call("inspect_project", {}, 6)], "--allow-edits")
+        tools = {tool["name"]: tool for tool in replies[1]["result"]["tools"]}
+        self.assertEqual(set(tools), {"inspect_project", "set_mix"})
+        schema = tools["set_mix"]["inputSchema"]["properties"]["changes"]["properties"]["startFrame"]
+        self.assertEqual((schema["type"], schema["minimum"], schema["maximum"]), ("integer", 0, 3_071_999))
+        self.assertTrue(replies[2]["result"]["isError"])
+        self.assertTrue(replies[3]["result"]["isError"])
+        for reply in replies[4:]:
+            state = reply["result"]["structuredContent"]
+            self.assertEqual(state["revision"], 4)
+            stem = state["project"]["tracks"][-1]
+            self.assertEqual(stem["startFrame"], 12_345)
+            self.assertNotIn("file", stem)
+        self.assertIsNone(session.open_media(old_media))
+        self.assertIsNone(session.api()["previewUrl"])
+        self.assertIsNone(session.api()["report"])
+
+    def test_mcp_fade_permissions_and_preview_lifetime(self):
+        track_id = self.import_stem()
+        session = Session(self.store, secrets.token_hex(32), 12345)
+        self.addCleanup(session.close)
+        session.api("mix", mix(1, "master", bars=1, bpm=200))
+        session.api("mix", mix(2, track_id, solo=True))
+
+        def preview(revision):
+            session.api("preview", {"revision": revision})
+            session.worker.join(timeout=20)
+            state = session.api()
+            self.assertEqual(state["job"]["state"], "done", state["job"])
+            with wave.open(str(session.preview), "rb") as wav:
+                return wav.readframes(48)
+
+        original = preview(3)
+        self.assertTrue(any(original[:6]) and any(original[-6:]))
+        media = session.media
+        apply = self.call("set_mix", mix(3, track_id, fadeInFrames=12, fadeOutFrames=16), 3)
+        for flags in ((), ("--allow-render",)):
+            replies = self.mcp([*self.handshake(), apply], *flags)
+            self.assertEqual(replies[-1]["error"]["code"], -32602)
+        zero = self.call("set_mix", mix(3, track_id, fadeInFrames=0, fadeOutFrames=0), 5)
+        replies = self.mcp([*self.handshake(),
+                            self.call("set_mix", mix(3, track_id, fadeInFrames=True), 3),
+                            self.call("set_mix", mix(3, "piano", fadeOutFrames=0), 4), zero],
+                           "--allow-edits")
+        tools = {t["name"]: t for t in replies[1]["result"]["tools"]}
+        self.assertEqual(set(tools), {"inspect_project", "set_mix"})
+        schema = tools["set_mix"]["inputSchema"]["properties"]["changes"]["properties"]
+        for key in ("fadeInFrames", "fadeOutFrames"):
+            self.assertEqual((schema[key]["type"], schema[key]["minimum"], schema[key]["maximum"]),
+                             ("integer", 0, 48_000))
+        self.assertTrue(replies[2]["result"]["isError"])
+        self.assertTrue(replies[3]["result"]["isError"])
+        self.assertEqual(replies[4]["result"]["structuredContent"]["revision"], 3)
+        self.assertEqual(session.api()["revision"], 3)
+        self.assertEqual(session.media, media)
+        replies = self.mcp([*self.handshake(), apply, self.call("inspect_project", {}, 4)], "--allow-edits")
+        for reply in replies[2:]:
+            state = reply["result"]["structuredContent"]
+            self.assertEqual(state["revision"], 4)
+            stem = state["project"]["tracks"][-1]
+            self.assertEqual((stem["fadeInFrames"], stem["fadeOutFrames"]), (12, 16))
+            self.assertNotIn("file", stem)
+        self.assertIsNone(session.open_media(media))
+        self.assertIsNone(session.api()["report"])
+        faded = preview(4)
+        self.assertEqual(faded[:6], bytes(6))
+        self.assertEqual(faded[-6:], bytes(6))
+        self.assertTrue(any(faded[12*6:32*6]))
+        self.assertNotEqual(session.media, media)
 
 
 if __name__ == "__main__":
