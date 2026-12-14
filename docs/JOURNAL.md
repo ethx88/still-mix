@@ -216,3 +216,8 @@
 - Đối chiếu đủ 16.777.216 mã PCM24 dưới dạng little-endian với phép chuyển từng số có dấu; toàn bộ 50.331.648 byte khớp. WAV và báo cáo khớp trong cả 12 cặp dựng mới sau khi đổi gain. Kiểm ca thiếu dung lượng và hủy sau khối đầu, không để lại tệp dở.
 - Sáu cặp mỗi cấu hình, bản phối tổng hợp 1,2 giây trên Linux: CPU bước mã hóa trung vị 32,023 → 21,472 ms với ba WAV 48 kHz và 31,379 → 19,243 ms khi thêm một WAV 44,1 kHz. Tổng thời gian dịch vụ nhanh hơn ở 5/6 cặp cho từng ca; không lấy số giảm của bước mã hóa làm mức tăng tốc toàn app. Đỉnh cấp phát riêng khối đóng gói tăng khoảng 24 KiB, không nhân theo số kênh.
 - Tiếp theo: đối chiếu lần dựng dài và thử macOS thật; chưa đo tốc độ hay nghe qua thiết bị trên Mac.
+
+## 15/12/2026 · 0.1.43, phân biệt Mute/Solo cho kênh trùng tên
+- Nhãn trợ năng của Mute/Solo ghi cả số thứ tự hiện tại và tên kênh trên Dòng thời gian và Bàn mix. Không đổi chữ, kiểu nút, thứ tự Tab hoặc cách gửi lệnh.
+- NSH Web/Linux 1024 × 660 với 16 WAV tổng hợp: hai kênh Jazz số 15 và 16 có nhãn khác nhau. Dùng Enter trên nút Mute số 16 gửi đúng một lệnh cho kênh đó. Kênh 15, Master và nguồn WAV nguyên; không dựng lại. Kiểm tên dài, gỡ và đổi thứ tự.
+- Chưa thử VoiceOver hoặc macOS; hình chụp chỉ cho thấy vị trí nút, không chứng minh nội dung nhãn trợ năng.

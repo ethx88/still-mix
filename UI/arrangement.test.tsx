@@ -446,3 +446,47 @@ test("pinned inspector identifies the selected WAV after both panes scroll; dupl
   expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
   expect(app.audio()).toEqual([]);
 });
+
+test("Mute and Solo name the current row even for long duplicate names, reordered and removed in both views",async()=>{
+  const name="Jazz · đàn phím thu gần micro "+"Á".repeat(20);
+  const a={...track("a","wav"),name,file:"Inputs/1.wav",mute:true};
+  const b={...track("b","wav"),name,file:"Inputs/2.wav",solo:true};
+  const lead=track("guitar");
+  let tracks=[lead,a,b], revision=7;
+  const app=await open("./main.tsx",{...compact,platform:"linux",network:{
+    "GET */api/state":()=>({body:{...state({...demo(),tracks}),revision}})
+  }});
+  await app.waitFor("id:mute-b");
+  await app.waitUntil(()=>app.enabled("id:mute-b"));
+  const check=()=>{
+    tracks.forEach((t,i)=>{
+      for(const key of ["mute","solo"] as const){
+        const node=app.accessibility("id:"+key+"-"+t.id)!;
+        expect(node.name).toBe((key==="mute"?"Tắt tiếng":"Solo")+" kênh "+(i+1)+" · "+t.name);
+        expect(node.role).toBe("button");
+        expect(node.selected).toBe(t[key]);
+        expect(node.disabled).toBe(false);
+      }
+    });
+  };
+  const refresh=async(list:Track[])=>{
+    tracks=list;
+    revision++;
+    await app.press("id:refresh");
+    await app.waitFor("Chưa có bản nghe thử cho r"+revision);
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+    check();
+  };
+  await app.press("id:select-a");
+  for(const view of ["arrange","mix"]){
+    if(view==="mix") await app.press("id:nav-mix");
+    check();
+    await refresh([lead,b,a]);
+    await refresh([b,a]);
+    expect(app.shows("id:mute-guitar")).toBe(false);
+    expect(app.accessibility("id:select-a")?.selected).toBe(true);
+    await refresh([lead,a,b]);
+  }
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+  expect(app.audio()).toEqual([]);
+});

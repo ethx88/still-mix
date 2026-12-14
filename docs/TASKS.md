@@ -62,3 +62,4 @@
 - [x] 0.1.40: ghim số và tên kênh trong bảng chỉnh; kiểm cửa sổ tối thiểu 16 kênh, tên trùng và điều hướng bàn phím.
 - [x] 0.1.41: nhãn clip ngắn tự rút gọn theo độ rộng, giữ biên mẫu và cách chọn, kéo, cắt.
 - [x] 0.1.42: đóng gói PCM24 theo khối, đối chiếu đủ mã có dấu, WAV/báo cáo và đo CPU bước mã hóa.
+- [x] 0.1.43: phân biệt nhãn Mute/Solo khi trùng tên và xác nhận lệnh đúng kênh.

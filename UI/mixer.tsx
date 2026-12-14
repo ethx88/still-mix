@@ -346,7 +346,7 @@ function WavTools(p:{m:Session;t:Track}) {
   </View>;
 }
 
-function Strip(p:{reveal:ReturnType<typeof revealOnEntry>;m:Session;t:Track;choose:(id:string)=>void}) {
+function Strip(p:{index:number;reveal:ReturnType<typeof revealOnEntry>;m:Session;t:Track;choose:(id:string)=>void}) {
   const m=p.m;
   const t=()=>p.t, id=()=>t().id;
   const picked=()=>id()===m.current()?.id;
@@ -367,9 +367,9 @@ function Strip(p:{reveal:ReturnType<typeof revealOnEntry>;m:Session;t:Track;choo
         </Text>
       </View>
     </Button>
-    <Action id={"mute-"+id()} title="M" hint={"Tắt tiếng "+t().name} selected={t().mute} disabled={m.locked()}
+    <Action id={"mute-"+id()} title="M" hint={"Tắt tiếng kênh "+(p.index+1)+" · "+t().name} selected={t().mute} disabled={m.locked()}
       color="#ff947b" run={()=>{void m.mix(id(),{mute:!t().mute});}}/>
-    <Action id={"solo-"+id()} title="S" hint={"Solo "+t().name} selected={t().solo} disabled={m.locked()}
+    <Action id={"solo-"+id()} title="S" hint={"Solo kênh "+(p.index+1)+" · "+t().name} selected={t().solo} disabled={m.locked()}
       color="#ffcd70" run={()=>{void m.mix(id(),{solo:!t().solo});}}/>
     <Fader compact id={"gain-"+id()} title={"Âm lượng "+t().name} min={-60} max={12} step={.5} value={t().gainDb}
       color={active()?color():faint} format={v=>db(v)+" dB"} disabled={m.locked()}
@@ -428,7 +428,7 @@ export function Mixer(p:{m:Session;choose:(id:string)=>void}) {
       <Text testID="strip-sample-peak" style={{...label,letterSpacing:.2,marginRight:14}}>ĐỈNH MẪU · dBFS</Text>
     </View>
     <View style={{...card,overflow:"hidden"}}>
-      <Each of={m.tracks()} key={t=>t.id}>{t=><Strip reveal={reveal} m={m} t={t()} choose={p.choose}/>}</Each>
+      <Each of={m.tracks()} key={t=>t.id}>{(t,i)=><Strip index={i()} reveal={reveal} m={m} t={t()} choose={p.choose}/>}</Each>
     </View>
     <Text style={{color:soft,fontSize:12,marginLeft:4}}>Chọn tên kênh để chỉnh âm sắc.   M · Tắt tiếng     S · Solo</Text>
   </Scroll>;

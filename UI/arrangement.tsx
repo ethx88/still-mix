@@ -205,9 +205,9 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
           <Mark name={t().instrument} color={color()} size={18}/>
           <Text style={{flex:1,fontSize:14,fontWeight:640,color:selected()?color():ink,numberOfLines:1}}>{t().name}</Text>
         </View>
-        <Action id={"mute-"+t().id} title="M" hint={"Tắt tiếng "+t().name} selected={t().mute}
+        <Action id={"mute-"+t().id} title="M" hint={"Tắt tiếng kênh "+(p.index+1)+" · "+t().name} selected={t().mute}
           color="#ff947b" disabled={m.locked()} run={()=>{void m.mix(t().id,{mute:!t().mute});}}/>
-        <Action id={"solo-"+t().id} title="S" hint={"Solo "+t().name} selected={t().solo}
+        <Action id={"solo-"+t().id} title="S" hint={"Solo kênh "+(p.index+1)+" · "+t().name} selected={t().solo}
           color="#ffcd70" disabled={m.locked()} run={()=>{void m.mix(t().id,{solo:!t().solo});}}/>
       </View>
       <View style={{...row,height:24}}>
