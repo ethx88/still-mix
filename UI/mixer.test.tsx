@@ -1,7 +1,7 @@
 import { expect, open, test, type OpenOptions, type StubRequest } from "nsh/test";
 import { bridgePort } from "./connection";
 import { seekFrame, stereoPeaks, validHeader, waveZoom } from "./wave";
-import { clipTails } from "./clip-warning";
+import { clipTails, estimatedTails } from "./clip-warning";
 import type { Track } from "./session";
 
 const host="http://127.0.0.1:"+bridgePort;
@@ -1271,4 +1271,102 @@ test("clip tails: no stale advice after a revision, missing render or full outsi
     report:{...one.report,tracks:[{...row,startFrame:480_000,placedFrames:0,paddedFrames:480_000}]}});
   expect(app.shows("id:start-warning")).toBe(true);
   expect(app.shows("Ngoài bản phối")).toBe(true);
+});
+
+const preflightKeys={id:"keys",frames:1}, preflightVox={id:"vox",frames:24_000};
+const preflightFixture=()=>({...state(),project:tailFixture().project,preflightTails:[preflightKeys]});
+const estimate="Ước tính trước khi dựng · ";
+
+test("preflight: only ordered active WAV IDs and possible positive integer lengths are accepted",()=>{
+  const project=tailFixture().project;
+  const keys=preflightKeys, vox=preflightVox;
+  expect(estimatedTails(project,[vox,keys]).map(row=>row.frames)).toEqual([24_000,1]);
+  for(const raw of [null,undefined,"bad",{},[],[null],[false],[keys,keys],[keys,vox],[vox,{id:"missing",frames:2}],
+      [{id:1,frames:1}],[{...vox,frames:24_001}]]) {
+    expect(estimatedTails(project,raw)).toEqual([]);
+  }
+  for(const frames of [null,undefined,"1",true,0,-1,1.5,NaN,Infinity,2**32]) {
+    expect(estimatedTails(project,[{id:"keys",frames}])).toEqual([]);
+  }
+  const [a,b]=project.tracks;
+  for(const patch of [{mute:true},{instrument:"guitar"},{startFrame:480_000},{trimOutFrame:480_000}]) {
+    expect(estimatedTails({...project,tracks:[{...b,...patch}]},[keys])).toEqual([]);
+  }
+  expect(estimatedTails({...project,tracks:[{...a,solo:true},b]},[keys])).toEqual([]);
+  // An original stem, unlike the trim control or the song, can exceed 256 s.
+  expect(estimatedTails(project,[{id:"keys",frames:48_000*300}])[0].frames).toBe(14_400_000);
+});
+
+test("preflight: compact 1-frame advice without rendering; an actual report replaces it once",async()=>{
+  const before=preflightFixture(), rendered=tailFixture();
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":{body:before},
+    "POST */api/preview":{body:{...rendered,preflightTails:[preflightKeys]}},
+    "POST */api/export":{body:{...rendered,exportPath:"Exports/Full.wav",
+      report:{...rendered.report,tracks:rendered.report.tracks.map(t=>({...t,placedFrames:0}))},
+      preflightTails:[preflightVox,preflightKeys]}}
+  }});
+  await app.waitFor(estimate+"Keys: <1 ms cuối clip nằm ngoài bản phối.");
+  expect(app.accessibility("id:clip-warning")?.label).toContain("dưới 1 mili giây");
+  expect(app.layout("id:clip-warning")?.clipped).toBe(false);
+  expect(app.layout("id:clip-advice")?.clipped).toBe(false);
+  expect(app.enabled("id:play")).toBe(false);
+  expect(app.enabled("id:preview")).toBe(true);
+  expect(app.enabled("id:export")).toBe(true);
+  await app.press("id:nav-output");
+  expect(app.shows("id:clip-warning")).toBe(true);
+  expect(app.shows("id:sample-peaks")).toBe(false);
+  await app.press("id:nav-mix");
+  expect(app.requests().map(q=>q.method+" "+q.url)).toEqual(["GET "+host+"/api/state"]);
+  await app.press("id:preview");
+  await app.waitFor("2 clip WAV có phần cuối nằm ngoài bản phối.");
+  expect(app.texts().some(t=>t.startsWith(estimate))).toBe(false);
+  expect(app.enabled("id:play")).toBe(true);
+  await app.press("id:export");
+  await app.waitFor("id:view-output");
+  expect(app.shows("id:clip-warning")).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([{revision:7},{revision:7}]);
+});
+
+test("preflight: swap under the same revision and filenames changes then clears advice on the existing poll",async()=>{
+  const data=preflightFixture();
+  let snapshot:object=data;
+  const app=await open("./main.tsx",{...desktop,clock:{},network:{
+    "GET */api/state":()=>({body:snapshot})
+  }});
+  await app.waitFor("id:clip-warning");
+  expect(app.requests().length).toBe(1);
+  snapshot={...data,preflightTails:[preflightVox]};
+  await app.clock!.fastForward(5500);
+  await app.waitFor(estimate+"Vox: 500 ms cuối clip nằm ngoài bản phối.");
+  expect(app.requests().length).toBe(2);
+  snapshot={...data,preflightTails:undefined};
+  await app.clock!.fastForward(5500);
+  await app.waitUntil(()=>!app.shows("id:clip-warning"));
+  expect(app.requests().length).toBe(3);
+  expect(app.requests().every(q=>q.method==="GET" && q.url===host+"/api/state")).toBe(true);
+  expect(app.texts()).toContain("Chưa có bản nghe thử cho r7");
+});
+
+test("preflight: manual sync, offline and a changed revision never retain the old warning",async()=>{
+  let reads=0;
+  const data=preflightFixture();
+  const app=await open("./main.tsx",{...desktop,clock:{},network:{
+    "GET */api/state":()=>{
+      reads++;
+      if(reads===2) return {delay:500,error:"offline"};
+      return {body:reads===1?data:{...data,revision:8,preflightTails:[]}};
+    }
+  }});
+  await app.waitFor("id:clip-warning");
+  await app.press("id:refresh");
+  expect(app.shows("Đang đồng bộ…")).toBe(true);
+  expect(app.shows("id:clip-warning")).toBe(false);
+  await app.waitUntil(()=>app.enabled("id:refresh"));
+  expect(app.enabled("id:export")).toBe(false);
+  expect(app.shows("id:clip-warning")).toBe(false);
+  await app.press("id:refresh");
+  await app.waitFor("Chưa có bản nghe thử cho r8");
+  expect(app.enabled("id:export")).toBe(true);
+  expect(app.shows("id:clip-warning")).toBe(false);
 });

@@ -54,7 +54,7 @@ def _parse(stream, file_size):
 
 
 @contextmanager
-def open_wav(file, *, asset_root):
+def open_wav(file, *, asset_root, header_guard=None):
     """Walk an approved local root by descriptor; never follow symlinks or open FIFOs."""
     if asset_root is None:
         raise ValueError("wav sources require an asset_root")
@@ -66,14 +66,23 @@ def open_wav(file, *, asset_root):
             child = os.open(folder, directory, dir_fd=parent)
             os.close(parent)
             parent = child
+        if header_guard is not None:
+            header_guard(os.stat(parts[-1], dir_fd=parent, follow_symlinks=False))
         fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
     finally:
         os.close(parent)
-    with os.fdopen(fd, "rb") as stream:
+    # The advisory header probe must not read ahead into sample data. Leave
+    # the normal decoder's buffering and file-validation policy unchanged.
+    with os.fdopen(fd, "rb", buffering=0 if header_guard is not None else -1) as stream:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise ValueError("WAV source must be a regular file")
-        yield stream, _parse(stream, info.st_size)
+        if header_guard is not None:
+            header_guard(info)
+        metadata = _parse(stream, info.st_size)
+        if header_guard is not None:
+            header_guard(os.fstat(fd))
+        yield stream, metadata
 
 
 def inspect_wav(relative_file, *, asset_root):

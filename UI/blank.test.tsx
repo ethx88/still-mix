@@ -239,11 +239,15 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
   await app.drag("label:Vào lúc",{x:220});
   await app.waitFor("Chưa có bản nghe thử cho r25");
   expect(edits().at(-1).changes.startFrame).toBe(119_999);
-  expect(app.shows("id:clip-warning")).toBe(false);
+  const forecast="Ước tính trước khi dựng · Stem: 99,98 ms cuối clip nằm ngoài bản phối.";
+  await app.waitFor(forecast);
+  expect(app.layout("id:clip-warning")?.clipped).toBe(false);
+  expect(app.enabled("id:preview")).toBe(true);
+  expect(app.enabled("id:export")).toBe(true);
   const beforeWarning=edits().length;
   await app.press("id:preview");
-  await app.waitFor("id:clip-warning",{timeout:45000});
-  expect(app.shows("Stem: 99,98 ms cuối clip nằm ngoài bản phối.")).toBe(true);
+  await app.waitFor("Stem: 99,98 ms cuối clip nằm ngoài bản phối.",{timeout:45000});
+  expect(app.shows(forecast)).toBe(false);
   expect(app.layout("id:clip-advice")?.clipped).toBe(false);
   expect(app.enabled("id:play")).toBe(true);
   expect(app.enabled("id:export")).toBe(true);

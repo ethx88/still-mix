@@ -28,6 +28,8 @@
 - [x] 0.1.15: Nén nhẹ cho Master, kiểm WAV tắt nén trùng từng byte, kiểm mẫu bật nén và luồng NSH/HTTP/MCP.
 - [x] 0.1.16: đo LUFS và true peak theo yêu cầu trên WAV vừa xuất; kiểm xung mép, tệp không đổi và loại kết quả cũ.
 - [x] 0.1.17: phân biệt đuôi clip WAV vượt bản phối với cắt có chủ đích, kiểm thời lượng theo mẫu sau đổi tần số.
+- [x] 0.1.18: ước tính trước phần đuôi clip vượt bản phối từ metadata WAV, không quét âm thanh; kiểm thay nguồn cùng revision.
+- [ ] Đưa timeline đa track thành màn dựng; giữ Mixer riêng và hiển thị clip theo dữ liệu thật.
 - [ ] Đối chiếu bằng tai trên thiết bị thật, đo độ trễ và xem xét tùy biến ngưỡng/tỉ lệ sau khi có phản hồi.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.

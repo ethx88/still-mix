@@ -21,6 +21,7 @@ type State = {
   revision:number; project:Project; inputs:string[];
   job:{state:"idle"|"running"|"done"|"error"; kind:"preview"|"export"|"measure"|null; message:string};
   previewUrl:string|null; exportPath:string|null; report:Report|null;
+  preflightTails?:{id:string;frames:number}[];
   measurementAvailable?:boolean; exportId?:string|null;
   measurement?:{exportId:string;integratedLufs:number|null;truePeakDbtp:number|null}|null;
 };
@@ -194,6 +195,8 @@ export function session() {
          next.job.state!==state()?.job.state || next.job.kind!==state()?.job.kind ||
          next.exportPath!==state()?.exportPath || next.exportId!==state()?.exportId ||
          next.measurementAvailable!==state()?.measurementAvailable ||
+         // Replacing a WAV does not necessarily change the project revision.
+         JSON.stringify(next.preflightTails)!==JSON.stringify(state()?.preflightTails) ||
          JSON.stringify(next.measurement)!==JSON.stringify(state()?.measurement) ||
          JSON.stringify(next.inputs)!==JSON.stringify(state()?.inputs)) apply(next);
     } catch(e) {
