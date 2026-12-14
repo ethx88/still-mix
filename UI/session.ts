@@ -2,6 +2,8 @@ import { AudioPlayer, Clipboard, cleanup, signal } from "nsh";
 import { bridgePort, bridgeToken } from "./connection";
 import { mixHistory, type MixCommand } from "./history";
 import { waveZoom } from "./wave";
+import type { TimeView } from "./arrangement-view";
+import { barFrame } from "./arrangement-geometry";
 
 export type Track = {
   id:string; name:string; instrument:string; gainDb:number; pan:number;
@@ -19,10 +21,13 @@ export type Report = {
     placedFrames?:number; paddedFrames?:number}[];
 };
 export type SourcePeaks = {id:string;frames:number;bins:number[]};
+type RangeRequest={previewId:string;startFrame:number;endFrame:number};
 type State = {
   revision:number; project:Project; inputs:string[];
-  job:{state:"idle"|"running"|"done"|"error"; kind:"preview"|"export"|"measure"|null; message:string};
+  job:{state:"idle"|"running"|"done"|"error"; kind:"preview"|"export"|"measure"|"export-range"|null; message:string};
   previewUrl:string|null; exportPath:string|null; report:Report|null;
+  rangeExportAvailable?:boolean; rangePreviewId?:string|null;
+  rangeExport?:(RangeRequest & {path:string})|null;
   preflightTails?:{id:string;frames:number}[];
   sourcePeaksAvailable?:boolean; sourcePeaks?:SourcePeaks;
   measurementAvailable?:boolean; exportId?:string|null;
@@ -98,13 +103,52 @@ export function session() {
       s.exportId===exportOwner.id && s.exportPath===exportOwner.path &&
       s.revision===exportOwner.revision?exportOwner.id:null;
   };
+  // Only the current immutable preview can authorize an excerpt. An export
+  // path, selected track or rounded time label is never a source or a region.
+  let rangeOwner:{id:string;url:string;revision:number}|undefined;
+  let issued:(RangeRequest & {path?:string})|undefined;
+  const rangeBusy=()=>running() && state()?.job.kind==="export-range";
+  const samePreview=(s:State)=>s.rangeExportAvailable===true && !!rangeOwner &&
+    rangeOwner.id===s.rangePreviewId && s.revision===rangeOwner.revision &&
+    s.previewUrl===rangeOwner.url && s.report?.frames===barFrame(s.project,s.project.bars);
+  const rangeReady=()=>{
+    const s=state();
+    return !!s && !offline() && zoom.available() && samePreview(s);
+  };
+  const rangeTarget=(v:TimeView)=>{
+    if(!rangeReady() || !rangeOwner || v.total!==report()?.frames ||
+       !Number.isSafeInteger(v.first) || !Number.isSafeInteger(v.end) ||
+       v.first<0 || v.end>v.total || v.first>=v.end || v.end-v.first!==v.count ||
+       v.count>=v.total || v.scale<=1 || Math.round(v.total/v.scale)!==v.count) return null;
+    return {previewId:rangeOwner.id,startFrame:v.first,endFrame:v.end};
+  };
+  const rangeResult=()=>rangeReady() && issued?.path?state()?.rangeExport??null:null;
+  function observeRange(s:State,submitted?:RangeRequest) {
+    const id=s.rangePreviewId, result=s.rangeExport;
+    if(typeof id==="string" && /^[a-f0-9]{32}$/.test(id) && s.previewUrl && id!==rangeOwner?.id)
+      rangeOwner={id,url:s.previewUrl,revision:s.revision};
+    if(submitted) issued=submitted;
+    // A reply can arrive after a pan. Match the original request, not the
+    // current viewport. Do not adopt an unrelated file or a later replacement.
+    if(!issued) return;
+    if(!samePreview(s) || id!==issued.previewId) { issued=undefined; return; }
+    const job=s.job.kind==="export-range";
+    if(job && s.job.state==="running" && !result && !issued.path) return;
+    if(!result || result.previewId!==id || result.startFrame!==issued.startFrame ||
+       result.endFrame!==issued.endFrame || typeof result.path!=="string" ||
+       !/^\/(?:[^\/\r\n]+\/)*Exports\/[^\/\r\n]+\.wav$/.test(result.path) ||
+       result.path.includes("/../") || result.path===s.exportPath ||
+       (job && s.job.state!=="done") || (issued.path?issued.path!==result.path:!job)) {
+      issued=undefined;
+    } else issued={...issued,path:result.path};
+  }
   const measureId=()=>!offline() && state()?.measurementAvailable===true?currentExportId():null;
   const measuring=()=>running() && state()?.job.kind==="measure";
   // A preview or an export can own the current report, independently of
   // FFmpeg. Legacy exports have a path but no ID field at all.
   const currentBounce=()=>{
     const s=state();
-    return !offline() && (!running() || measuring()) &&
+    return !offline() && (!running() || measuring() || rangeBusy()) &&
       (zoom.available() || !!currentExportId() || (!!s?.exportPath && s.exportId===undefined));
   };
   // Visible legacy output paths are not stable identities for source edits.
@@ -176,7 +220,8 @@ export function session() {
     } catch { if(player===item && epoch===transportEpoch) failAudio(); }
     finally { if(epoch===transportEpoch) starting.set(false); }
   }
-  function apply(next:State,command?:MixCommand) {
+  function apply(next:State,command?:MixCommand,submitted?:RangeRequest) {
+    observeRange(next,submitted);
     history.observe(state(),next,command);
     if (next.previewUrl!==preview() || next.revision!==state()?.revision) stop();
     for(const id of drafts().keys()) {
@@ -188,10 +233,11 @@ export function session() {
     }
     state.set(next);
     offline.set(false);
-    zoom.follow(running()?null:preview(),next.revision,next.report);
+    zoom.follow(running() && !rangeBusy()?null:preview(),next.revision,next.report);
     if(!tracks().some(t=>t.id===selected())) selected.set(tracks()[0]?.id || "");
     if(next.job.state==="error") problem.set(errorText(next.job.message||
-      (next.job.kind==="measure"?"Không đo được bản xuất. Hãy thử lại.":"Không dựng được âm thanh.")));
+      (next.job.kind==="export-range"?"Không xuất được đoạn WAV. Hãy thử lại.":
+       next.job.kind==="measure"?"Không đo được bản xuất. Hãy thử lại.":"Không dựng được âm thanh.")));
   }
   function schedule() {
     clearTimeout(timer);
@@ -208,6 +254,9 @@ export function session() {
       if(running() || next.revision!==state()?.revision || next.previewUrl!==preview() ||
          next.job.state!==state()?.job.state || next.job.kind!==state()?.job.kind ||
          next.exportPath!==state()?.exportPath || next.exportId!==state()?.exportId ||
+         next.rangeExportAvailable!==state()?.rangeExportAvailable ||
+         next.rangePreviewId!==state()?.rangePreviewId ||
+         JSON.stringify(next.rangeExport)!==JSON.stringify(state()?.rangeExport) ||
          next.measurementAvailable!==state()?.measurementAvailable ||
          next.sourcePeaksAvailable!==state()?.sourcePeaksAvailable ||
          JSON.stringify(next.sourcePeaks)!==JSON.stringify(state()?.sourcePeaks) ||
@@ -223,16 +272,18 @@ export function session() {
   async function run(path:string, params:object={}, command?:MixCommand) {
     if(pending() || disposed || (path!=="state" && locked())) return false;
     if((path==="preview" || path==="export") && !canRender()) return false;
+    const slice=path==="export-range"?rangeTarget(params as TimeView):null;
+    if(path==="export-range" && (!slice || starting() || peaksBusy())) return false;
     const exportId=path==="measure"?measureId():null;
     if(path==="measure" && !exportId) return false;
     ++serial;
     clearTimeout(timer);
     pending.set(true); problem.set(""); note.set("");
     try {
-      const payload=exportId?{exportId}:command?{trackId:command.trackId,changes:command.changes}:params;
+      const payload=slice??(exportId?{exportId}:command?{trackId:command.trackId,changes:command.changes}:params);
       const next=await request(path,path==="state"?undefined:{revision:state()?.revision,...payload});
       if(disposed) return false;
-      apply(next,command);
+      apply(next,command,slice??undefined);
       if(path==="import") selected.set(tracks().at(-1)?.id || "");
       return true;
     } catch(e) {
@@ -295,6 +346,6 @@ export function session() {
   cleanup(()=>{ disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
+    running,rangeBusy,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

@@ -129,3 +129,8 @@
 - Khi bản dựng xác nhận clip WAV đang chọn, timeline hiện đường Fade clip trước EQ/vang. Giữ nguyên dạng sóng PCM nguồn; không thêm tay nắm vào thân/mép clip, không đổi tệp và không đổi DSP. Nếu nguồn, bản dựng hoặc chỉnh sửa thay đổi thì không vẽ từ thông tin cũ.
 - Tính độ dài trên phần clip còn được giữ sau cắt hoặc sau giới hạn cuối bài. Fade một mẫu giảm mẫu đó về 0; hai fade chồng thì nhân hai mức chứ không ghép chéo. Với 110 cấu hình tổng hợp trên Linux, công thức hiển thị đối chiếu khớp hơn 5 triệu mẫu-kênh của engine. Đường vẽ gọn hơn số mẫu nhưng không dời vùng fade theo mép khung nhìn.
 - Kiểm luồng NSH và dịch vụ thật: cấu hình hai fade 1 giây, cắt clip chỉ còn 120,625 ms; sau dựng hai giá trị được hiển thị đúng độ dài thực. Chưa thử trên macOS.
+
+## 14/12/2026 · 0.1.26, xuất một đoạn của bản phối
+- Dựng thử, phóng tới vùng cần lấy rồi bấm Xuất đoạn · Mọi kênh. Hai mốc tính theo mẫu 48 kHz: có mẫu đầu nhưng không gồm mốc cuối. Sao chép đúng PCM stereo WAV 24-bit từ bản nghe thử đúng phiên vào tệp mới, không dựng lại và không ghi đè. Bản xuất đầy đủ, báo cáo và số đo LUFS/true peak của nó giữ nguyên.
+- Lượt xuất đọc xác minh toàn bản nghe thử và kiểm tệp đoạn trước khi công bố. Đổi tệp WAV hay tạo lại preview ở cùng revision cũng không dùng lại yêu cầu cũ. Nếu trạng thái thay đổi sau khi tệp đã được đặt vào Exports, app yêu cầu kiểm tra thư mục trước khi thử lại; không tự xóa tệp có thể đã được lưu. Không thêm quyền MCP.
+- Đã kiểm HTTP qua dịch vụ thật và NSH Linux: đoạn từ 2,5 đến trước 7,5 giây có đúng 240.000 khung và PCM trùng với bản nghe thử. Có ca 1 khung, nhiều khối, thiếu chỗ, trùng tên, thay nguồn và hủy. Chưa thử macOS.

@@ -1,12 +1,14 @@
 import { Text, View, computed, effect, signal } from "nsh";
-import { Action, accent, edge, mono, row, soft, time } from "./controls";
+import { Button } from "nsh/base";
+import { Action, Mark, accent, edge, focus, mono, row, soft, time } from "./controls";
 import { barFrame, clipSpan } from "./arrangement-geometry";
 import { fitClip, maxScale, timeView, type TimeView } from "./arrangement-view";
 import { sourceDisplay, type SourcePeaks } from "./clip-wave";
 import type { Session } from "./session";
 
 const stamp=(frame:number)=>time(frame/48000)+","+String(Math.floor(frame/48)%1000).padStart(3,"0");
-export const rangeText=(v:TimeView)=>stamp(v.first)+" – "+stamp(v.end);
+export const rangeText=(v:Pick<TimeView,"first"|"end">)=>stamp(v.first)+" – "+stamp(v.end);
+export const rangeFrames=(first:number,end:number)=>"Mẫu ["+first+", "+end+")";
 
 export function navigation(m:Session,source:()=>SourcePeaks|null|undefined,invalidate:()=>void) {
   const total=computed(()=>{const p=m.project()!; return barFrame(p,p.bars);});
@@ -45,7 +47,8 @@ export function navigation(m:Session,source:()=>SourcePeaks|null|undefined,inval
 
 export type Navigation=ReturnType<typeof navigation>;
 export function ZoomBar(p:{nav:Navigation;m:Session;width:number}) {
-  const n=p.nav, v=n.view;
+  const n=p.nav, v=n.view, m=p.m;
+  const available=()=>v().scale>1 && !!m.rangeTarget(v());
   return <View testID="zoom-bar" style={{...row,height:36,backgroundColor:"#15161b",borderTopWidth:1,borderColor:edge}}>
     <View style={{...row,width:p.width,justifyContent:"space-evenly",borderRightWidth:1,borderColor:edge}}>
       <Action id="pan-left" title="Dịch trái nửa khung" icon="back" hiddenLabel disabled={!v().first} run={()=>n.pan(-1)}/>
@@ -54,7 +57,7 @@ export function ZoomBar(p:{nav:Navigation;m:Session;width:number}) {
       <Action id="zoom-in" title="+" hint="Phóng to dòng thời gian" disabled={v().scale===maxScale(v().total)} run={()=>n.zoom(2)}/>
       <Action id="pan-right" title="Dịch phải nửa khung" icon="next" hiddenLabel disabled={v().end===v().total} run={()=>n.pan(1)}/>
     </View>
-    <View style={{...row,flex:1,paddingHorizontal:10,gap:8}}>
+    <View style={{...row,flex:1,paddingHorizontal:8,gap:6}}>
       <If when={!!n.target()}>
         <Action id="zoom-clip" title={n.target()?.frames?"Vừa clip":"Mốc WAV"}
           hint="Phóng tới clip WAV đang chọn" run={n.focus}/>
@@ -62,12 +65,30 @@ export function ZoomBar(p:{nav:Navigation;m:Session;width:number}) {
       <If when={v().scale>1}>
         <Action id="zoom-all" title="Cả bài" hint="Thu về toàn bài" run={n.home}/>
         <If when={!!p.m.preview()}><Action id="zoom-player" title="Đầu phát" hint="Đưa vị trí phát vào giữa khung" run={n.follow}/></If>
-        <Text testID="zoom-range" style={{...mono,color:accent,fontSize:12}}>{rangeText(v())}</Text>
+        <View style={{paddingHorizontal:2}}>
+          <Text testID="zoom-range" style={{...mono,color:accent,fontSize:12}}>{rangeText(v())}</Text>
+          <If when={available()}>
+            <Text testID="range-frames" style={{...mono,fontSize:11,color:soft}}>{rangeFrames(v().first,v().end)}</Text>
+          </If>
+        </View>
       </If>
-      <Text style={{flex:1,color:soft,fontSize:11,numberOfLines:1}}>
-        {v().scale>1?"Nhấn tổng quan để dịch.":(p.m.preview()?"Nhấn thước để tua. ":"")+
-          (p.m.tracks().some(t=>t.instrument==="wav")?"Kéo vạch hoặc thân WAV để di chuyển, kéo tay nắm để cắt.":"Dấu trên kênh Synth là thời điểm bắt đầu nốt.")}
-      </Text>
+      <If when={available()} else={
+        <Text style={{flex:1,color:soft,fontSize:11,numberOfLines:1}}>
+          {v().scale>1?"Nhấn tổng quan để dịch.":(m.preview()?"Nhấn thước để tua. ":"")+
+            (m.tracks().some(t=>t.instrument==="wav")?"Kéo vạch hoặc thân WAV để di chuyển, kéo tay nắm để cắt.":"Dấu trên kênh Synth là thời điểm bắt đầu nốt.")}
+        </Text>}>
+        <Button testID="export-range" disabled={m.locked() || m.starting() || m.peaksBusy()}
+          onPress={()=>{void m.run("export-range",v());}}
+          accessibilityLabel={"Xuất đoạn WAV · mọi kênh, "+rangeText(v())+", từ mẫu "+v().first+" đến trước mẫu "+v().end}
+          focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#504139"}} disabledStyle={{opacity:.45}}
+          style={{...row,gap:7,height:32,paddingHorizontal:10,borderRadius:5,backgroundColor:"#40362f"}}>
+          <Mark name="output" color={accent} size={17}/>
+          <View>
+            <Text style={{fontSize:13,fontWeight:620,color:accent}}>Xuất đoạn</Text>
+            <Text style={{fontSize:11,color:"#f6cbad"}}>Mọi kênh</Text>
+          </View>
+        </Button>
+      </If>
     </View>
   </View>;
 }

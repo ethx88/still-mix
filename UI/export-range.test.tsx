@@ -1,0 +1,190 @@
+import { expect, open, test, type OpenOptions } from "nsh/test";
+import { bridgePort } from "./connection";
+import type { Report, Track } from "./session";
+
+const small:OpenOptions={platform:"linux",width:1024,height:660,colorScheme:"dark"};
+const total=12_288_000, start=12_230_401, frames=9600;
+const key:Track={id:"keys",name:"Keys",instrument:"wav",startFrame:start,file:"Inputs/Keys.wav",
+  gainDb:-6,pan:0,lowDb:0,highDb:0,mute:false,solo:false,send:0};
+const bass={...key,id:"bass",name:"Bass",instrument:"bass",startFrame:undefined,file:undefined};
+const project={name:"Test",bars:64,bpm:60,masterDb:-3,tracks:[key,bass]};
+const url="http://127.0.0.1:"+bridgePort+"/media/Stillmix-preview-r7-aaaaaaaaaaaa.wav?token="+"b".repeat(64);
+const previewId="c".repeat(32), exportId="e".repeat(32), master="/Test/Exports/Master.wav";
+const report:Report={frames:total,duration:256,sampleRate:48_000,channels:2,bits:24,peakDb:-17,
+  overSamples:0,clippedSamples:0,peaks:Array(96).fill(.1),reductionDb:0,tracks:[{
+    id:"keys",active:true,startFrame:start,sourceFrames:frames,placedFrames:frames,paddedFrames:total-frames,peakDb:-18}]};
+const state={revision:7,inputs:["Keys.wav"],project,report,job:{state:"idle",kind:null,message:""},
+  previewUrl:url,exportPath:master,exportId,measurementAvailable:true,
+  measurement:{exportId,integratedLufs:-16,truePeakDbtp:-1.3},
+  rangeExportAvailable:true,rangePreviewId:previewId,rangeExport:null};
+const first=start+frames/2-24000, end=first+48000;
+const body={revision:7,previewId,startFrame:first,endFrame:end};
+const path="/Test/Exports/Stillmix-range-r7-"+first+"-"+end+"-0123456789ab.wav";
+const result={path,previewId,startFrame:first,endFrame:end};
+const job=(status:string,message="")=>({kind:"export-range",state:status,message});
+const done={...state,job:job("done"),rangeExport:result};
+const button="id:export-range", zoom="id:zoom-clip", saved="id:range-saved";
+const exact="Mẫu [12211201, 12259201)";
+
+test("only an explicit zoomed export: exact non-ms bounds and scope fit with all zoom controls",async()=>{
+  const app=await open("./main.tsx",{...small,network:{"GET */api/state":{body:state}}});
+  await app.waitFor(zoom);
+  expect(app.shows(button)).toBe(false);
+  await app.press(zoom);
+  expect(app.shows("256×")).toBe(true);
+  expect(app.shows("04:14,400 – 04:15,400")).toBe(true);
+  expect(app.shows(exact)).toBe(true);
+  expect(app.shows("Xuất đoạn")).toBe(true);
+  expect(app.shows("Mọi kênh")).toBe(true);
+  expect(app.accessibility(button)?.label).toContain("từ mẫu 12211201 đến trước mẫu 12259201");
+  for(const [width,height] of [[1024,660],[1440,960]]) {
+    await app.setViewport(width,height);
+    const lane=app.layout("id:ruler")!, b=app.layout(button)!;
+    for(const id of [zoom,"id:zoom-player","id:zoom-range","id:range-frames",button]) {
+      const a=app.layout(id)!;
+      expect(a.clipped).toBe(false);
+      expect(a.x>=lane.x && a.x+a.width<=lane.x+lane.width).toBe(true);
+    }
+    for(const name of ["id:zoom-range","id:range-frames"]) {
+      const a=app.layout(name)!;
+      expect(a.x+a.width<=b.x).toBe(true);
+      expect(app.layout("id:zoom-player")!.x+app.layout("id:zoom-player")!.width<=a.x).toBe(true);
+    }
+  }
+  await app.press("id:select-bass");
+  expect(app.shows(exact)).toBe(true);
+  await app.press("id:pan-left");
+  await app.press("id:zoom-all");
+  expect(app.shows(button)).toBe(false);
+  expect(app.requests().map(q=>q.method)).toEqual(["GET"]);
+  expect(app.audio()).toEqual([]);
+});
+
+test("only one POST, lock while pending and running, pan does not relabel a saved excerpt; master and meter independent",async()=>{
+  let next:object=state;
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":()=>({body:next}),
+    "POST */api/export-range":()=>{next={...state,job:job("running")};return {body:next,delay:100};}
+  }});
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press(button);
+  expect(app.enabled(button)).toBe(false);
+  await app.waitFor("Đang xuất đoạn WAV từ bản nghe thử…");
+  expect(app.enabled(button)).toBe(false);
+  expect(app.enabled("id:preview")).toBe(false);
+  expect(app.enabled("id:export")).toBe(false);
+  await app.press("id:pan-left");
+  expect(app.shows(exact)).toBe(false);
+  next=done;
+  await app.waitFor("Đã xuất đoạn · mọi kênh · 04:14,400 – 04:15,400 · "+exact);
+  expect(app.enabled(button)).toBe(true);
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.audio()).toEqual([]);
+  await app.press("id:view-output");
+  await app.waitFor(saved);
+  expect(app.texts()).toContain("04:14,400 – 04:15,400 · "+exact);
+  expect(app.texts()).toContain(master);
+  expect(app.texts()).toContain(path);
+  expect(app.shows("Độ lớn tích hợp: -16.0 LUFS")).toBe(true);
+  expect(app.enabled("id:measure")).toBe(true);
+  const posts=app.requests().filter(q=>q.method==="POST");
+  expect(posts.map(q=>JSON.parse(q.body!))).toEqual([body]);
+  expect(posts[0].url.endsWith("/api/export-range")).toBe(true);
+  next={...done,rangePreviewId:"4".repeat(32),previewUrl:url.replace("aaaaaaaaaaaa","bbbbbbbbbbbb")};
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:refresh"));
+  expect(app.shows(saved)).toBe(false);
+  expect(app.shows("id:range-path")).toBe(false);
+  expect(app.texts()).toContain(master);
+});
+
+test("legacy, unverified preview, wrong revision/clock, changed URL under old identity or unsolicited result",async()=>{
+  let next:object={...state,rangeExportAvailable:undefined,rangePreviewId:undefined};
+  const app=await open("./main.tsx",{...small,network:{"GET */api/state":()=>({body:next})}});
+  const sync=async(patch:object)=>{
+    next={...state,...patch};
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+  };
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  expect(app.shows(button)).toBe(false);
+  expect(app.enabled("id:export")).toBe(true);
+  await sync({});
+  expect(app.enabled(button)).toBe(true);
+  for(const patch of [{previewUrl:null},{report:null},{report:{...report,bits:16}},
+    {report:{...report,frames:total-1,duration:(total-1)/48000}},{rangeExportAvailable:false},
+    {rangePreviewId:null},{rangePreviewId:master},{rangePreviewId:"A".repeat(32)},
+    {previewUrl:url.replace("aaaaaaaaaaaa","bbbbbbbbbbbb")},
+    {revision:8},{revision:8,previewUrl:url.replace("-r7-","-r8-")}]) {
+    await sync(patch);
+    expect(app.shows(button)).toBe(false);
+  }
+  await sync(done);
+  await app.press("id:nav-output");
+  expect(app.shows(saved)).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  expect(app.audio()).toEqual([]);
+});
+
+test("wrong result ID, frames, missing receipt, wrong file and error responses do not present a slice",async()=>{
+  let next:object=state;
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":{body:state},"POST */api/export-range":()=>({body:next})
+  }});
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  for(const patch of [{previewId:exportId},{startFrame:first+1},{endFrame:total},{path:master},
+    {path:"/Other/./Else.wav"},{path:null}]) {
+    next={...done,rangeExport:{...result,...patch}};
+    await app.press(button);
+    await app.waitUntil(()=>app.enabled(button));
+    expect(app.shows("Chưa xác minh được tệp WAV của đoạn này.")).toBe(true);
+  }
+  next={...done,job:job("error","Không ghi được đoạn WAV.")};
+  await app.press(button);
+  await app.waitFor("Không ghi được đoạn WAV.");
+  await app.press("id:nav-output");
+  expect(app.shows(saved)).toBe(false);
+  expect(app.texts()).toContain(master);
+  expect(app.audio()).toEqual([]);
+});
+
+test("when no full master exists, allow project end exactly and expose only the returned excerpt",async()=>{
+  const last={...result,startFrame:total-48000,endFrame:total,path:"/Test/Exports/Last.wav"};
+  const single={...state,exportPath:null,exportId:null,measurement:null};
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":{body:single},"POST */api/export-range":{body:{...single,job:job("done"),rangeExport:last}}
+  }});
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press("id:pan-right");
+  await app.press("id:pan-right");
+  expect(app.shows("04:15,000 – 04:16,000")).toBe(true);
+  await app.press(button);
+  await app.waitFor("id:view-output");
+  expect(app.audio()).toEqual([]);
+  await app.press("id:view-output");
+  await app.waitFor(saved);
+  expect(app.shows("id:export-path")).toBe(false);
+  expect(app.shows("id:measure")).toBe(false);
+  expect(app.texts()).toContain(last.path);
+  const posts=app.requests().filter(q=>q.method==="POST");
+  expect(posts.map(q=>JSON.parse(q.body!))).toEqual([{...body,startFrame:total-48000,endFrame:total}]);
+});
+
+test("409: refresh once without replay or seeking; no stale preview can export the old window",async()=>{
+  let conflict=false;
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":()=>({body:conflict?{...state,revision:8,report:null,previewUrl:null,rangePreviewId:null}:state}),
+    "POST */api/export-range":()=>{conflict=true;return {status:409,body:{error:"stale"}};}
+  }});
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press(button);
+  await app.waitFor("Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.");
+  expect(app.shows(button)).toBe(false);
+  expect(app.requests().map(q=>q.method)).toEqual(["GET","POST","GET"]);
+  expect(app.audio()).toEqual([]);
+});
