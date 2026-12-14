@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, cleanup, computed, signal } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, computed, signal, type ViewRef } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Action, Capsule, Fader, Mark, accent, card, db, edge, faint, focus, green,
   ink, label, mono, number, panText, percent, revealOnEntry, row, soft, time, tint } from "./controls";
@@ -350,14 +350,16 @@ function WavTools(p:{m:Session;t:Track}) {
 function Strip(p:{index:number;reveal:ReturnType<typeof revealOnEntry>;m:Session;t:Track;choose:(id:string)=>void}) {
   const m=p.m;
   const t=()=>p.t, id=()=>t().id;
+  // A pointer press must retire a previous strip's keyboard target (including M/S).
+  let nameButton:ViewRef|undefined;
   const picked=()=>id()===m.current()?.id;
   const color=()=>tint(t().instrument);
   const active=()=>!t().mute && (t().solo || !m.tracks().some(x=>x.solo));
   const peak=()=>m.report()?.tracks.find(x=>x.id===id())?.peakDb;
   return <View ref={r=>p.reveal(id(),r)} testID={"row-"+id()} style={{...row,height:77,gap:10,paddingHorizontal:13,borderBottomWidth:1,
     borderColor:edge,backgroundColor:picked()?"#242429":"#17171b"}}>
-    <Button testID={"select-"+id()} accessibilityLabel={"Chỉnh "+t().name} selected={picked()}
-      onPress={()=>p.choose(id())} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#303038"}}
+    <Button ref={r=>{nameButton=r;}} testID={"select-"+id()} accessibilityLabel={"Chỉnh "+t().name} selected={picked()}
+      onPress={()=>{p.choose(id()); nameButton?.focus();}} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#303038"}}
       style={{...row,width:143,gap:10,paddingVertical:4,borderRadius:9}}>
       <Capsule title={t().instrument} color={color()}/>
       <View style={{gap:3,flex:1}}>

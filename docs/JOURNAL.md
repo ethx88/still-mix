@@ -246,3 +246,8 @@
 - Chỉ đổi cách tính nhãn ô nhịp/phách: dùng mẫu gần nhất theo đồng hồ phát và các biên đã làm tròn của thước, không chuyển sang ô ngoài bài ở cuối dự án. Không sửa vị trí, lệnh tua, snap, âm thanh hay xuất.
 - Kiểm 35.955 ranh giới ở 60–200 BPM (trước, đúng và sau một mẫu), đầu/cuối bài và lệnh tua tại BPM 96/120/181/191/199. NSH Web/Linux với nguồn đồng hồ im lặng: ở ô 31 tại 181 BPM, vị trí 1.909.392 mẫu không đổi, nhãn 30 : 4 thành 31 : 1 khi bấm tua hoặc thước. Không ghi dự án.
 - Nhãn phản ánh mốc trình phát trả về, không bảo đảm độ chính xác của thiết bị tua. Chưa kiểm native macOS; sau đó ưu tiên kiểm độc lập độ dài/điểm cắt khi xuất đoạn ở BPM lẻ.
+
+## 15/12/2026 · 0.1.49, giữ đúng kênh khi chuyển từ chuột sang bàn phím
+- Khi bấm nút tên kênh trong **Bàn mix**, đưa focus đến chính nút đang bấm như trong Dòng thời gian. Không tự dời focus khi đổi trang, đồng bộ nền hoặc nhấn Mute/Solo. Bấm tên không ghi dự án.
+- NSH Web/Linux 1024 × 660, dữ liệu tổng hợp: khi Mute của Drums đang có focus, chọn Bass bằng chuột rồi Enter hoặc Space. Bản cũ gửi lệnh tắt Drums; bản mới không gửi. Tab rồi Enter chủ động gửi đúng một lệnh cho Bass. Kiểm 16 kênh và tên trùng: chọn lại, đồng bộ nền và vị trí cuộn ổn định; dùng Tab đúng kênh.
+- Không đổi phối, DSP, đầu ra hoặc thứ tự kênh. Chưa kiểm focus native, VoiceOver hoặc phát âm thanh macOS.

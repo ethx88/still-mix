@@ -285,6 +285,46 @@ test("arrows editing WAV trim fields never switch track; changing tracks leaves 
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
 });
 
+test("mixer strip: explicit name selection takes focus away from M/S, including a reselected channel",async()=>{
+  const tracks=["drums","bass","lead"].map(id=>({...track(id,"wav"),file:"Inputs/"+id+".wav"}));
+  const body=state({...demo(),tracks});
+  const app=await open("./main.tsx",{...compact,platform:"linux",network:{
+    "GET */api/state":()=>({body}),
+    "POST */api/mix":q=>{
+      const {trackId,changes}=JSON.parse(q.body!);
+      Object.assign(body.project.tracks.find(t=>t.id===trackId)!,changes);
+      body.revision++;
+      return {body};
+    }
+  }});
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  await app.waitFor("id:region-lead");
+  await app.press("id:region-lead");
+  await app.press("id:nav-mix");
+  await app.waitFor("id:mix-scroll");
+  expect(app.accessibility("id:select-lead")?.selected).toBe(true);
+  await app.press("id:select-drums");
+  for(const key of ["enter","space"]) {
+    // Tab reaches M on the old channel, then M on the already selected one.
+    await app.keyboard.press("tab");
+    await app.press("id:select-bass");
+    await app.keyboard.press(key);
+    expect(app.accessibility("id:select-bass")?.selected).toBe(true);
+    expect(edits()).toEqual([]);
+  }
+  // A deliberate Tab + Enter still operates M, now only on bass.
+  await app.keyboard.press("tab");
+  await app.keyboard.press("enter");
+  await app.waitFor("Chưa có bản nghe thử cho r8");
+  expect(edits()).toEqual([{revision:7,trackId:"bass",changes:{mute:true}}]);
+  await app.press("id:nav-arrange");
+  expect(app.accessibility("id:region-bass")?.selected).toBe(true);
+  expect(app.accessibility("id:mute-drums")?.selected).toBe(false);
+  expect(app.accessibility("id:mute-bass")?.selected).toBe(true);
+  expect(app.accessibility("id:clock")?.name).toBe("00:00 / 00:10");
+  expect(edits().length).toBe(1);
+});
+
 test("channel gain retains arrow controls without navigating",async()=>{
   const data=state();
   const app=await open("./main.tsx",{...compact,platform:"linux",network:{
