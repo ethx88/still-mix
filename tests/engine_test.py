@@ -159,7 +159,7 @@ class MixTests(unittest.TestCase):
             path.write_bytes(bad)
             with self.assertRaises(ValueError):
                 inspect_wav(self.fixture, asset_root=self.root)
-        for settings in ({"bits": 8}, {"channels": 3}, {"rate": 44100}):
+        for settings in ({"bits": 8}, {"channels": 3}, {"rate": 32000}):
             self.source(bytes(24), **settings)
             with self.assertRaises(ValueError):
                 inspect_wav(self.fixture, asset_root=self.root)
@@ -189,10 +189,19 @@ class MixTests(unittest.TestCase):
                 render(self.project(), output, asset_root=self.root)
         self.assertEqual(list(self.root.iterdir()), [self.root / "Inputs"])
 
+    def test_empty_project_is_editable_but_not_renderable(self):
+        blank = validate_project({"name": "Untitled", "tracks": []})
+        self.assertEqual(blank["tracks"], [])
+        self.assertEqual((blank["bpm"], blank["bars"], blank["masterDb"]), (96, 4, -3))
+        target = self.root / "empty.wav"
+        with self.assertRaisesRegex(ValueError, "WAV"):
+            render(blank, target, asset_root=self.root)
+        self.assertFalse(target.exists())
+
     def test_validation_limits_duplicate_ids_and_input_copy(self):
         p = self.project()
         for edit in [{"bars": 0}, {"bars": True}, {"bpm": 58}, {"bpm": 100.5}, {"bpm": 201},
-                     {"bars": 17}, {"masterDb": -61}, {"unknown": 0}, {"tracks": []},
+                     {"bars": 17}, {"masterDb": -61}, {"unknown": 0}, {"tracks": None},
                      {"tracks": p["tracks"]*2}, {"tracks": p["tracks"]*17}]:
             with self.assertRaises(ValueError):
                 validate_project({**p, **edit})

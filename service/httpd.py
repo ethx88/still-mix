@@ -11,11 +11,9 @@ import signal
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from engine.mixer import RenderCancelled
+from engine.project import require_tracks
 from .project import Conflict, Store, _directory, _regular, check_revision, fields
-
-
-def identity(info):
-    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 def byte_range(value, size):
@@ -40,34 +38,41 @@ class Session:
         self.store, self.token = store, token
         self.host = f"127.0.0.1:{port}"
         self.lock = threading.RLock()
+        self.commit_gate = threading.Lock()
+        self.closing = threading.Event()
         self.worker = None
-        self.closed = False
-        self.preview = self.media = self.snap = None
+        self.receipt = self.media = self.snap = None
         self.job = {"state": "idle", "kind": None, "message": ""}
         self.refresh()
 
-    def owns_preview(self):
-        if not self.preview:
-            return False
-        try:
-            _directory(self.preview.parent)
-            return identity(self.preview.lstat()) == self.preview_identity
-        except (OSError, ValueError):
-            return False
+    @property
+    def closed(self):
+        return self.closing.is_set()
+
+    @property
+    def preview(self):
+        return self.receipt.path if self.receipt else None
 
     def discard_preview(self):
-        if self.owns_preview():
+        if self.receipt and self.receipt.matches():
             try:
                 self.preview.unlink()
             except OSError:
                 pass
-        self.preview = self.media = None
+        self.receipt = self.media = None
 
-    def refresh(self):
-        snap = self.store.read()
-        if self.preview and not self.owns_preview():
+    def refresh(self, *, committed=None):
+        try:
+            snap = self.store.read(cancel=self.closing.is_set)
+        except RenderCancelled:
+            # Shutdown interrupted only the refresh, not an earlier successful
+            # commit. Finish acknowledging it (including cleanup of a new preview).
+            if committed is None:
+                raise
+            snap = committed
+        if self.receipt and not self.receipt.matches():
             # User deleted or modified our file. Revoke access without touching it.
-            self.preview = self.media = None
+            self.receipt = self.media = None
             if self.job["state"] == "done" and self.job["kind"] == "preview":
                 self.job = {"state": "error", "kind": "preview",
                             "message": "Bản nghe thử đã thay đổi. Hãy dựng lại."}
@@ -79,16 +84,24 @@ class Session:
             if self.job["state"] != "running":
                 self.job = {"state": "idle", "kind": None, "message": ""}
 
-    def run_job(self, kind, snap):
+    def revoke(self, receipt):
+        with self.lock:
+            if self.receipt is receipt:
+                # Failed proof: never delete this file or revoke a newer receipt.
+                self.receipt = self.media = None
+
+    def run_job(self, kind, snap, preview):
         try:
-            result, report = self.store.bounce(kind, snap)
+            result, report, receipt = self.store._publish(kind, snap, session=True, preview=preview,
+                                                         on_miss=self.revoke, cancel=self.closing.is_set,
+                                                         commit_gate=self.commit_gate)
             with self.lock:
-                self.refresh()
+                if not self.closed:
+                    self.refresh(committed=snap)
                 if kind == "preview":
                     self.discard_preview()
-                    self.preview_identity = identity(result.lstat())
-                    self.preview = result
-                    if self.closed or self.snap != snap:
+                    self.receipt = receipt
+                    if self.closed or self.snap != snap or not receipt.matches():
                         self.discard_preview()
                         raise Conflict("Project changed. Render again.")
                     self.media = f"/media/{result.name}?token={secrets.token_hex(32)}"
@@ -100,6 +113,8 @@ class Session:
                 self.job = {"state": "done", "kind": kind, "message": ""}
         except Exception as exc:
             message = str(exc) if isinstance(exc, ValueError) else "Unable to render. Check WAV files and output folder."
+            if isinstance(exc, RenderCancelled):
+                message = "Đã dừng dựng âm thanh khi đóng phiên."
             with self.lock:
                 self.job = {"state": "error", "kind": kind, "message": message}
 
@@ -107,18 +122,20 @@ class Session:
         with self.lock:
             if self.closed:
                 raise Conflict("Session closing")
-            if op in ("mix", "import", "remove"):
-                self.store.edit(op, body)
-            self.refresh()
+            committed = None
+            if op in ("mix", "import", "import-batch", "remove"):
+                committed = self.store.edit(op, body, cancel=self.closing.is_set)
+            self.refresh(committed=committed)
             if op in ("preview", "export"):
                 fields(body, "revision")
                 check_revision(body["revision"])
                 if body["revision"] != self.snap.revision:
                     raise Conflict("Project changed. Refresh before rendering.")
+                require_tracks(self.snap.project)
                 if self.job["state"] == "running":
                     raise Conflict("A render is already running")
                 self.job = {"state": "running", "kind": op, "message": ""}
-                self.worker = threading.Thread(target=self.run_job, args=(op, self.snap),
+                self.worker = threading.Thread(target=self.run_job, args=(op, self.snap, self.receipt),
                                                name="stillmix-render", daemon=False)
                 self.worker.start()
             return {**self.snap.wire(), "inputs": self.store.available(), "job": self.job,
@@ -127,24 +144,28 @@ class Session:
 
     def open_media(self, path):
         with self.lock:
-            if not self.media or not hmac.compare_digest(path.encode(), self.media.encode()):
+            if self.closed or not self.media or not hmac.compare_digest(path.encode(), self.media.encode()):
                 return None
             self.refresh()
             if not self.media:
                 return None
             _directory(self.preview.parent)
             f = _regular(self.preview, "rb")
-            if identity(os.fstat(f.fileno())) == self.preview_identity:
+            if self.receipt.matches(f):
                 return f
             f.close()
             return None
 
     def close(self):
+        # Signal first. This gate is held by the worker only for the final link.
+        # Never join while holding a lock required by worker cleanup.
+        with self.commit_gate:
+            self.closing.set()
         with self.lock:
-            self.closed = True
             self.discard_preview()
-        if self.worker:
-            self.worker.join()
+            worker = self.worker
+        if worker and worker is not threading.current_thread():
+            worker.join()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -214,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "GET" and self.path == "/api/state":
             return self.reply(200, s.api())
         if self.command == "POST" and self.path in (
-                "/api/mix", "/api/preview", "/api/export", "/api/import", "/api/remove"):
+                "/api/mix", "/api/preview", "/api/export", "/api/import", "/api/import-batch", "/api/remove"):
             if (self.headers.get_content_type() != "application/json"
                     or self.headers.get("Transfer-Encoding") is not None
                     or len(self.headers.get_all("Content-Length", [])) != 1):
@@ -229,7 +250,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             self.handle_route()
-        except Conflict as exc:
+        except (Conflict, RenderCancelled) as exc:
             self.reply(409, {"error": str(exc)})
         except (RecursionError, UnicodeError, json.JSONDecodeError):
             self.reply(400, {"error": "Invalid JSON"})
@@ -244,15 +265,22 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--project-dir", required=True)
+    parser.add_argument("--new-empty", action="store_true",
+                        help="Create an empty project; refuse an existing project.json")
     parser.add_argument("--port", default=0, type=int)
     args = parser.parse_args()
     token = os.environ.pop("STILLMIX_TOKEN", "")
     if not re.fullmatch("[0-9a-f]{64}", token):
         parser.error("Provide a fresh 32-byte lowercase hex STILLMIX_TOKEN in the environment")
     os.umask(0o077)
-    store = Store(args.project_dir, initialize=True)
+    try:
+        store = Store(args.project_dir, initialize=True, new_empty=args.new_empty)
+    except Conflict as exc:
+        parser.error(str(exc))
+    except (ValueError, OSError):
+        parser.error("Không thể mở dự án. Kiểm tra thư mục, quyền truy cập và tệp project.json.")
 
     def interrupt(*_):
         raise KeyboardInterrupt

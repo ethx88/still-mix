@@ -8,11 +8,17 @@ import os
 import secrets
 import stat
 import tempfile
-from contextlib import contextmanager
+import time
+from contextlib import contextmanager, nullcontext
+from copy import deepcopy
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 
 from engine import demo_project, inspect_wav, render, validate_project
+from engine.mixer import RenderCancelled
+from engine.project import MAX_FADE_FRAMES, MAX_START_FRAME, MAX_TRIM_FRAME, require_tracks
+from engine.resample import frame_count
 
 
 class Conflict(ValueError):
@@ -20,11 +26,21 @@ class Conflict(ValueError):
 
 
 # Used by the service validator AND the MCP tool schemas.
+TRIM_FRAMES = {"trimInFrame": (0, MAX_TRIM_FRAME), "trimOutFrame": (0, MAX_TRIM_FRAME)}
+WAV_FRAMES = {"startFrame": (0, MAX_START_FRAME), "fadeInFrames": (0, MAX_FADE_FRAMES),
+              "fadeOutFrames": (0, MAX_FADE_FRAMES), **TRIM_FRAMES}
 TRACK = {"gainDb": (-60, 12), "pan": (-1, 1), "mute": bool, "solo": bool,
-         "lowDb": (-12, 12), "highDb": (-12, 12), "send": (0, 1)}
+         "lowDb": (-12, 12), "highDb": (-12, 12), "send": (0, 1), **WAV_FRAMES}
 MASTER = {"masterDb": (-60, 12), "bpm": (60, 200), "bars": (1, 16)}
+INTEGER_PARAMS = ("bpm", "bars", *WAV_FRAMES)
 OUTPUT = {"preview": "Previews", "export": "Exports"}
 LIMIT = 256 * 1024
+COPY_BLOCK = 128 * 1024
+
+
+def _check_cancel(cancel):
+    if cancel is not None and cancel():
+        raise RenderCancelled("Session closing")
 
 
 def fields(obj, *keys):
@@ -49,7 +65,7 @@ def check_changes(track_id, changes):
             valid = type(value) is bool
         else:
             valid = (type(value) in (int, float) and rule[0] <= value <= rule[1]
-                     and (key not in ("bpm", "bars") or type(value) is int))
+                     and (key not in INTEGER_PARAMS or type(value) is int))
         if not valid:
             raise ValueError("Invalid value for " + key)
 
@@ -89,8 +105,61 @@ class Snapshot:
         return {"revision": self.revision, "project": self.project}
 
 
+def identity(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+@dataclass(frozen=True)
+class _Preview:
+    """In-memory receipt minted from our own staged WAV, never from an API path."""
+    path: Path
+    snap: Snapshot
+    report: dict
+    signature: tuple
+    digest: bytes
+
+    def matches(self, stream=None):
+        try:
+            _directory(self.path.parent)
+            return (identity(self.path.lstat()) == self.signature and
+                    (stream is None or identity(os.fstat(stream.fileno())) == self.signature))
+        except (OSError, ValueError):
+            return False
+
+    def copy_to(self, destination, *, cancel=None):
+        """A missing or altered source is a cache miss. Destination errors must propagate."""
+        _check_cancel(cancel)
+        if not self.matches():
+            return False
+        try:
+            source = _regular(self.path, "rb")
+        except (OSError, ValueError):
+            return False
+        with source:
+            if not self.matches(source):
+                return False
+            remaining = self.signature[2]
+            digest = sha256()
+            with destination.open("xb") as staged:
+                while remaining:
+                    _check_cancel(cancel)
+                    try:
+                        chunk = source.read(min(remaining, COPY_BLOCK))
+                    except OSError:
+                        return False
+                    if not chunk:
+                        return False
+                    staged.write(chunk)
+                    digest.update(chunk)
+                    remaining -= len(chunk)
+            _check_cancel(cancel)
+            return self.matches(source) and digest.digest() == self.digest
+
+
 class Store:
-    def __init__(self, root, *, initialize=False):
+    def __init__(self, root, *, initialize=False, new_empty=False):
+        if new_empty and not initialize:
+            raise ValueError("Creating a project requires explicit initialization")
         self.root = Path(root).expanduser().absolute()
         if initialize:
             self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -98,17 +167,27 @@ class Store:
         self.root = self.root.resolve(strict=True)
         self.path = self.root / "project.json"
         self.inputs = self.root / "Inputs"
-        if initialize:
-            with self.locked(create=True):
-                _directory(self.inputs, create=True)
-                if not os.path.lexists(self.path):
-                    self._write(0, validate_project(demo_project()))
-                self._read()  # Never repair or replace an unreadable existing project.
-        else:
+        if not initialize:
             self.read()  # No implicit project creation in MCP.
+            return
+        exists_error = "Dự án đã tồn tại. Mở lại mà không dùng --new-empty hoặc chọn thư mục khác."
+        # Refuse even dangling links or malformed projects before adding a lock or Inputs/.
+        if os.path.lexists(self.path):
+            if new_empty:
+                raise Conflict(exists_error)
+            self._read_document()
+        with self.locked(create=True):
+            exists = os.path.lexists(self.path)
+            if new_empty and exists:
+                raise Conflict(exists_error)
+            _directory(self.inputs, create=True)
+            if not exists:
+                initial = validate_project({"name": "Untitled", "tracks": []}) if new_empty else demo_project()
+                self._write(0, initial)  # Hard link: even a concurrent create cannot be replaced.
+            self._read()
 
     @contextmanager
-    def locked(self, *, create=False, rendering=False):
+    def locked(self, *, create=False, rendering=False, cancel=None):
         _directory(self.root)
         name = ".render.lock" if rendering else ".stillmix.lock"
         flags = os.O_NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK
@@ -116,10 +195,19 @@ class Store:
         try:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 raise ValueError("Invalid project lock")
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | (fcntl.LOCK_NB if rendering else 0))
-            except BlockingIOError as exc:
-                raise Conflict("A render is already running") from exc
+            # Only a cancellable HTTP session polls a busy edit lock. The render slot
+            # stays nonblocking, and standalone clients retain their blocking lock.
+            nonblocking = rendering or cancel is not None
+            while True:
+                _check_cancel(cancel)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0))
+                    break
+                except BlockingIOError as exc:
+                    if rendering or cancel is None:
+                        raise Conflict("A render is already running") from exc
+                    time.sleep(.01)
+            _check_cancel(cancel)
             yield
         finally:
             os.close(fd)
@@ -145,12 +233,12 @@ class Store:
                 s = (self.inputs / name).lstat()
                 if not stat.S_ISREG(s.st_mode):
                     raise ValueError("Stem must be a regular file, not a link")
-                result.append((name, s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns))
+                result.append((name, *identity(s)))
             except FileNotFoundError:
                 result.append((name, None))  # Permit removing a missing source from the mix.
         return tuple(result)
 
-    def _read(self):
+    def _read_document(self):
         with _regular(self.path, "rb") as f:
             raw = f.read(LIMIT + 1)
         if len(raw) > LIMIT:
@@ -161,11 +249,14 @@ class Store:
             raise ValueError("Invalid project JSON") from exc
         fields(obj, "project", "revision")
         check_revision(obj["revision"])
-        project = validate_project(obj["project"])
-        return Snapshot(obj["revision"], project, self._assets(project))
+        return obj["revision"], validate_project(obj["project"])
 
-    def read(self, revision=None):
-        with self.locked():
+    def _read(self):
+        revision, project = self._read_document()
+        return Snapshot(revision, project, self._assets(project))
+
+    def read(self, revision=None, *, cancel=None):
+        with self.locked(cancel=cancel):
             snap = self._read()
             if revision is not None:
                 self._expect(snap, revision)
@@ -177,7 +268,7 @@ class Store:
         if revision != snap.revision:
             raise Conflict("Project changed. Refresh before editing or rendering.")
 
-    def _write(self, revision, project):
+    def _write(self, revision, project, *, expected_assets=None):
         check_revision(revision)
         data = json.dumps({"project": project, "revision": revision}, allow_nan=False,
                           ensure_ascii=False, indent=2).encode("utf-8")
@@ -189,6 +280,9 @@ class Store:
                 f.write(data)
                 f.flush()
                 os.fsync(f.fileno())
+            # A WAV can be replaced outside the app even while we hold the project lock.
+            if expected_assets is not None and self._assets(project) != expected_assets:
+                raise Conflict("Tệp nguồn đã thay đổi. Hãy kiểm tra lại trước khi lưu.")
             if revision == 0:
                 os.link(temp, self.path)
             else:
@@ -196,10 +290,58 @@ class Store:
         finally:
             Path(temp).unlink(missing_ok=True)
 
-    def edit(self, op, body):
-        with self.locked():
+    def _stage_import(self, snap, names):
+        """Validate every requested stem before adding any, preserving selection order."""
+        if not isinstance(names, list) or not 1 <= len(names) <= 16:
+            raise ValueError("Chọn từ 1 đến 16 tệp WAV.")
+        if len(snap.project["tracks"]) + len(names) > 16:
+            raise ValueError("Dự án chỉ chứa được tối đa 16 track.")
+        if not all(valid_name(name) for name in names):
+            raise ValueError("Chỉ chọn tên tệp WAV trực tiếp trong Inputs.")
+        if len(set(names)) != len(names) or set(names).intersection(a[0] for a in snap.assets):
+            raise ValueError("Có tệp trùng nhau hoặc đã có trong dự án.")
+        available = set(self.available())
+        if not available.issuperset(names):
+            raise ValueError("Một tệp đã biến mất hoặc không có trong danh sách Inputs.")
+        staged = []
+        expected = list(snap.assets)
+        for name in names:
+            relative = "Inputs/" + name
+            try:
+                info = (self.inputs / name).lstat()
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    raise ValueError("Chỉ nhận tệp WAV thông thường, không nhận liên kết.")
+                inspect_wav(relative, asset_root=self.root)
+            except OSError as exc:
+                raise ValueError(f"Không đọc được tệp {name}.") from exc
+            except ValueError as exc:
+                raise ValueError(f"{name}: {exc}") from exc
+            expected.append((name, *identity(info)))
+            staged.append({
+                "id": "stem-" + secrets.token_hex(6), "name": name[:-4].strip()[:36],
+                "instrument": "wav", "file": relative, "gainDb": -6,
+                "pan": 0, "mute": False, "solo": False,
+                "lowDb": 0, "highDb": 0, "send": 0})
+        return staged, tuple(expected)
+
+    def _check_trim(self, track):
+        """Validate an actual trim edit, not an old range after external source changes."""
+        try:
+            info = inspect_wav(track["file"], asset_root=self.root)
+        except (OSError, ValueError) as exc:
+            raise ValueError("Không đọc được nguồn WAV để kiểm tra điểm cắt.") from exc
+        length = frame_count(info["frames"], info["sampleRate"])
+        start = track.get("trimInFrame", 0)
+        end = track.get("trimOutFrame", 0) or length
+        if not start < end <= length:
+            raise ValueError(f"Điểm cắt phải thỏa 0 ≤ đầu < cuối ≤ {length} khung ở 48 kHz.")
+
+    def edit(self, op, body, *, cancel=None):
+        # Interrupt only acquisition. An already-running edit finishes atomically.
+        with self.locked(cancel=cancel):
             snap = self._read()
             project = snap.project
+            expected = None
             if op == "mix":
                 fields(body, "revision", "trackId", "changes")
                 self._expect(snap, body["revision"])
@@ -209,24 +351,23 @@ class Store:
                     (t for t in project["tracks"] if t["id"] == track_id), None)
                 if target is None:
                     raise ValueError("Unknown track")
-                if all(target[k] == v for k, v in changes.items()):
+                if WAV_FRAMES.keys() & changes.keys() and target.get("instrument") != "wav":
+                    raise ValueError("Placement, trims and fades apply only to imported WAV stems")
+                # Optional frame controls are absent at zero. Resetting a legacy
+                # track to those defaults must not revoke its preview.
+                changed = {k: v for k, v in changes.items() if target.get(k, 0) != v}
+                if not changed:
                     return snap
-                target.update(changes)
-            elif op == "import":
-                fields(body, "revision", "name")
+                target.update(changed)
+                if TRIM_FRAMES.keys() & changed.keys():
+                    self._check_trim(target)
+                    expected = snap.assets
+            elif op in ("import", "import-batch"):
+                fields(body, "revision", "name" if op == "import" else "names")
                 self._expect(snap, body["revision"])
-                name = body["name"]
-                if not valid_name(name) or name not in self.available():
-                    raise ValueError("Choose an available WAV in Inputs")
-                relative = "Inputs/" + name
-                if any(t.get("file") == relative for t in project["tracks"]):
-                    raise ValueError("Stem already imported")
-                inspect_wav(relative, asset_root=self.root)
-                project["tracks"].append({
-                    "id": "stem-" + secrets.token_hex(6), "name": name[:-4].strip()[:36],
-                    "instrument": "wav", "file": relative, "gainDb": -6,
-                    "pan": 0, "mute": False, "solo": False,
-                    "lowDb": 0, "highDb": 0, "send": 0})
+                names = [body["name"]] if op == "import" else body["names"]
+                staged, expected = self._stage_import(snap, names)
+                project["tracks"].extend(staged)
             elif op == "remove":
                 fields(body, "revision", "trackId")
                 self._expect(snap, body["revision"])
@@ -239,29 +380,70 @@ class Store:
             else:
                 raise ValueError("Unknown operation")
             normalized = validate_project(project)
-            out = Snapshot(snap.revision + 1, normalized, self._assets(normalized))
-            self._write(out.revision, out.project)
+            assets = expected if expected is not None else self._assets(normalized)
+            out = Snapshot(snap.revision + 1, normalized, assets)
+            self._write(out.revision, out.project, expected_assets=expected)
             return out
 
     def bounce(self, kind, snap):
-        """Render outside the edit lock. Recheck inputs before atomic no-replace publish."""
+        """Standalone callers, including MCP, always render from the supplied snapshot."""
+        final, report, _ = self._publish(kind, snap)
+        return final, report
+
+    def _publish(self, kind, snap, *, session=False, preview=None, on_miss=None,
+                 cancel=None, commit_gate=None):
+        """Render or copy outside the edit lock; recheck inputs before no-replace publish."""
+        _check_cancel(cancel)
         if kind not in OUTPUT:
             raise ValueError("Choose preview or export")
-        with self.locked(create=True, rendering=True):
-            if self.read() != snap:
+        require_tracks(snap.project)
+        with self.locked(create=True, rendering=True, cancel=cancel):
+            if self.read(cancel=cancel) != snap:
                 raise Conflict("Project changed before render")
             folder = _directory(self.root / OUTPUT[kind], create=True)
             final = folder / f"Stillmix-{kind}-r{snap.revision}-{secrets.token_hex(6)}.wav"
             with tempfile.TemporaryDirectory(prefix=".mix-", dir=folder) as stage:
                 temp = Path(stage) / "render.wav"
-                report = render(snap.project, temp, asset_root=self.root)
+                receipt = report = None
+                if (session and kind == "export" and preview is not None and preview.snap == snap
+                        and preview.path.parent == self.root / OUTPUT["preview"]):
+                    candidate = Path(stage) / "copy.wav"
+                    if preview.copy_to(candidate, cancel=cancel):
+                        temp, report = candidate, deepcopy(preview.report)
+                    else:
+                        # Drop access even if stat still matches or the subsequent render fails.
+                        # No project/edit lock is held while notifying the owning session.
+                        if on_miss is not None:
+                            on_miss(preview)
+                        if self.read(cancel=cancel) != snap:
+                            raise Conflict("Project or stem changed. Render again.")
+                if report is None:
+                    _check_cancel(cancel)
+                    report = render(snap.project, temp, asset_root=self.root, cancel=cancel)
+                _check_cancel(cancel)
                 json.dumps(report, allow_nan=False)
                 with _regular(temp, "r+b") as f:
                     os.fchmod(f.fileno(), 0o600)
                     os.fsync(f.fileno())
-                with self.locked():
-                    if self._read() != snap:
-                        raise Conflict("Project or stem changed. Render again.")
-                    _directory(folder)
-                    os.link(temp, final, follow_symlinks=False)
-            return final, report
+                    _check_cancel(cancel)
+                    if session and kind == "preview":
+                        digest = sha256()
+                        for chunk in iter(lambda: f.read(COPY_BLOCK), b""):
+                            _check_cancel(cancel)
+                            digest.update(chunk)
+                    with self.locked(cancel=cancel):
+                        if self._read() != snap:
+                            raise Conflict("Project or stem changed. Render again.")
+                        _directory(folder)
+                        # The close event and the no-replace commit are ordered by
+                        # a dedicated gate; never acquire the UI lock under flock.
+                        with commit_gate if commit_gate is not None else nullcontext():
+                            _check_cancel(cancel)
+                            os.link(temp, final, follow_symlinks=False)
+                        if session and kind == "preview":
+                            # Unlinking changes ctime. Record identity from the original open
+                            # descriptor after detaching staging, never by trusting the new path.
+                            temp.unlink()
+                            receipt = _Preview(final, deepcopy(snap), deepcopy(report),
+                                               identity(os.fstat(f.fileno())), digest.digest())
+            return final, report, receipt

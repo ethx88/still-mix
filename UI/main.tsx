@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, mount, signal } from "nsh";
+import { Canvas, Scroll, Text, View, computed, effect, mount, signal } from "nsh";
 import { Button } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { Action, Capsule, Fader, Mark, accent, card, db, edge, focus, green, ink,
@@ -27,7 +27,8 @@ function Master(p:{m:Session}) {
       <Text style={{fontSize:15,color:ink,fontWeight:660}}>Master</Text>
       <Text style={{...number,color:soft,fontSize:11}}>Stereo</Text>
     </View>
-    <Canvas testID="peak" accessibilityLabel="Đỉnh cao nhất của bản dựng" style={{height:18}}
+    <If when={!m.empty()}>
+    <Canvas testID="peak" accessibilityLabel="Đỉnh mẫu PCM của bản dựng, đơn vị dBFS" style={{height:18}}
       draw={(c,s)=>{
         const n=28, stride=s.width/n, peak=m.report()?.peakDb;
         const count=peak==null?0:Math.max(0,Math.round(n*(peak+60)/60));
@@ -36,48 +37,143 @@ function Master(p:{m:Session}) {
           for(let j=0;j<3;j++) c.fillRect(i*stride,j*6,stride-1.5,4.5);
         }
       }}/>
-    <Text style={{fontSize:12,color:soft}}>{"Đỉnh  "+db(m.report()?.peakDb)+" dBFS"}</Text>
+    <Text testID="master-sample-peak" style={{fontSize:12,color:soft}}>{"Đỉnh mẫu "+db(m.report()?.peakDb)+" dBFS"}</Text>
+    </If>
     <View style={{height:1,backgroundColor:edge}}/>
     <Fader title="Âm lượng" id="master" min={-60} max={12} step={.5} value={m.project()?.masterDb||0}
       color={accent} format={n=>db(n)+" dB"} disabled={m.locked()} commit={masterDb=>{void m.mix("master",{masterDb});}}/>
   </View>;
 }
 
-function Sources(p:{m:Session}) {
+function EmptyWorkspace(p:{m:Session;open:()=>void}) {
+  const count=()=>p.m.state()?.inputs.length||0;
+  return <View testID="empty-workspace" style={{...card,flex:1,justifyContent:"center",alignItems:"center",gap:14,marginBottom:18}}>
+    <View style={{padding:14,backgroundColor:"#382a24",borderRadius:18}}>
+      <Mark name="sources" color={accent} size={36}/>
+    </View>
+    <Text role="header" style={{color:ink,fontSize:23,fontWeight:640}}>Thêm kênh đầu tiên</Text>
+    <Text testID="empty-hint" style={{color:soft,fontSize:14,lineHeight:22,textAlign:"center",maxWidth:440}}>
+      {count()?"Có "+count()+" tệp WAV trong Inputs/. Chọn tệp để thêm vào bản phối.":
+        "Đặt tệp WAV vào thư mục Inputs/ của dự án. Trong Nguồn WAV, nhấn Làm mới rồi chọn Thêm kênh."}
+    </Text>
+    <Action id="empty-sources" icon="sources" title="Mở Nguồn WAV" primary run={p.open}/>
+  </View>;
+}
+
+function Sources(p:{m:Session;back:()=>void}) {
   const m=p.m;
+  const multi=signal(false), chosen=signal<string[]>([]);
+  const inputs=()=>m.state()?.inputs||[];
   const imported=(name:string)=>m.tracks().find(t=>t.file==="Inputs/"+name);
-  return <Scroll style={{flex:1}} contentStyle={{gap:16,paddingBottom:24}}>
-    <View style={{...card,padding:20,gap:9}}>
-      <Text style={{color:ink,fontSize:18,fontWeight:630}}>Nhập kênh từ Inputs/</Text>
-      <Text style={{color:soft,fontSize:14,lineHeight:21}}>
-        Đặt tệp WAV PCM 48 kHz vào thư mục Inputs/ của dự án rồi nhấn Làm mới. Hỗ trợ mono hoặc stereo, 16/24/32-bit.
-      </Text>
-      <Text style={{color:soft,fontSize:14,lineHeight:21}}>
-        Mỗi tệp bắt đầu từ đầu bản phối. Độ dài phụ thuộc BPM và số ô nhịp. Gỡ kênh không xoá tệp gốc.
-      </Text>
-    </View>
-    <View style={{...row,justifyContent:"space-between"}}>
-      <Text style={{fontWeight:630,fontSize:16,color:ink}}>Tệp trong dự án</Text>
-      <Action title="Làm mới" id="scan" icon="refresh" disabled={m.pending()} run={()=>{ void m.run("state"); }}/>
-    </View>
-    <If when={!m.state()?.inputs.length}><Text style={{color:soft}}>Chưa có tệp WAV trong Inputs/.</Text></If>
-    <Each of={m.state()?.inputs||[]}>{name=>
-      <View style={{...card,...row,padding:14,gap:12}}>
-        <Capsule title="wav" color="#e790be"/>
-        <Text style={{color:ink,fontSize:15,flex:1,numberOfLines:1}}>{name()}</Text>
-        <If when={!!imported(name())} else={
-          <Action title="Thêm kênh" id={"import-"+name()} primary disabled={m.locked()}
-            run={()=>{void m.run("import",{name:name()});}}/>}>
-          <Action title="Gỡ kênh" id={"remove-"+name()} disabled={m.locked()}
-            run={()=>{void m.run("remove",{trackId:imported(name())?.id});}}/>
-        </If>
+  const available=computed(()=>inputs().filter(name=>!imported(name)));
+  const visible=()=>multi()?available():inputs();
+  const slots=()=>Math.max(0,16-m.tracks().length);
+  const numberOf=(name:string)=>chosen().indexOf(name)+1;
+  const full=()=>chosen().length>=slots();
+  const over=()=>chosen().length>slots();
+  const canSubmit=()=>multi() && chosen().length>0 && !over() && !m.locked();
+
+  // Refresh and MCP edits can invalidate a choice. Drop only unavailable names;
+  // keep click order and let the user resolve any reduced capacity explicitly.
+  effect(()=>{
+    const files=available(), current=chosen();
+    const next=current.filter(name=>files.includes(name));
+    if(next.length!==current.length) chosen.set(next);
+  });
+  function toggle(name:string) {
+    if(!multi() || m.pending() || !available().includes(name)) return;
+    if(numberOf(name)) chosen.set(chosen().filter(item=>item!==name));
+    else if(!full()) chosen.set([...chosen(),name]);
+  }
+  function close() {
+    chosen.set([]);
+    multi.set(false);
+  }
+  async function submit() {
+    if(!canSubmit()) return;
+    const names=[...chosen()];
+    if(!names.every(name=>available().includes(name))) return;
+    if(await m.run("import-batch",{names})) {
+      const first=imported(names[0]);
+      if(first) m.selected.set(first.id);
+      close();
+    }
+  }
+
+  return <View style={{flex:1,gap:13}}>
+    <If when={!multi()}>
+      <View style={{...card,padding:18,gap:8}}>
+        <Text style={{color:ink,fontSize:18,fontWeight:630}}>Nhập kênh từ Inputs/</Text>
+        <Text style={{color:soft,fontSize:14,lineHeight:21}}>
+          Đặt WAV PCM 44,1 / 48 / 96 kHz vào Inputs/ rồi nhấn Làm mới. Hỗ trợ mono hoặc stereo, 16/24/32-bit; bản dựng luôn ở 48 kHz.
+        </Text>
+        <Text style={{color:soft,fontSize:14,lineHeight:21}}>
+          Mặc định kênh vào từ đầu bản phối. Chọn kênh WAV trong Bàn mix để đổi thời điểm vào. Gỡ kênh không xoá tệp gốc.
+        </Text>
       </View>
-    }</Each>
-  </Scroll>;
+    </If>
+    <View style={{...row,gap:8}}>
+      <If when={multi()} else={
+        <Text style={{fontWeight:630,fontSize:15,color:ink}}>Tệp trong dự án</Text>}>
+        <Text testID="batch-count" accessibilityLiveRegion="polite" style={{...mono,color:over()?accent:ink}}>
+          {"Đã chọn "+chosen().length+" · Còn "+slots()+"/16 chỗ"}
+        </Text>
+      </If>
+      <View style={{flex:1}}/>
+      <If when={!multi()}>
+        <Text style={{...mono,color:slots()?soft:accent}}>{m.tracks().length+"/16 kênh"}</Text>
+        <If when={m.tracks().length>0}>
+          <Action title="Về bàn mix" id="sources-mix" icon="mix" run={p.back}/>
+        </If>
+        <Action id="batch-start" title="Chọn nhiều" disabled={m.locked() || !slots() || !available().length}
+          run={()=>multi.set(true)}/>
+      </If>
+      <Action title="Làm mới" id="scan" icon="refresh" disabled={m.pending()} run={()=>{void m.run("state");}}/>
+      <If when={multi()}>
+        <Action id="batch-cancel" title="Hủy" disabled={m.pending()} run={close}/>
+        <Action id="batch-submit" title={chosen().length?"Thêm "+chosen().length+" kênh":"Thêm kênh"} primary
+          disabled={!canSubmit()} run={()=>{void submit();}}/>
+      </If>
+    </View>
+    <If when={multi()}>
+      <Text style={{color:over()?accent:soft,fontSize:13}}>{over()?
+        "Số chỗ trống đã thay đổi. Bỏ bớt "+(chosen().length-slots())+" tệp để tiếp tục.":
+        "Các kênh sẽ được thêm theo thứ tự chọn. Nhấn lại tệp đã chọn để bỏ chọn."}</Text>
+    </If>
+    <Scroll testID="sources-list" style={{flex:1}} contentStyle={{gap:10,paddingBottom:24}}>
+      <If when={!visible().length}>
+        <Text style={{color:soft}}>{inputs().length?"Không còn tệp WAV nào chưa thêm.":"Chưa có tệp WAV trong Inputs/."}</Text>
+      </If>
+      <Each of={visible()} key={name=>name}>{name=>
+        <View style={{...card,...row,padding:12,gap:12,borderColor:numberOf(name())?"#a55d41":card.borderColor}}>
+          <Capsule title="wav" color="#e790be"/>
+          <Text style={{color:ink,fontSize:15,flex:1,numberOfLines:1}}>{name()}</Text>
+          <If when={multi()} else={
+            <If when={!!imported(name())} else={
+              <Action title="Thêm kênh" id={"import-"+name()} primary disabled={m.locked() || !slots()}
+                run={()=>{void m.run("import",{name:name()});}}/>}>
+              <Action title="Gỡ kênh" id={"remove-"+name()} disabled={m.locked()}
+                run={()=>{void m.run("remove",{trackId:imported(name())?.id});}}/>
+            </If>}>
+            <Action id={"batch-toggle-"+name()} selected={!!numberOf(name())}
+              hint={(numberOf(name())?"Bỏ chọn ":"Chọn ")+name()}
+              title={numberOf(name())?numberOf(name())+" · Đã chọn":"Chọn"}
+              disabled={m.pending() || (!numberOf(name()) && full())} run={()=>toggle(name())}/>
+          </If>
+        </View>
+      }</Each>
+    </Scroll>
+  </View>;
 }
 
 function Output(p:{m:Session}) {
   const m=p.m;
+  // Read the measured pre-protection peak, not the rounded WAV peak plus gain.
+  const before=()=>{
+    const r=m.report();
+    if(!r || !("prePeakDb" in r)) return undefined;
+    return r.prePeakDb===null || typeof r.prePeakDb==="number"?r.prePeakDb:undefined;
+  };
   return <Scroll style={{flex:1}} contentStyle={{gap:15,paddingBottom:20}}>
     <View style={{...card,padding:20,gap:12}}>
       <Text style={{fontWeight:640,color:ink,fontSize:19}}>Master WAV</Text>
@@ -96,10 +192,16 @@ function Output(p:{m:Session}) {
         <Text style={{fontWeight:640,color:ink,fontSize:17}}>Số đo lần dựng gần nhất</Text>
         <Text style={mono}>{(m.report()!.sampleRate/1000)+" kHz  ·  "+m.report()!.bits+"-bit  ·  "+m.report()!.channels+
           " kênh  ·  "+m.report()!.duration.toFixed(3)+" giây"}</Text>
-        <Text style={mono}>{"Đỉnh "+db(m.report()?.peakDb)+" dBFS  ·  Giảm "+db(m.report()?.reductionDb)+" dB"}</Text>
-        <Text style={mono}>{"Mẫu vượt ngưỡng trước bảo vệ: "+m.report()?.overSamples}</Text>
+        <Text testID="sample-peaks" style={mono}>
+          {"Đỉnh mẫu trước bảo vệ: "+db(before())+" dBFS    ·    Đỉnh mẫu WAV: "+db(m.report()?.peakDb)+" dBFS"}
+        </Text>
+        <Text testID="sample-reduction" style={mono}>{"Giảm đều toàn bản phối: "+m.report()!.reductionDb.toFixed(1)+" dB"}</Text>
+        <Text style={mono}>{"Mẫu vượt 0 dBFS trước bảo vệ: "+m.report()?.overSamples}</Text>
         <Text style={{...mono,color:m.report()?.clippedSamples?"#ff9077":green}}>
-          {"Mẫu bị cắt đỉnh sau bảo vệ: "+m.report()?.clippedSamples}
+          {"Mẫu bị cắt đỉnh khi ghi WAV: "+m.report()?.clippedSamples}
+        </Text>
+        <Text testID="peak-guidance" style={{fontSize:13,lineHeight:19,color:soft}}>
+          Đỉnh mẫu không tính các đỉnh nằm giữa hai mẫu. Không thể suy ra true peak từ số đo này.
         </Text>
       </View>
     </If>
@@ -134,6 +236,7 @@ function App() {
     [...pages,...projectDocuments].find(item=>item.id===page())?.title||"";
   const status=()=>m.problem() || (m.pending()?"Đang đồng bộ…":m.running()?
     (m.state()?.job.kind==="export"?"Đang xuất WAV…":"Đang dựng bản nghe thử…"):
+    m.empty()?"Cần ít nhất một kênh để dựng thử hoặc xuất WAV.":
     m.state()?.exportPath?"Đã xuất WAV · "+m.state()?.exportPath:
     m.preview()?"Bản nghe thử khớp với thiết lập đang mở.":"Sau khi chỉnh kênh, nhấn Dựng thử rồi Phát để nghe.");
   return <Window id="main" title="Stillmix" defaultSize={{width:1192,height:776}} minSize={{width:1024,height:660}}>
@@ -149,7 +252,7 @@ function App() {
         <Text style={{...label,marginLeft:11,marginBottom:4}}>TÀI LIỆU</Text>
         <Each of={projectDocuments}>{x=><Nav id={x().id} title={x().title} active={page()===x().id} open={()=>navigate(x().id)}/>}</Each>
         <View style={{flex:1}}/>
-        <Master m={m}/>
+        <If when={!!m.project()}><Master m={m}/></If>
       </View>
       <View style={{flex:1,paddingRight:13,paddingTop:10}}>
         <View style={{...row,gap:10,paddingBottom:18}}>
@@ -160,16 +263,25 @@ function App() {
               (pages.some(x=>x.id===page())?m.project()?.name||"Stillmix":"Stillmix   /   Chỉ đọc")}</Text>
           </View>
           <If when={page()==="mix"}>
-            <Action id="preview" title={m.preview()?"Dựng lại":"Dựng thử"} icon="refresh" disabled={m.locked()}
+            <Action id="preview" title={m.preview()?"Dựng lại":"Dựng thử"} icon="refresh" disabled={!m.canRender()}
               run={()=>{m.stop();void m.run("preview");}}/>
           </If>
           <If when={page()==="mix" || page()==="output"}>
-            <Action id="export" title="Xuất WAV" icon="output" primary disabled={m.locked()} run={()=>{void m.run("export");}}/>
+            <Action id="export" title="Xuất WAV" icon="output" primary disabled={!m.canRender()} run={()=>{void m.run("export");}}/>
           </If>
         </View>
-        <If when={page()==="mix"}><Mixer m={m}/></If>
-        <If when={page()==="sources"}><Sources m={m}/></If>
-        <If when={page()==="output"}><Output m={m}/></If>
+        <If when={pages.some(x=>x.id===page()) && !m.project()}>
+          <View style={{flex:1,justifyContent:"center",alignItems:"center",gap:14}}>
+            <Text style={{color:soft,fontSize:15}}>{m.pending()?"Đang mở dự án…":"Không kết nối được với dự án."}</Text>
+            <If when={!m.pending()}><Action id="retry" title="Thử lại" icon="refresh" run={()=>{void m.run("state");}}/></If>
+          </View>
+        </If>
+        <If when={m.empty() && (page()==="mix" || page()==="output")}>
+          <EmptyWorkspace m={m} open={()=>navigate("sources")}/>
+        </If>
+        <If when={page()==="mix" && m.tracks().length>0}><Mixer m={m}/></If>
+        <If when={page()==="sources" && !!m.project()}><Sources m={m} back={()=>navigate("mix")}/></If>
+        <If when={page()==="output" && m.tracks().length>0}><Output m={m}/></If>
         <Each of={projectDocuments}>{d=><If when={page()===d().id}><Document id={d().id}/></If>}</Each>
         <View style={{...row,gap:9,minHeight:43,borderTopWidth:1,borderColor:edge}}>
           <View style={{width:7,height:7,borderRadius:4,backgroundColor:m.problem()?"#ff8172":m.locked()?accent:green}}/>

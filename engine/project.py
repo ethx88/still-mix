@@ -4,6 +4,9 @@ from pathlib import PurePosixPath
 import re
 
 RATE = 48_000
+MAX_TRIM_FRAME = RATE * 180  # Absolute boundary on the 48 kHz source clock.
+MAX_FADE_FRAMES = RATE  # At most one second per WAV edge.
+MAX_START_FRAME = RATE * 64 - 1  # 16 bars at 60 BPM, last valid zero-based frame.
 SYNTHS = ("guitar", "piano", "drums", "bass")
 
 
@@ -42,8 +45,8 @@ def validate_project(project):
     if not isinstance(project, dict) or project.keys() - allowed:
         raise ValueError("expected a project object with supported fields")
     tracks = project.get("tracks")
-    if not isinstance(tracks, list) or not 1 <= len(tracks) <= 16:
-        raise ValueError("a project must have 1..16 tracks")
+    if not isinstance(tracks, list) or len(tracks) > 16:
+        raise ValueError("a project must have a list of 0..16 tracks")
     result = {
         "name": _label(project.get("name"), "name"),
         "bpm": _in_range(project.get("bpm", 96), "bpm", 60, 200, True),
@@ -54,7 +57,8 @@ def validate_project(project):
     ids = {"master"}  # Reserved for the service/API master fader.
     for source in tracks:
         fields = {"id", "name", "instrument", "gainDb", "pan", "mute", "solo",
-                  "lowDb", "highDb", "send", "file"}
+                  "lowDb", "highDb", "send", "file", "startFrame", "fadeInFrames", "fadeOutFrames",
+                  "trimInFrame", "trimOutFrame"}
         if not isinstance(source, dict) or source.keys() - fields:
             raise ValueError("expected a track object with supported fields")
         key = source.get("id")
@@ -79,10 +83,26 @@ def validate_project(project):
         if instrument == "wav":
             path_parts(source.get("file"))
             track["file"] = source["file"]
-        elif "file" in source:
-            raise ValueError("only a wav instrument accepts a file")
+            for field, limit in (("startFrame", MAX_START_FRAME), ("fadeInFrames", MAX_FADE_FRAMES),
+                                 ("fadeOutFrames", MAX_FADE_FRAMES), ("trimInFrame", MAX_TRIM_FRAME),
+                                 ("trimOutFrame", MAX_TRIM_FRAME)):
+                value = _in_range(source.get(field, 0), field, 0, limit, True)
+                if value:  # Keep legacy projects canonical, including after reset.
+                    track[field] = value
+            # The selected source range is [in, out). Absent out means EOF.
+            if "trimOutFrame" in track and track["trimOutFrame"] <= track.get("trimInFrame", 0):
+                raise ValueError("trimOutFrame must exceed trimInFrame or be zero for EOF")
+        elif {"file", "startFrame", "fadeInFrames", "fadeOutFrames",
+              "trimInFrame", "trimOutFrame"}.intersection(source):
+            raise ValueError("only a wav instrument accepts file, startFrame, fades or trims")
         result["tracks"].append(track)
     return result
+
+
+def require_tracks(project):
+    """An empty list is editable; it is not an audio mix."""
+    if not project["tracks"]:
+        raise ValueError("Dự án đang trống. Hãy thêm một tệp WAV trước khi dựng thử hoặc xuất.")
 
 
 def demo_project():

@@ -6,7 +6,7 @@ import json
 import os
 import sys
 
-from .project import Conflict, MASTER, TRACK, Store, check_revision, fields
+from .project import Conflict, INTEGER_PARAMS, MASTER, TRACK, Store, check_revision, fields
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MAX_LINE = 64 * 1024
@@ -23,8 +23,22 @@ def mixer_schema():
         if bounds is bool:
             props[key] = {"type": "boolean"}
         else:
-            props[key] = {"type": "integer" if key in ("bpm", "bars") else "number",
+            props[key] = {"type": "integer" if key in INTEGER_PARAMS else "number",
                           "minimum": bounds[0], "maximum": bounds[1]}
+    props["startFrame"]["description"] = (
+        "WAV stems only: start position in integer frames on the 48000 Hz timeline. "
+        "0 resets the position; an absent value on a track means zero.")
+    props["trimInFrame"]["description"] = (
+        "WAV only: inclusive source start in 48000 Hz frames, before the selected end. "
+        "0 resets to the beginning. This does not move the stem on the timeline.")
+    props["trimOutFrame"]["description"] = (
+        "WAV only: exclusive source end in 48000 Hz frames, after trimInFrame and no later "
+        "than the source length. 0 means EOF. Send both boundaries together to change the range.")
+    for field, side in (("fadeInFrames", "first"), ("fadeOutFrames", "last")):
+        props[field]["description"] = (
+            f"WAV only: linear fade over the {side} N dry audio frames at 48000 Hz, "
+            "limited to the placed length. Overlaps multiply. 0 disables the fade; "
+            "an absent value on a track means zero.")
     return {"type": "object", "properties": props, "additionalProperties": False,
             "minProperties": 1}
 
@@ -38,6 +52,8 @@ def catalog(allow_edits, allow_render):
     if allow_edits:
         tools["set_mix"] = (
             "Save one approved adjustment. Tracks: gainDb, pan, mute, solo, lowDb, highDb, send. "
+            "WAVs support timeline startFrame, fades (fadeInFrames, fadeOutFrames) and source "
+            "[trimInFrame, trimOutFrame), all at 48000 frames/s. Absent frame controls mean 0. "
             "For trackId master use only masterDb, bars or bpm. Refresh on conflict.",
             {"revision": revision, "trackId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
              "changes": mixer_schema()})
@@ -108,7 +124,7 @@ class Server:
             client = params["protocolVersion"]
             self.version = client if client in VERSIONS else VERSIONS[0]
             result = {"protocolVersion": self.version, "capabilities": {"tools": {"listChanged": False}},
-                      "serverInfo": {"name": "stillmix", "version": "0.1.0"}}
+                      "serverInfo": {"name": "stillmix", "version": "0.1.10"}}
         elif not self.ready:
             return rpc_error(ident, -32002, "Initialize first")
         elif method == "tools/list":

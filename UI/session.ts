@@ -3,13 +3,15 @@ import { bridgePort, bridgeToken } from "./connection";
 
 export type Track = {
   id:string; name:string; instrument:string; gainDb:number; pan:number;
-  mute:boolean; solo:boolean; lowDb:number; highDb:number; send:number; file?:string;
+  mute:boolean; solo:boolean; lowDb:number; highDb:number; send:number; file?:string; startFrame?:number;
+  fadeInFrames?:number; fadeOutFrames?:number; trimInFrame?:number; trimOutFrame?:number;
 };
 export type Project = { name:string; bpm:number; bars:number; masterDb:number; tracks:Track[] };
+type TrimDraft = {baseIn:number; baseOut:number; inText?:string; outText?:string};
 type Report = {
   duration:number; sampleRate:number; channels:number; bits:number;
   peakDb:number|null; peaks:number[]; overSamples:number; clippedSamples:number; reductionDb:number;
-  tracks:{id:string; peakDb:number|null}[];
+  tracks:{id:string; peakDb:number|null; sourceSampleRate?:number; convertedFrames?:number}[];
 };
 type State = {
   revision:number; project:Project; inputs:string[];
@@ -45,14 +47,26 @@ export function session() {
   const state=signal<State|null>(null), pending=signal(false), offline=signal(false);
   const problem=signal(""), note=signal(""), selected=signal("");
   const playing=signal(false), starting=signal(false), position=signal(0), loop=signal(false);
+  // Keep unsubmitted text local and isolated per imported clip, including
+  // while navigating away from the inspector or resolving a rejected edit.
+  const drafts=signal(new Map<string,TrimDraft>());
+  const trimDraft=(id:string)=>drafts().get(id);
+  function setTrimDraft(id:string,value?:TrimDraft) {
+    const next=new Map(drafts());
+    if(value) next.set(id,value);
+    else next.delete(id);
+    drafts.set(next);
+  }
   const project=()=>state()?.project;
   const tracks=()=>project()?.tracks ?? [];
+  const empty=()=>!!project() && tracks().length===0;
   const current=()=>tracks().find(t=>t.id===selected()) ?? tracks()[0];
   const report=()=>state()?.report;
   const duration=()=>report()?.duration ?? 240*(project()?.bars || 0)/(project()?.bpm || 96);
   const running=()=>state()?.job.state==="running";
   const locked=()=>pending() || running() || offline() || !state();
-  const preview=()=>state()?.previewUrl;
+  const canRender=()=>!locked() && tracks().length>0;
+  const preview=()=>empty()?null:state()?.previewUrl;
   let disposed=false, serial=0, transportEpoch=0, timer:ReturnType<typeof setTimeout>|undefined;
   let player:AudioPlayer|undefined;
 
@@ -116,6 +130,9 @@ export function session() {
   }
   function apply(next:State) {
     if (next.previewUrl!==preview() || next.revision!==state()?.revision) stop();
+    for(const id of drafts().keys()) {
+      if(!next.project.tracks.some(t=>t.id===id && t.instrument==="wav")) setTrimDraft(id);
+    }
     state.set(next);
     offline.set(false);
     if(!tracks().some(t=>t.id===selected())) selected.set(tracks()[0]?.id || "");
@@ -143,6 +160,7 @@ export function session() {
   }
   async function run(path:string, params:object={}) {
     if(pending() || disposed || (path!=="state" && locked())) return false;
+    if((path==="preview" || path==="export") && !canRender()) return false;
     ++serial;
     clearTimeout(timer);
     pending.set(true); problem.set(""); note.set("");
@@ -178,7 +196,7 @@ export function session() {
   }
   cleanup(()=>{ disposed=true; ++serial; clearTimeout(timer); stop(); });
   void run("state");
-  return {state,project,tracks,current,selected,preview,duration,report,pending,locked,offline,
+  return {state,project,tracks,empty,canRender,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
     running,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

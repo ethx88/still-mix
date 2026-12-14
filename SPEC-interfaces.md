@@ -4,12 +4,14 @@
 
 Mỗi tiến trình chỉ mở một thư mục đã chọn. Dùng thư mục riêng trên ổ đĩa cục bộ có hỗ trợ khóa file và hard link. Không chia sẻ quyền ghi thư mục với người khác hoặc đổi tên thư mục khi đang sử dụng. API không nhận đường dẫn tùy ý. Không có cloud sync hay cơ chế hợp nhất chỉnh sửa ngoại tuyến.
 
-- `project.json`: `{"revision":0,"project":{…}}`. Lần đầu mở bằng app sẽ tạo bản mẫu Afterglow. Nếu dữ liệu đã tồn tại nhưng sai, dừng thay vì ghi đè. File cấu hình giới hạn 256 KiB.
-- `Inputs/`: WAV PCM nguyên 48 kHz, 16/24/32 bit, mono hoặc stereo. Chỉ liệt kê tối đa 256 tên tệp .wav trực tiếp, không link, không thư mục ẩn. Import sẽ kiểm tra định dạng; phát từ đầu, bù im lặng hoặc cắt theo thời lượng bản phối, không tự đổi sample rate. Gỡ track không xóa WAV.
-- `Previews/`, `Exports/`: mỗi lần dựng thành công tạo WAV mới 48 kHz, 24 bit, stereo. Bản nghe thử HTTP chỉ dành cho một phiên và được dọn khi đổi mix/thay bản nghe/đóng dịch vụ bình thường. File xuất và file do MCP tạo vẫn được giữ. Tắt cưỡng bức có thể để lại tệp tạm.
+- `project.json`: `{"revision":0,"project":{…}}`. Lần đầu mở bằng app sẽ tạo bản mẫu Afterglow, trừ khi chỉ định `--new-empty` cho thư mục chưa có dự án. Nếu dữ liệu đã tồn tại nhưng sai, dừng thay vì ghi đè. File cấu hình giới hạn 256 KiB.
+- `Inputs/`: WAV PCM nguyên 44,1/48/96 kHz, 16/24/32 bit, mono hoặc stereo. Chỉ liệt kê tối đa 256 tên tệp .wav trực tiếp, không link, không thư mục ẩn. Import sẽ kiểm tra định dạng. Mặc định WAV vào ở đầu; đặt thời điểm khác sẽ lùi đoạn WAV bằng im lặng và chỉ phát phần nằm trong thời lượng bản phối. WAV được chuyển về 48 kHz khi cần. Không đổi tốc độ phát hoặc ghi vào file nguồn. Gỡ track không xóa WAV.
+- `Previews/`, `Exports/`: mỗi lần dựng thành công tạo WAV mới 48 kHz, 24 bit, stereo. Bản nghe thử HTTP chỉ dành cho một phiên và được dọn khi đổi mix/thay bản nghe/đóng dịch vụ bình thường. File xuất và file do MCP tạo vẫn được giữ. Đóng bình thường dừng công việc dựng đang chạy ở điểm kiểm tra theo block và dọn đúng tệp tạm của lượt đó, không thay nguồn hay tệp xuất đã công bố. Tắt cưỡng bức có thể để lại tệp tạm.
 - `.stillmix.lock` và `.render.lock`: tách khóa ghi ngắn và khóa dựng. UI và MCP dùng chung khóa. Không tự sửa JSON khi app đang chạy. Ghi tham số bằng file tạm, fsync rồi thay thế nguyên tử. Dựng bằng snapshot; so lại phiên bản, thông số và thuộc tính file nguồn trước khi công bố bằng hard link không ghi đè. Đây là kiểm tra thay đổi theo metadata, không băm hết âm thanh.
 
-`project`: `name`, `bpm` (số nguyên 60–200), `bars` (số nguyên 1–16), `masterDb` (−60…12), `tracks` (1–16). Thời lượng = 240 × bars / bpm giây, làm tròn đến sample. Mỗi track có `id`, `name`, `instrument` (guitar/piano/drums/bass/wav), `gainDb` −60…12, `pan` −1…1, `lowDb`, `highDb` −12…12, `send` 0…1, `mute`, `solo` boolean. Chỉ stem WAV có `file` tương đối `Inputs/<tên>.wav`. `master` là ID dành cho mix bus.
+`project`: `name`, `bpm` (số nguyên 60–200), `bars` (số nguyên 1–16), `masterDb` (−60…12), `tracks` (0–16; phải có ít nhất một track để dựng). Thời lượng = 240 × bars / bpm giây, làm tròn đến sample. Mỗi track có `id`, `name`, `instrument` (guitar/piano/drums/bass/wav), `gainDb` −60…12, `pan` −1…1, `lowDb`, `highDb` −12…12, `send` 0…1, `mute`, `solo` boolean. Chỉ stem WAV có `file` tương đối `Inputs/<tên>.wav` và có thể có `startFrame` (số nguyên 0…3.071.999, tính theo trục thời gian 48 kHz; 0 là mặc định và không lưu trường). Ví dụ 24.000 đặt clip ở 0,5 giây. Đổi BPM/số ô nhịp không dời clip; đoạn nằm ngoài cuối bản phối không xuất hiện trong WAV, nhưng vị trí đã đặt vẫn được giữ. WAV cũng nhận `fadeInFrames` và `fadeOutFrames` (số nguyên 0…48.000 trên trục 48 kHz, mặc định 0 và không lưu trường). Fade tuyến tính trên biên độ, áp dụng sau chuyển tần số và trước EQ/vang, trong phần WAV thực sự nằm trong bản phối. Nếu khoảng mờ dài hơn đoạn nghe được, giới hạn theo độ dài đoạn; nếu hai khoảng chồng nhau thì nhân hai hệ số. Một khoảng mờ dài đúng một khung làm khung đó im lặng. Đuôi EQ/vang có thể còn sau đoạn khô; không áp dụng giới hạn true-peak. `master` là ID dành cho mix bus.
+
+Với WAV, `trimInFrame` và `trimOutFrame` là mốc đầu và mốc cuối không bao gồm trên trục 48 kHz của **tệp nguồn**, không phải vị trí trên bản phối. Cả hai là số nguyên 0…8.640.000 (180 giây); giá trị 0 được lược bỏ khi lưu. Mốc cuối bằng 0 có nghĩa là hết nguồn. Nếu mốc cuối được đặt, nó phải sau mốc đầu và trong tệp. Khi rút ngắn một WAV đã nhập từ bên ngoài, đoạn không còn dữ liệu không phát; chỉnh sửa cũ không tự mất. `startFrame` vẫn chỉ vị trí clip trên bản phối. Cắt clip phục vụ chỉnh sửa không phá nguồn, không phải cách xóa nội dung nhạy cảm khỏi tệp gốc.
 
 ## HTTP cục bộ chỉ cho giao diện
 
@@ -22,16 +24,44 @@ Tất cả endpoint `/api/` cần header `X-Stillmix` đúng token; POST cần `
 | `GET /api/state` | Không có |
 | `POST /api/mix` | `{"revision":0,"trackId":"piano","changes":{"pan":0.2,"send":0.1}}` |
 | `POST /api/mix` | `{"revision":1,"trackId":"master","changes":{"masterDb":-6,"bpm":90,"bars":4}}` |
+| `POST /api/mix` | `{"revision":2,"trackId":"<id-stem>","changes":{"startFrame":24000}}` |
+| `POST /api/mix` | `{"revision":3,"trackId":"<id-stem>","changes":{"fadeInFrames":480,"fadeOutFrames":960}}` (mờ đầu 10 ms, mờ cuối 20 ms) |
+| `POST /api/mix` | `{"revision":4,"trackId":"<id-stem>","changes":{"trimInFrame":9600,"trimOutFrame":14400}}` (giữ 0,2 đến trước 0,3 giây của nguồn) |
 | `POST /api/import` | `{"revision":2,"name":"Take 1.wav"}`, chọn từ `inputs` |
+| `POST /api/import-batch` | `{"revision":2,"names":["Piano.wav","Guitar.wav"]}`, theo thứ tự lựa chọn, chỉ tệp trực tiếp trong `inputs` |
 | `POST /api/remove` | `{"revision":3,"trackId":"<id-stem>"}`, không xóa file hay nhạc cụ mẫu |
 | `POST /api/preview`, `POST /api/export` | `{"revision":4}` |
 
-Trạng thái: `revision`, `project`, `inputs: string[]`, `job: {state, kind, message}`, `previewUrl`, `exportPath`, `report`. Ba trường cuối có thể là null. `job.state` là idle, running, done hoặc error; `job.kind` là null, preview hoặc export. POST dựng chỉ **khởi động** công việc. Đọc lại trạng thái trong lúc running; chỉ coi thành công khi done đúng loại và đúng revision. Phát dùng NSH AudioPlayer, không phải lệnh shell. `GET` và `HEAD` trên URL đầy đủ hỗ trợ một byte range (206 hoặc 416). Token trong URL chỉ mở bản nghe thử đó, không cấp quyền API. Sau chỉnh sửa, bản nghe thử cũ hết hiệu lực; xuất cùng revision không làm mất bản nghe thử.
+Nhập nhiều dùng đúng một lần lưu và một revision mới. Tệp lỗi, bị thay đổi giữa lúc kiểm tra, lựa chọn trùng/đã liên kết hoặc vượt 16 kênh thì không có track nào được thêm; bản nghe thử còn hợp lệ được giữ. Không nhận đường dẫn ngoài `Inputs/`, không chép hoặc sửa WAV. Chỉ lệnh trong giao diện, không mở quyền nhập qua MCP.
 
-`report` gồm `frames, duration, sampleRate, channels, bits, prePeakDb, peakDb, overSamples, clippedSamples, reductionDb, peaks, tracks`. `overSamples` trước giảm gain; `clippedSamples` sau xử lý. `peakDb` tính sample peak dBFS, null khi im lặng, không phải LUFS hay true peak. `peaks` là 96 đỉnh theo dải thời gian của đầu ra. Mỗi track có `id, active, peakDb, sourceFrames, trimmedFrames, paddedFrames`.
+Trạng thái: `revision`, `project`, `inputs: string[]`, `job: {state, kind, message}`, `previewUrl`, `exportPath`, `report`. Ba trường cuối có thể là null. `job.state` là idle, running, done hoặc error; `job.kind` là null, preview hoặc export. POST dựng chỉ **khởi động** công việc. Đọc lại trạng thái trong lúc running; chỉ coi thành công khi done đúng loại và đúng revision. Phát dùng NSH AudioPlayer, không phải lệnh shell. `GET` và `HEAD` trên URL đầy đủ hỗ trợ một byte range (206 hoặc 416). Token trong URL chỉ mở bản nghe thử đó, không cấp quyền API. Sau chỉnh sửa, bản nghe thử cũ hết hiệu lực; xuất cùng revision không làm mất bản nghe thử. Nếu người dùng bấm Xuất mà bản nghe thử của chính phiên đó vẫn thuộc cùng thông số, revision và nhận dạng mọi nguồn, dịch vụ có thể sao chép WAV đã dựng vào tệp xuất độc lập. Chỉ công bố sau khi kiểm danh tính tệp, SHA-256, khóa dựng và đối chiếu lại nguồn; không dùng tệp từng phiên khác hoặc tự xuất. Nếu bản nghe thử không còn hợp lệ, dựng mới với dữ liệu hiện hành hoặc trả xung đột nếu bản yêu cầu đã cũ. MCP vẫn dựng từ dự án, không sao chép bản nghe thử của giao diện.
+
+`report` gồm `frames, duration, sampleRate, channels, bits, prePeakDb, peakDb, overSamples, clippedSamples, reductionDb, peaks, tracks`. `overSamples` trước giảm gain; `clippedSamples` sau xử lý. `peakDb` tính sample peak dBFS, null khi im lặng, không phải LUFS hay true peak. `peaks` là 96 đỉnh theo dải thời gian của đầu ra. Mỗi track có `id, active, peakDb, sourceFrames, trimmedFrames, paddedFrames`. Track WAV đã chuyển tần số có thêm `sourceSampleRate` và `convertedFrames`; số khung nguồn vẫn tính theo tần số gốc, còn số khung bù/cắt tính ở 48 kHz. Với WAV có vị trí khác 0, báo cáo thêm `startFrame` và `placedFrames` là số khung nguồn sau chuyển tần số nằm trong bản phối. `paddedFrames` tính cả khoảng im lặng trước mốc vào và sau khi hết nguồn; các hiệu ứng vẫn có thể kéo dài vào phần đệm. Khi có yêu cầu mờ khác 0, báo cáo ghi `fadeInFrames` và/hoặc `fadeOutFrames` đã giới hạn theo độ dài đoạn WAV nằm trong bài, kể cả khi clip bị tắt tiếng.
 
 ## MCP
 
 [Hướng dẫn cài đặt, quyền và skill](agent/README.md). JSON-RPC stdio UTF-8, một dòng ≤64 KiB mỗi thông điệp. `initialize` → `notifications/initialized` → `tools/list`, `tools/call`; hỗ trợ `ping`. Mặc định chỉ `inspect_project`. MCP không mở socket và không đọc URL phiên. Chỉ UI có quyền thêm/gỡ stem. Hai giao diện gọi chung Store và cùng bộ trộn offline; MCP không điều khiển phát trên thiết bị.
 
 Kiểm tra Linux: [test dịch vụ](tests/service_test.py) và [luồng desktop](tests/check-desktop-bridge.py). Chưa xác nhận phần cứng Mac, phát NSH thực, hệ thống file ngoài ổ cục bộ hay tương thích mọi client MCP.
+
+## Đối chiếu hai bộ lọc chuyển tần số
+
+`STILLMIX_NUMPY=1` là biến môi trường đặt trước khi khởi chạy **từng tiến trình**, không phải tham số của dự án, HTTP hoặc MCP. Phiên giao diện không tự bật tùy chọn này cho máy chủ MCP chạy riêng. Nếu dùng `python3 -IB` cho MCP, thư viện chỉ cài trong thư mục user-site có thể không khả dụng; giữ chế độ cô lập và dùng bộ lọc chuẩn khi cần. Bật tăng tốc không cấp thêm công cụ, quyền ghi hay quyền truy cập mạng.
+
+Thử trên môi trường đã có NumPy, từ gốc mã nguồn:
+
+```sh
+STILLMIX_NUMPY=1 python3 -B tests/service_fir_bridge.py --rounds 3
+```
+
+[Bài kiểm](tests/service_fir_bridge.py) dùng WAV stereo tổng hợp 44,1 và 96 kHz, một stem ngắn cần bù im lặng, một stem dài cần cắt. Bản phối dài 1,2 giây. Cùng một dự án được mở lại với ba cấu hình: mặc định, bật NumPy, bật nhưng chạy Python `-S` để mô phỏng thiếu thư viện. Mỗi lượt gọi HTTP có xác thực để dựng thử và xuất WAV, rồi xuất bằng MCP stdio chỉ cấp quyền dựng. So sánh SHA-256 của toàn bộ WAV và báo cáo giữa các lượt, kiểm tra file nguồn không đổi, yêu cầu thiếu token bị từ chối và MCP mặc định không thể sửa hay xuất. Báo cáo chứa ID ngẫu nhiên của stem nên chỉ so sánh trong cùng dự án.
+
+**Số đo tham khảo trên cloud Linux (Python 3.12.16, NumPy 2.3.5).** Trung vị 3 lượt, đo từ khi gửi lệnh HTTP đến lúc nhận trạng thái hoàn tất, thăm dò mỗi 20 ms. Lần nghe thử là lần dựng đầu của dịch vụ mới; lần xuất dùng lại dịch vụ đã nạp thư viện. Không cộng thời gian mở ứng dụng, tải WAV về hay gọi MCP.
+
+| Chế độ | Dựng thử lần đầu | Xuất tiếp theo |
+|---|---:|---:|
+| Python mặc định | 2,891 s | 1,983 s |
+| Bật NumPy | 1,189 s | 0,416 s |
+| Bật nhưng thiếu NumPy | 2,065 s | 2,718 s |
+
+Trong 9 lượt, 27 tệp WAV đầu ra (nghe thử HTTP, xuất HTTP và xuất MCP) giống từng byte; các báo cáo cũng khớp. Mã SHA-256 của WAV thử: `6b02971edc6d64bee0c11b8a69abdffdab982a24b3500d9612172e817d01bcb2`. Hai hàng không dùng NumPy đều chạy bộ lọc chuẩn; độ chênh cho thấy ảnh hưởng của tải máy. Đây không phải đảm bảo tốc độ hay độ trễ phát trên Mac, cũng không chứng minh đồng nhất từng byte ở mọi thư viện và dữ liệu đầu vào.

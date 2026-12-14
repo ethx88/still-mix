@@ -1,5 +1,8 @@
 """Run a real NSH build and mock/live headless editor tests with a disposable session."""
 import argparse
+import math
+import struct
+import wave
 from pathlib import Path
 import secrets
 import shutil
@@ -15,22 +18,41 @@ def check(*, build_only):
         raise SystemExit("Native Shell 0.9.x not found on PATH.")
     with tempfile.TemporaryDirectory(prefix="Stillmix-test-") as folder:
         temp = Path(folder)
-        token = secrets.token_hex(32)
-        service = start_service(temp / "synthetic-project", token)
-        try:
-            port = await_port(service)
-            ui = stage_ui(ROOT, temp, port, token, tests=True)
-            (ui/'fixture-marker.ts').write_text('export const synthetic = true;\n', encoding='utf-8')
-            sp.run([nsh,"build",".","--release","-o",str(temp/"bundle")],
-                   cwd=ui,check=True,timeout=120)
-            if not build_only:
-                for test in ("mixer.test.tsx", "live.test.tsx"):
-                    if not (ui/test).is_file():
-                        raise RuntimeError("Missing shipped NSH test: " + test)
-                    sp.run([nsh,"test","--release",test],cwd=ui,check=True,timeout=120)
-        finally:
-            stop(service)
+        run_stage(nsh, temp / "demo", ("mixer.test.tsx", "live.test.tsx"),
+                  build_only=build_only)
+        if not build_only:
+            run_stage(nsh, temp / "empty", ("blank.test.tsx",), new_empty=True)
     print("NSH headless checks complete; native device playback and Mac app launch not tested.")
+
+
+def run_stage(nsh, work, tests, *, build_only=False, new_empty=False):
+    work.mkdir()
+    project = work / "synthetic-project"
+    if new_empty:
+        inputs=project/"Inputs"
+        inputs.mkdir(parents=True)
+        with wave.open(str(inputs/"Stem.wav"),"wb") as out:
+            rate=48000
+            out.setparams((1,2,rate,rate//5,"NONE","not compressed"))
+            out.writeframes(b"".join(struct.pack("<h",round(12000*math.sin(
+                2*math.pi*440*i/rate))) for i in range(rate//5)))
+        shutil.copyfile(inputs/"Stem.wav", inputs/"Second.wav")
+    token = secrets.token_hex(32)
+    service = start_service(project, token, new_empty=new_empty)
+    try:
+        port = await_port(service)
+        ui = stage_ui(ROOT, work, port, token, tests=True)
+        (ui/'fixture-marker.ts').write_text('export const synthetic = true;\n', encoding='utf-8')
+        if not new_empty:
+            sp.run([nsh,"build",".","--release","-o",str(work/"bundle")],
+                   cwd=ui,check=True,timeout=120)
+        if not build_only:
+            for test in tests:
+                if not (ui/test).is_file():
+                    raise RuntimeError("Missing shipped NSH test: " + test)
+                sp.run([nsh,"test","--release",test],cwd=ui,check=True,timeout=120)
+    finally:
+        stop(service)
 
 
 if __name__ == "__main__":

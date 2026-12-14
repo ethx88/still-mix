@@ -13,8 +13,7 @@ function state() {
     job:{state:"idle",kind:null,message:""},previewUrl:null,exportPath:null,report:null};
 }
 const desktop:OpenOptions={platform:"macos",width:1192,height:776,colorScheme:"dark"};
-async function fixture() {
-  const data=state();
+async function fixture(data=state()) {
   const app=await open("./main.tsx",{...desktop,network:{
     "GET */api/state":()=>({body:data}),
     "POST */api/mix":(q:StubRequest)=>{
@@ -125,7 +124,8 @@ test("foreign media URL is not passed to a player",async()=>{
   const app=await open("./main.tsx",{...desktop,network:{
     "GET */api/state":{body:{...state(),previewUrl:host+".invalid/media/stem.wav"}}
   }});
-  expect(app.enabled("id:play")).toBe(false);
+  expect(app.shows("id:play")).toBe(false);
+  expect(app.shows("id:empty-workspace")).toBe(false);
   expect(app.audio().length).toBe(0);
 });
 
@@ -156,4 +156,374 @@ test("freshness check refuses to resume a preview after an external edit",async(
   await app.waitFor("Chưa có bản nghe thử cho r8");
   expect(app.audio().filter(a=>a.command==="resume").length).toBe(1);
   expect(app.audio().at(-1)?.command).toBe("close");
+});
+
+test("empty workspace: no fake waveform or bounce; first WAV enables the mix and removing it blocks again",async()=>{
+  const base=state();
+  const empty={...base,inputs:[] as string[],project:{...base.project,name:"Untitled",tracks:[]}};
+  const files=["Stem.wav"];
+  const stem={...base.project.tracks[0],id:"stem1",name:"Stem",instrument:"wav",file:"Inputs/Stem.wav"};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>({body:empty}),
+    "POST */api/import":{body:{...empty,revision:8,inputs:files,project:{...empty.project,tracks:[stem]}}},
+    "POST */api/remove":{body:{...empty,revision:9,inputs:files}}
+  }});
+  await app.waitFor("id:empty-workspace");
+  expect(app.layout("id:empty-sources")?.clipped).toBe(false);
+  for(const id of ["play","wave","peak","clock","channel-name"]) expect(app.shows("id:"+id)).toBe(false);
+  expect(app.enabled("id:preview")).toBe(false);
+  expect(app.enabled("id:export")).toBe(false);
+  await app.press("id:nav-output");
+  expect(app.enabled("id:export")).toBe(false);
+  await app.press("id:empty-sources");
+  expect(app.shows("Chưa có tệp WAV trong Inputs/.")).toBe(true);
+  empty.inputs=files;
+  await app.press("id:scan");
+  await app.press("id:import-Stem.wav");
+  await app.press("id:sources-mix");
+  expect(app.shows("id:empty-workspace")).toBe(false);
+  expect(app.shows("id:row-stem1")).toBe(true);
+  expect(app.enabled("id:preview")).toBe(true);
+  expect(app.enabled("id:export")).toBe(true);
+  await app.press("id:nav-sources");
+  await app.press("id:remove-Stem.wav");
+  await app.press("id:nav-mix");
+  expect(app.shows("id:empty-workspace")).toBe(true);
+  expect(app.enabled("id:preview")).toBe(false);
+  expect(app.enabled("id:export")).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,name:"Stem.wav"},{revision:8,trackId:"stem1"}
+  ]);
+});
+
+function withStem(startFrame?:number) {
+  const data=state();
+  const stem={...data.project.tracks[0],id:"stem",name:"Stem",instrument:"wav",file:"Inputs/Stem.wav",startFrame};
+  data.project.tracks.splice(1,0,stem);
+  return data;
+}
+
+test("WAV placement: native drag commits once, nudge is 480 frames, reset only changes start",async()=>{
+  const app=await fixture(withStem());
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  expect(app.shows("id:wav-start")).toBe(false);
+  await app.setViewport(1024,660);
+  await app.press("id:select-stem");
+  expect(app.texts()).toContain("0,00 s");
+  for(const id of ["wav-start","start-earlier","start-later","start-zero"]) {
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  }
+  await app.dragAndHold("label:Vào lúc",{x:54});
+  expect(edits().length).toBe(0);
+  await app.drop();
+  expect(edits().length).toBe(1);
+  const n=edits()[0].changes.startFrame;
+  expect(Number.isInteger(n)).toBe(true);
+  expect(n).toBeGreaterThan(0);
+  expect(n).toBeLessThan(480_000);
+  expect(n%480).toBe(0);
+  expect(edits()[0]).toEqual({revision:7,trackId:"stem",changes:{startFrame:n}});
+  await app.press("id:start-later");
+  await app.press("id:start-earlier");
+  await app.press("id:start-zero");
+  expect(edits().slice(1).map(e=>e.changes)).toEqual([{startFrame:n+480},{startFrame:n},{startFrame:0}]);
+  expect(app.enabled("id:start-zero")).toBe(false);
+  await app.press("id:select-guitar");
+  expect(app.shows("id:wav-start")).toBe(false);
+  expect(edits().length).toBe(4);
+});
+
+test("shortening a song warns, preserves exact sample position, and never rewrites the stem",async()=>{
+  const app=await fixture(withStem(360_001));
+  await app.press("id:select-stem");
+  expect(app.texts()).toContain("7,50002 s");
+  expect(app.shows("id:start-warning")).toBe(false);
+  await app.press("id:bars-down");
+  expect(app.shows("id:start-warning")).toBe(true);
+  expect(app.texts()).toContain("Ngoài bản phối");
+  expect(app.texts()).toContain("7,50002 s");
+  expect(app.enabled("id:start-later")).toBe(false);
+  await app.press("id:bars-up");
+  expect(app.shows("id:start-warning")).toBe(false);
+  await app.press("id:start-later");
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,trackId:"master",changes:{bars:3}},
+    {revision:8,trackId:"master",changes:{bars:4}},
+    {revision:9,trackId:"stem",changes:{startFrame:360_481}}
+  ]);
+});
+
+test("last valid placement remains visible on a shorter project and can be reset",async()=>{
+  const app=await fixture(withStem(3_071_999));
+  await app.press("id:select-stem");
+  expect(app.texts()).toContain("63,99998 s");
+  expect(app.shows("id:start-warning")).toBe(true);
+  expect(app.enabled("id:start-later")).toBe(false);
+  await app.press("id:start-zero");
+  expect(app.shows("id:start-warning")).toBe(false);
+  expect(app.texts()).toContain("0,00 s");
+});
+
+test("WAV fades: compact tab, one edit per gesture, 1 s ceiling and reset without moving placement",async()=>{
+  const app=await fixture(withStem(480));
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  expect(app.shows("id:wav-fades")).toBe(false);
+  await app.setViewport(1024,660);
+  await app.press("id:select-stem");
+  await app.press("id:wav-fades");
+  expect(app.enabled("id:fade-reset")).toBe(false);
+  for(const id of ["fade-in","fade-out","fade-reset"]) expect(app.layout("id:"+id)?.clipped).toBe(false);
+  await app.dragAndHold("label:Fade vào",{x:48});
+  expect(edits().length).toBe(0);
+  await app.drop();
+  expect(edits().length).toBe(1);
+  const frames=edits()[0].changes.fadeInFrames;
+  expect(frames).toBeGreaterThan(0);
+  expect(frames).toBeLessThan(48_000);
+  expect(frames%48).toBe(0);
+  expect(edits()[0]).toEqual({revision:7,trackId:"stem",changes:{fadeInFrames:frames}});
+  expect(app.texts()).toContain((frames/48)+" ms");
+  await app.drag("label:Fade ra",{x:205});
+  expect(edits()[1]).toEqual({revision:8,trackId:"stem",changes:{fadeOutFrames:48_000}});
+  expect(app.texts()).toContain("1000 ms");
+  await app.press("id:wav-position");
+  expect(app.shows("id:fade-active")).toBe(true);
+  expect(app.texts()).toContain("0,01 s");
+  await app.press("id:wav-fades");
+  await app.press("id:fade-reset");
+  expect(edits()[2]).toEqual({revision:9,trackId:"stem",changes:{fadeInFrames:0,fadeOutFrames:0}});
+  expect(app.enabled("id:fade-reset")).toBe(false);
+  expect(app.shows("id:fade-active")).toBe(false);
+  await app.press("id:wav-position");
+  expect(app.texts()).toContain("0,01 s");
+  await app.press("id:select-guitar");
+  expect(app.shows("id:wav-fades")).toBe(false);
+  expect(edits().length).toBe(3);
+});
+
+test("opening exact off-grid fades on one WAV does not quantize or affect the next track",async()=>{
+  const data=withStem();
+  const track=data.project.tracks[1];
+  Object.assign(track,{fadeInFrames:1,fadeOutFrames:47_999});
+  data.project.tracks.splice(2,0,{...track,id:"other",name:"Second"});
+  Object.assign(data.project.tracks[2],{fadeInFrames:0,fadeOutFrames:0});
+  const app=await fixture(data);
+  await app.press("id:select-stem");
+  await app.press("id:wav-fades");
+  expect(app.texts()).toContain("0,021 ms");
+  expect(app.texts()).toContain("999,979 ms");
+  await app.press("id:select-other");
+  expect(app.shows("id:fade-active")).toBe(false);
+  expect(app.enabled("id:fade-reset")).toBe(false);
+  await app.drag("label:Fade ra",{x:15});
+  await app.press("id:select-stem");
+  expect(app.texts()).toContain("999,979 ms");
+  const edits=app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  expect(edits.length).toBe(1);
+  expect(edits[0].trackId).toBe("other");
+});
+
+test("compact meters distinguish pre-protection, PCM sample peaks and uniform gain reduction",async()=>{
+  const report={duration:10,sampleRate:48_000,channels:2,bits:24,prePeakDb:3,peakDb:-1,peaks:[.89],
+    overSamples:7,clippedSamples:0,reductionDb:4,tracks:[{id:"guitar",peakDb:-3.2}]};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":{body:{...state(),report,exportPath:"Exports/mix.wav"}}
+  }});
+  await app.waitFor("id:row-guitar");
+  expect(app.texts()).toContain("Đỉnh mẫu -1.0 dBFS");
+  expect(app.texts()).toContain("ĐỈNH MẪU · dBFS");
+  expect(app.texts()).toContain("Giảm đều 4.0 dB");
+  for(const id of ["master-sample-peak","mix-sample-peak","mix-reduction","strip-sample-peak"]) {
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  }
+  await app.press("id:nav-output");
+  expect(app.texts()).toContain("Đỉnh mẫu trước bảo vệ: +3.0 dBFS    ·    Đỉnh mẫu WAV: -1.0 dBFS");
+  expect(app.texts()).toContain("Giảm đều toàn bản phối: 4.0 dB");
+  expect(app.texts()).toContain("Mẫu vượt 0 dBFS trước bảo vệ: 7");
+  expect(app.texts()).toContain("Mẫu bị cắt đỉnh khi ghi WAV: 0");
+  expect(app.texts().some(t=>t.includes("Không thể suy ra true peak"))).toBe(true);
+  for(const id of ["sample-peaks","sample-reduction","peak-guidance"]) {
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  }
+});
+
+test("batch: ordered single request; imported names excluded; retry preserves choices after rejection",async()=>{
+  const base=withStem();
+  const inputs=["Beat.wav","Keys.wav","Stem.wav"];
+  const next=["Keys.wav","Beat.wav"].map((name,i)=>({...base.project.tracks[0],
+    id:"added"+i,name,instrument:"wav",file:"Inputs/"+name}));
+  let attempts=0;
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":{body:{...base,inputs}},
+    "POST */api/import-batch":()=>++attempts===1?{status:400,body:{error:"Tệp không hợp lệ."}}:
+      {body:{...base,inputs,revision:8,project:{...base.project,tracks:[...base.project.tracks,...next]}}}
+  }});
+  const writes=()=>app.requests().filter(q=>q.method==="POST");
+  await app.press("id:nav-sources");
+  expect(app.layout("id:batch-start")?.clipped).toBe(false);
+  await app.press("id:batch-start");
+  expect(app.shows("id:batch-toggle-Stem.wav")).toBe(false);
+  expect(app.shows("id:import-Keys.wav")).toBe(false);
+  expect(app.enabled("id:batch-submit")).toBe(false);
+  await app.press("id:batch-toggle-Keys.wav");
+  await app.press("id:batch-toggle-Beat.wav");
+  expect(writes().length).toBe(0);
+  expect(app.texts()).toContain("Đã chọn 2 · Còn 11/16 chỗ");
+  for(const id of ["batch-count","batch-submit","batch-cancel","batch-toggle-Keys.wav","batch-toggle-Beat.wav"]) {
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  }
+  await app.press("id:batch-submit");
+  expect(app.shows("Tệp không hợp lệ.")).toBe(true);
+  expect(app.accessibility("id:batch-toggle-Keys.wav")?.selected).toBe(true);
+  expect(app.accessibility("id:batch-toggle-Beat.wav")?.selected).toBe(true);
+  expect(app.enabled("id:batch-submit")).toBe(true);
+  await app.press("id:batch-submit");
+  expect(writes().length).toBe(2);
+  for(const write of writes()) {
+    expect(write.url.endsWith("/api/import-batch")).toBe(true);
+    expect(JSON.parse(write.body!)).toEqual({revision:7,names:["Keys.wav","Beat.wav"]});
+  }
+  expect(app.shows("id:batch-submit")).toBe(false);
+  expect(app.enabled("id:batch-start")).toBe(false);
+  expect(app.shows("id:remove-Keys.wav")).toBe(true);
+  await app.press("id:sources-mix");
+  expect(app.texts()).toContain("Chưa có bản nghe thử cho r8");
+});
+
+test("batch: capacity counts synth channels; shrinking capacity never submits a partial group; cancel clears",async()=>{
+  const data=state();
+  data.inputs=["A.wav","B.wav","C.wav"];
+  const voices=(count:number)=>Array.from({length:count},(_,i)=>({...data.project.tracks[0],id:"v"+i}));
+  data.project.tracks=voices(14);
+  const app=await open("./main.tsx",{...desktop,network:{"GET */api/state":()=>({body:data})}});
+  await app.press("id:nav-sources");
+  await app.press("id:batch-start");
+  await app.press("id:batch-toggle-A.wav");
+  await app.press("id:batch-toggle-C.wav");
+  expect(app.enabled("id:batch-toggle-B.wav")).toBe(false);
+  expect(app.enabled("id:batch-submit")).toBe(true);
+  data.project.tracks=voices(15); data.revision++;
+  await app.press("id:scan");
+  expect(app.enabled("id:batch-submit")).toBe(false);
+  expect(app.texts()).toContain("Đã chọn 2 · Còn 1/16 chỗ");
+  await app.press("id:batch-toggle-A.wav");
+  expect(app.enabled("id:batch-submit")).toBe(true);
+  await app.press("id:batch-cancel");
+  await app.press("id:batch-start");
+  expect(app.enabled("id:batch-submit")).toBe(false);
+  expect(app.accessibility("id:batch-toggle-C.wav")?.selected).toBe(false);
+  await app.press("id:batch-cancel");
+  data.project.tracks=voices(16); data.revision++;
+  await app.press("id:scan");
+  expect(app.enabled("id:batch-start")).toBe(false);
+  expect(app.enabled("id:import-A.wav")).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
+
+test("batch: a stale revision drops missing and newly linked names, even if a file later returns",async()=>{
+  const data=state();
+  data.inputs=["A.wav","B.wav","C.wav"];
+  let stale=false;
+  const linked={...data.project.tracks[0],instrument:"wav",id:"newstem",file:"Inputs/B.wav"};
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>({body:stale?{...data,revision:8,project:{...data.project,tracks:[...data.project.tracks,linked]}}:data}),
+    "POST */api/import-batch":()=>{stale=true; data.inputs=["B.wav","C.wav"]; return {status:409};}
+  }});
+  await app.press("id:nav-sources");
+  await app.press("id:batch-start");
+  for(const name of ["B.wav","C.wav","A.wav"]) await app.press("id:batch-toggle-"+name);
+  await app.press("id:batch-submit");
+  expect(app.shows("id:batch-toggle-A.wav")).toBe(false);
+  expect(app.shows("id:batch-toggle-B.wav")).toBe(false);
+  expect(app.accessibility("id:batch-toggle-C.wav")?.selected).toBe(true);
+  expect(app.texts()).toContain("Đã chọn 1 · Còn 11/16 chỗ");
+  data.inputs=["A.wav","B.wav","C.wav"];
+  await app.press("id:scan");
+  expect(app.accessibility("id:batch-toggle-A.wav")?.selected).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
+});
+
+test("trim: compact WAV-only controls apply both endpoints once; reset preserves fades and placement",async()=>{
+  const data=withStem(480);
+  Object.assign(data.project.tracks[1],{fadeInFrames:960,fadeOutFrames:1440});
+  const app=await fixture(data);
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  await app.setViewport(1024,660);
+  expect(app.shows("id:wav-trim")).toBe(false);
+  await app.press("id:select-stem");
+  await app.press("id:wav-trim");
+  for(const id of ["trim-in","trim-out","trim-save","trim-cancel","trim-reset"]) {
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  }
+  expect(app.enabled("id:trim-save")).toBe(false);
+  await app.clear("id:trim-in");
+  await app.type("id:trim-in","0,025");
+  await app.type("id:trim-out","0.125");
+  expect(edits().length).toBe(0);
+  await app.press("id:trim-save");
+  expect(edits()).toEqual([{revision:7,trackId:"stem",changes:{trimInFrame:1200,trimOutFrame:6000}}]);
+  expect(app.enabled("id:trim-save")).toBe(false);
+  await app.press("id:trim-reset");
+  expect(edits()[1]).toEqual({revision:8,trackId:"stem",changes:{trimInFrame:0,trimOutFrame:0}});
+  expect(app.enabled("id:trim-reset")).toBe(false);
+  expect(app.value("id:trim-out")).toBe("");
+  await app.press("id:wav-fades");
+  expect(app.texts()).toContain("20 ms");
+  expect(app.texts()).toContain("30 ms");
+  await app.press("id:wav-position");
+  expect(app.texts()).toContain("0,01 s");
+  expect(edits().length).toBe(2);
+});
+
+test("trim: rejects invalid ranges, protects sub-frame EOF, allows 180 seconds and exact untouched endpoints",async()=>{
+  const data=withStem();
+  Object.assign(data.project.tracks[1],{trimInFrame:1,trimOutFrame:1200});
+  const app=await fixture(data);
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  await app.press("id:select-stem");
+  await app.press("id:wav-trim");
+  for(const bad of ["-1","1e2","0.000000001","0.000021","180,000001","2,5.0"]) {
+    await app.clear("id:trim-out");
+    await app.type("id:trim-out",bad);
+    expect(app.enabled("id:trim-save")).toBe(false);
+  }
+  await app.clear("id:trim-out");
+  await app.type("id:trim-out","180");
+  expect(edits().length).toBe(0);
+  await app.press("id:trim-save");
+  expect(edits()[0].changes).toEqual({trimInFrame:1,trimOutFrame:8_640_000});
+  await app.clear("id:trim-out");
+  await app.press("id:trim-save");
+  expect(edits()[1].changes).toEqual({trimInFrame:1,trimOutFrame:0});
+  await app.clear("id:trim-in");
+  await app.type("id:trim-in","1.5");
+  await app.type("id:trim-out","0");
+  await app.press("id:trim-save");
+  expect(edits()[2].changes).toEqual({trimInFrame:72_000,trimOutFrame:0});
+  await app.clear("id:trim-in");
+  await app.type("id:trim-in","180");
+  await app.press("id:trim-save");
+  expect(edits()[3].changes).toEqual({trimInFrame:8_640_000,trimOutFrame:0});
+});
+
+test("trim: rejected edits stay local to their track and cancel does not write",async()=>{
+  const data=withStem(480);
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":{body:data},
+    "POST */api/mix":{status:400,body:{error:"Mốc cắt ngoài tệp nguồn."}}
+  }});
+  await app.press("id:select-stem");
+  await app.press("id:wav-trim");
+  await app.type("id:trim-out","2,5");
+  await app.press("id:trim-save");
+  expect(app.shows("Mốc cắt ngoài tệp nguồn.")).toBe(true);
+  expect(app.value("id:trim-out")).toBe("2,5");
+  await app.press("id:select-piano");
+  expect(app.shows("id:trim-out")).toBe(false);
+  await app.press("id:select-stem");
+  await app.press("id:wav-trim");
+  expect(app.value("id:trim-out")).toBe("2,5");
+  await app.press("id:trim-cancel");
+  expect(app.value("id:trim-out")).toBe("");
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
 });

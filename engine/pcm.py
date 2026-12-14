@@ -1,4 +1,4 @@
-"""Small bounded RIFF PCM reader. No decoder subprocess and no resampling."""
+"""Small bounded RIFF PCM reader. Reports original units; conversion is in resample."""
 from array import array
 from contextlib import contextmanager
 import os
@@ -7,6 +7,8 @@ import struct
 import sys
 
 from .project import RATE, path_parts
+
+SOURCE_RATES = (44_100, RATE, 96_000)
 
 
 def _parse(stream, file_size):
@@ -37,10 +39,10 @@ def _parse(stream, file_size):
                 if (extra == 22 and valid == bits and layout in (0, 4 if channels == 1 else 3)
                         and guid == bytes.fromhex("0100000000001000800000aa00389b71")):
                     encoding = 1
-            if (encoding != 1 or channels not in (1, 2) or rate != RATE
+            if (encoding != 1 or channels not in (1, 2) or rate not in SOURCE_RATES
                     or bits not in (16, 24, 32) or align != channels * (bits // 8)
                     or byte_rate != rate * align):
-                raise ValueError("WAV must be 48000 Hz mono or stereo integer PCM 16, 24 or 32 bit")
+                raise ValueError("WAV must be 44100, 48000 or 96000 Hz mono or stereo integer PCM 16, 24 or 32 bit")
             fmt = {"sampleRate": rate, "channels": channels, "bits": bits}
         elif tag == b"data":
             if fmt is None or not n or n % align:
