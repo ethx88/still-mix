@@ -1,4 +1,4 @@
-"""Advisory tail lengths for the desktop session. No PCM decode or persistent state."""
+"""Advisory clip warnings for the desktop session. No PCM decode or persistent state."""
 from __future__ import annotations
 
 import stat
@@ -38,17 +38,18 @@ class ClipPreflight:
     def __init__(self):
         self.lengths = {}
 
-    def tails(self, store, snap, cancel):
+    def warnings(self, store, snap, cancel):
+        """Both lists derive from one verified snapshot, or neither is known."""
         # Prune removed/replaced assets without losing unchanged entries on mix edits.
         if not snap.assets:
             self.lengths.clear()
-            return []
+            return [], []
         current = {key: self.lengths[key] for key in snap.assets if key in self.lengths}
         project = snap.project
         frames = round(RATE * 240 * project["bars"] / project["bpm"])
         solo = any(t["solo"] for t in project["tracks"])
         stems = (t for t in project["tracks"] if t["instrument"] == "wav")
-        rows = []
+        rows, empty_trims = [], []
         dirty = unknown = False
         for track, key in zip(stems, snap.assets, strict=True):
             if track["mute"] or (solo and not track["solo"]):
@@ -69,8 +70,13 @@ class ClipPreflight:
             if end is None:
                 unknown = True
                 continue
-            length = min(end, track.get("trimOutFrame", end)) - track.get("trimInFrame", 0)
+            first = track.get("trimInFrame", 0)
+            length = min(end, track.get("trimOutFrame", end)) - first
             room = frames - track.get("startFrame", 0)
+            # A source can shorten outside the app without changing the saved
+            # trim. This is not silence detection: even one retained frame counts.
+            if room > 0 and 0 < end <= first:
+                empty_trims.append({"id": track["id"], "sourceFrames48": end})
             # Fully off-song placements have their own warning. Only the excess
             # of the user's retained span is a partial clip tail.
             if 0 < room < length:
@@ -86,4 +92,4 @@ class ClipPreflight:
                 return None
         # Never cache an unverified or mixed snapshot.
         self.lengths = current
-        return None if unknown else rows
+        return None if unknown else (rows, empty_trims)

@@ -1,7 +1,7 @@
 import { expect, open, test, type OpenOptions, type StubRequest } from "nsh/test";
 import { bridgePort } from "./connection";
 import { seekFrame, stereoPeaks, validHeader, waveZoom } from "./wave";
-import { clipTails, estimatedTails } from "./clip-warning";
+import { clipTails, estimatedTails, emptyTrims } from "./clip-warning";
 import type { Track } from "./session";
 
 const host="http://127.0.0.1:"+bridgePort;
@@ -1481,4 +1481,104 @@ test("preflight: manual sync, offline and a changed revision never retain the ol
   await app.waitFor("Chưa có bản nghe thử cho r8");
   expect(app.enabled("id:export")).toBe(true);
   expect(app.shows("id:clip-warning")).toBe(false);
+});
+
+const emptyCut={id:"vox",sourceFrames48:12_000};
+const emptyMessage="Vox: Điểm bắt đầu cắt đã tới hoặc vượt cuối WAV.";
+
+test("empty cuts: 48 kHz EOF, one sample left, active lanes and ordered metadata only",()=>{
+  const p=tailFixture().project, [a,b]=p.tracks;
+  const list=(raw:unknown,tracks:Track[]=p.tracks)=>emptyTrims({...p,tracks},raw).map(t=>t.id);
+  expect(list([emptyCut])).toEqual(["vox"]);
+  expect(list([{...emptyCut,sourceFrames48:11_999}])).toEqual(["vox"]);
+  expect(list([{...emptyCut,sourceFrames48:12_001}])).toEqual([]);
+  const other={id:"keys",sourceFrames48:1}, pair=[a,{...b,trimInFrame:1}];
+  expect(list([emptyCut,other],pair)).toEqual(["vox","keys"]);
+  for(const raw of [undefined,null,{},false,[],[null],[emptyCut,emptyCut],[other,emptyCut],[emptyCut,{id:"bad",sourceFrames48:2}]]) {
+    expect(list(raw,pair)).toEqual([]);
+  }
+  for(const n of [0,-1,0.5,NaN,Infinity,"12000",null,undefined,true]) {
+    expect(list([{...emptyCut,sourceFrames48:n}])).toEqual([]);
+  }
+  for(const patch of [{instrument:"guitar"},{mute:true},{startFrame:480_000},{startFrame:480_001},{trimInFrame:0}]) {
+    expect(list([emptyCut],[{...a,...patch}])).toEqual([]);
+  }
+  expect(list([emptyCut],[a,{...b,solo:true}])).toEqual([]);
+  expect(list([emptyCut],[{...a,solo:true,startFrame:479_999},b])).toEqual(["vox"]);
+});
+
+test("empty cuts: compact warning alongside a separate tail, no implicit writes and no export block",async()=>{
+  const data={...preflightFixture(),preflightEmptyTrims:[emptyCut]};
+  const rendered=tailFixture();
+  const report={...rendered.report,tracks:rendered.report.tracks.map(t=>t.id==="vox"?
+    {...t,sourceFrames:11_025,convertedFrames:12_000,placedFrames:0,paddedFrames:480_000}:t)};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":{body:data},
+    "POST */api/export":{body:{...data,report,exportPath:"Exports/Cut.wav",exportId:meterId}}
+  }});
+  await app.waitFor(emptyMessage);
+  expect(app.shows(estimate+"Keys: <1 ms cuối clip nằm ngoài bản phối.")).toBe(true);
+  for(const id of ["empty-trim-warning","empty-trim-advice","clip-warning","export","wav-trim"]) {
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  }
+  expect(app.accessibility("id:empty-trim-warning")?.label).toBe(emptyMessage);
+  await app.press("id:wav-trim");
+  expect(app.shows("Mở Cắt clip để sửa hoặc chọn Bỏ cắt.")).toBe(true);
+  expect(app.enabled("id:trim-reset")).toBe(true);
+  await app.press("id:nav-mix");
+  expect(app.texts().filter(x=>x===emptyMessage).length).toBe(1);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  expect(app.enabled("id:export")).toBe(true);
+  await app.press("id:export");
+  await app.waitFor("id:view-output");
+  await app.press("id:view-output");
+  expect(app.texts().filter(x=>x===emptyMessage).length).toBe(1);
+  expect(app.shows("Keys: <1 ms cuối clip nằm ngoài bản phối.")).toBe(true);
+  expect(app.layout("id:export")?.clipped).toBe(false);
+  expect(app.enabled("id:copy")).toBe(true);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([{revision:7}]);
+  expect(app.audio().length).toBe(0);
+});
+
+test("empty cuts: same revision source swap appears and clears on the existing poll, no inference on error or unknown",async()=>{
+  const base={...preflightFixture(),preflightTails:[]};
+  const found={...base,preflightEmptyTrims:[emptyCut]};
+  let snapshot:object={...base,preflightEmptyTrims:[]}, offline=false;
+  const app=await open("./main.tsx",{...desktop,clock:{},network:{
+    "GET */api/state":()=>offline?{delay:500,error:"offline"}:{body:snapshot}
+  }});
+  const warning=()=>app.shows("id:empty-trim-warning");
+  await app.waitFor("Chưa có bản nghe thử cho r7");
+  expect(warning()).toBe(false);
+  snapshot=found;
+  await app.clock!.fastForward(5500);
+  await app.waitFor(emptyMessage);
+  snapshot=base; // No field is not a measured EOF, even on the same revision.
+  await app.clock!.fastForward(5500);
+  await app.waitUntil(()=>!warning());
+  snapshot=found;
+  await app.clock!.fastForward(5500);
+  await app.waitFor(emptyMessage);
+  snapshot={...base,preflightEmptyTrims:[]};
+  await app.clock!.fastForward(5500);
+  await app.waitUntil(()=>!warning());
+  expect(app.requests().length).toBe(5);
+  snapshot=found;
+  await app.press("id:refresh");
+  await app.waitFor(emptyMessage);
+  offline=true;
+  await app.press("id:refresh");
+  expect(warning()).toBe(false);
+  await app.waitUntil(()=>app.enabled("id:refresh"));
+  expect(warning()).toBe(false);
+  offline=false;
+  snapshot={...found,job:{state:"error",kind:"preview",message:"Lỗi thử nghiệm"}};
+  await app.press("id:refresh");
+  await app.waitFor("Lỗi thử nghiệm");
+  expect(warning()).toBe(false);
+  snapshot=tailFixture(); // Legacy report alone: a null peak says nothing about a saved trim.
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:play"));
+  expect(warning()).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET" && q.url===host+"/api/state")).toBe(true);
 });

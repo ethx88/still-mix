@@ -56,3 +56,4 @@
 - [ ] Trên Mac, kiểm đổi màn hình nhiều kênh bằng chuột và bàn phím; đo cuộn và xác nhận VoiceOver không bị ngắt.
 - [x] 0.1.35: Vừa clip và Mốc WAV hiển thị hàng đang chọn trên timeline hẹp; kiểm khi đã đúng mức phóng và sau cuộn tay, không ghi dự án.
 - [x] 0.1.36: cho gỡ kênh WAV đang liên kết nhưng không hiện trong danh sách; không tự xóa nguồn hoặc thay bản xuất cũ.
+- [x] 0.1.37: cảnh báo trước khi dựng nếu nguồn WAV đã xác minh không còn mẫu ở điểm cắt; không suy từ mức tín hiệu hoặc thay đầu ra.

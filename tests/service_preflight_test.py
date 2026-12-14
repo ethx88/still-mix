@@ -90,6 +90,64 @@ class ClipPreflightTests(unittest.TestCase):
         wav(self.inputs/"First.wav", 2400)  # stored trim starts exactly at new EOF
         self.assertEqual(self.mix(a, startFrame=0)["preflightTails"], [])
 
+    def test_empty_trims_use_converted_clock_keep_one_frame_and_preserve_tails(self):
+        self.assertEqual(self.session.api()["preflightEmptyTrims"], [])
+        paths = [self.inputs/f"{rate}.wav" for rate in (44_100, 48_000, 96_000)]
+        a, b, c, tail = self.link(*(wav(p, 7200) for p in paths), wav(self.inputs/"tail.wav"))
+        for key in (a, b, c):
+            self.mix(key, trimInFrame=1200)
+        initial = self.session.api()
+        self.assertEqual(initial["preflightEmptyTrims"], [])
+        expected = [{"id": a, "sourceFrames48": 1200}, {"id": b, "sourceFrames48": 1199},
+                    {"id": c, "sourceFrames48": 1200}]
+        with patch.object(pcm, "samples", side_effect=AssertionError("decoded PCM")):
+            for path, frames, rate in zip(paths, (1102, 1199, 2399), (44_100, 48_000, 96_000)):
+                wav(path, frames, rate)
+            state = self.session.api()
+            self.assertEqual(state["revision"], initial["revision"])
+            self.assertEqual(state["preflightTails"], [{"id": tail, "frames": 1}])
+            self.assertEqual(state["preflightEmptyTrims"], expected)
+            with patch.object(pcm, "open_wav", side_effect=AssertionError("reopened WAV")):
+                self.assertEqual(self.session.api()["preflightEmptyTrims"], expected)
+                self.assertEqual(self.mix(c, startFrame=57_599)["preflightEmptyTrims"], expected)
+                self.assertEqual(self.mix(c, startFrame=57_600)["preflightEmptyTrims"], expected[:2])
+                self.assertEqual(self.mix(b, mute=True)["preflightEmptyTrims"], expected[:1])
+                self.assertEqual(self.mix(tail, solo=True)["preflightEmptyTrims"], [])
+                self.assertEqual(self.mix(tail, solo=False)["preflightEmptyTrims"], expected[:1])
+                self.mix(b, mute=False)
+                self.mix(c, startFrame=0)
+            for path, frames, rate in zip(paths, (1103, 1201, 2401), (44_100, 48_000, 96_000)):
+                wav(path, frames, rate)  # exactly one converted frame remains in every clip
+            self.assertEqual(self.session.api()["preflightEmptyTrims"], [])
+
+    def test_empty_trim_vs_muted_and_valid_silent_preview_keeps_source_and_report(self):
+        paths = [self.inputs/name for name in ("Guitar.wav", "Drums.wav", "Piano.wav")]
+        ids = self.link(*(wav(path, 7200) for path in paths))
+        for i, key in enumerate(ids):
+            self.mix(key, trimInFrame=1200, trimOutFrame=4800, startFrame=6000, mute=(i == 1))
+        for path in paths[:2]:
+            wav(path, 2399, 96_000)
+        before = [p.read_bytes() for p in [self.store.path, *paths]]
+        state = self.session.api()
+        expected = [{"id": ids[0], "sourceFrames48": 1200}]
+        self.assertEqual(state["preflightEmptyTrims"], expected)
+        self.assertEqual(state["preflightTails"], [])
+        self.assertIsNone(state["report"])
+        self.session.api("preview", {"revision": state["revision"]})
+        self.session.worker.join(15)
+        ready = self.session.api()
+        self.assertEqual(ready["job"]["state"], "done", ready["job"])
+        self.assertEqual(ready["preflightEmptyTrims"], expected)
+        rows = ready["report"]["tracks"]
+        self.assertEqual([r["active"] for r in rows], [True, False, True])
+        self.assertEqual([r["placedFrames"] for r in rows], [0, 0, 3600])
+        self.assertTrue(all(r["peakDb"] is None for r in rows))
+        self.assertEqual(self.session.preview.read_bytes()[44:], bytes(57_600*6))
+        self.assertEqual(before, [p.read_bytes() for p in [self.store.path, *paths]])
+        self.assertNotIn("preflightEmptyTrims", ready["report"])
+        self.assertNotIn("preflightEmptyTrims", public(self.store.read()))
+        self.assertEqual(self.mix(ids[0], trimInFrame=0, trimOutFrame=0)["preflightEmptyTrims"], [])
+
     def test_cache_at_capacity_reads_no_samples_skips_unlinked_files_and_prunes(self):
         paths = [self.inputs/f"{i}.wav" for i in range(16)]
         ids = self.link(*(wav(path, junk=254 if i == 0 else 0) for i, path in enumerate(paths)))
@@ -106,6 +164,7 @@ class ClipPreflightTests(unittest.TestCase):
             for _ in range(6):
                 state = self.session.api()
                 self.assertEqual(state["preflightTails"], [{"id": i, "frames": 1} for i in ids])
+                self.assertEqual(state["preflightEmptyTrims"], [])
             self.assertEqual(reads, [44+254*8] + [44]*15)
             self.assertEqual(len(self.session.preflight.lengths), 16)
             self.assertEqual(self.mix("master", bars=2)["preflightTails"], [])
@@ -130,14 +189,14 @@ class ClipPreflightTests(unittest.TestCase):
         threading.Thread(target=server.serve_forever, args=(.02,), daemon=True).start()
         self.addCleanup(server.shutdown)
 
-        def poll():
+        def poll(revision=2):
             c = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
             try:
                 c.request("GET", "/api/state", headers={"X-Stillmix": self.session.token})
                 response = c.getresponse()
                 self.assertEqual(response.status, 200)
                 data = json.loads(response.read())
-                self.assertEqual(data["revision"], 2)
+                self.assertEqual(data["revision"], revision)
                 self.assertIsNone(data["report"])
                 return data
             finally:
@@ -152,9 +211,23 @@ class ClipPreflightTests(unittest.TestCase):
         os.replace(replacement, target)
         self.assertEqual(poll()["preflightTails"], [])
         target.unlink()
-        self.assertNotIn("preflightTails", poll())
+        missing = poll()
+        self.assertNotIn("preflightTails", missing)
+        self.assertNotIn("preflightEmptyTrims", missing)
         wav(target)
         self.assertEqual(poll()["preflightTails"], [{"id": key, "frames": 1}])
+        self.mix(key, trimInFrame=28_801)
+        prior = poll(3)
+        self.assertEqual(prior["preflightEmptyTrims"], [])
+        stamp = target.stat()
+        wav(replacement, rate=96_000)
+        os.utime(replacement, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        self.assertEqual(stamp.st_size, replacement.stat().st_size)
+        os.replace(replacement, target)
+        current = poll(3)
+        self.assertEqual(current["preflightEmptyTrims"], [{"id": key, "sourceFrames48": 28_801}])
+        self.assertEqual({k: v for k, v in current.items() if k != "preflightEmptyTrims"},
+                         {k: v for k, v in prior.items() if k != "preflightEmptyTrims"})
 
     def test_missing_malformed_and_hardlinks_are_unknown_not_all_clear(self):
         target = self.inputs/"Keys.wav"
@@ -165,15 +238,19 @@ class ClipPreflightTests(unittest.TestCase):
         self.mix(b, mute=False)
         wav(target, junk=255)  # data chunk 257 is beyond the parser's limit
         with patch.object(pcm, "_parse", wraps=pcm._parse) as parsed:
-            self.assertNotIn("preflightTails", self.session.api())
-            self.assertNotIn("preflightTails", self.session.api())
+            for _ in range(2):
+                unknown = self.session.api()
+                self.assertNotIn("preflightTails", unknown)
+                self.assertNotIn("preflightEmptyTrims", unknown)
             parsed.assert_called_once()
         foreign = self.root/"outside.wav"
         wav(foreign)
         with patch.object(pcm, "_parse", side_effect=AssertionError("unexpected file read")):
             target.unlink()
             os.link(foreign, target)
-            self.assertNotIn("preflightTails", self.session.api())
+            unknown = self.session.api()
+            self.assertNotIn("preflightTails", unknown)
+            self.assertNotIn("preflightEmptyTrims", unknown)
             target.unlink()
             target.symlink_to(foreign)
             with self.assertRaises(ValueError):  # existing Store rejects non-regular assets
@@ -216,7 +293,9 @@ class ClipPreflightTests(unittest.TestCase):
 
         with patch.object(pcm, "_parse", change):
             for _ in range(2):
-                self.assertNotIn("preflightTails", self.session.api())
+                stale = self.session.api()
+                self.assertNotIn("preflightTails", stale)
+                self.assertNotIn("preflightEmptyTrims", stale)
                 self.assertFalse(self.session.preflight.lengths)
         after = self.session.api()
         self.assertEqual(after["preflightTails"], [{"id": after["project"]["tracks"][1]["id"], "frames": 1}])
@@ -231,7 +310,9 @@ class ClipPreflightTests(unittest.TestCase):
             return result
 
         with patch.object(pcm, "_parse", edit):
-            self.assertNotIn("preflightTails", self.session.api())
+            stale = self.session.api()
+            self.assertNotIn("preflightTails", stale)
+            self.assertNotIn("preflightEmptyTrims", stale)
         state = self.session.api()
         self.assertEqual(state["revision"], 3)
         self.assertEqual(state["preflightTails"], [])
