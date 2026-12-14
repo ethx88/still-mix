@@ -1,0 +1,54 @@
+// Run with scripts/check_ui.py only, inside a newly created synthetic project.
+// Headless NSH verifies AudioPlayer actions, not decoded sound on speakers.
+import { expect, open, test } from "nsh/test";
+import { bridgePort } from "./connection";
+import { synthetic } from "./fixture-marker";
+
+test("NSH → local API → mixer → preview transport and master export",async()=>{
+  expect(synthetic).toBe(true);
+  const app=await open("./main.tsx",{platform:"macos",network:"live",width:1192,height:776,colorScheme:"dark"});
+  await app.waitFor("Afterglow");
+  expect(app.texts()).toContain("Chưa có bản nghe thử cho r0");
+  await app.drag("label:Âm lượng Guitar",{x:-30});
+  await app.waitFor("Chưa có bản nghe thử cho r1");
+  expect(Number(app.accessibility("label:Âm lượng Guitar")!.value)).toBeLessThan(-4);
+  await app.press("id:select-piano");
+  await app.drag("label:Trái / phải",{x:-38});
+  await app.waitFor("Chưa có bản nghe thử cho r2");
+  expect(Number(app.accessibility("label:Trái / phải")!.value)).toBeLessThan(.28);
+  await app.press("id:mute-drums");
+  await app.waitFor("Chưa có bản nghe thử cho r3");
+  expect(app.accessibility("id:mute-drums")?.selected).toBe(true);
+  await app.press("id:solo-guitar");
+  await app.waitFor("Chưa có bản nghe thử cho r4");
+  expect(app.accessibility("id:solo-guitar")?.selected).toBe(true);
+  await app.press("id:preview");
+  await app.waitFor("Dựng lại",{timeout:45000});
+  expect(app.enabled("id:play")).toBe(true);
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  const audio=app.audio();
+  expect(audio.some(a=>a.command==="open" && a.src.startsWith("http://127.0.0.1:"+bridgePort+"/media/"))).toBe(true);
+  expect(audio.some(a=>a.command==="resume")).toBe(true);
+  await app.press("id:wave");
+  expect(app.audio().some(a=>a.command==="seek" && Math.abs((a.position??0)-5)<.05)).toBe(true);
+  await app.press("id:play");
+  expect(app.audio().some(a=>a.command==="pause")).toBe(true);
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  await app.endAudio();
+  expect(app.shows("Phát")).toBe(true);
+  await app.press("id:export");
+  await app.waitFor("id:view-output",{timeout:45000});
+  await app.press("id:view-output");
+  expect(app.texts().some(t=>t.includes("Exports/") && t.endsWith(".wav"))).toBe(true);
+  expect(app.texts()).toContain("Mẫu bị cắt đỉnh sau bảo vệ: 0");
+  await app.press("id:nav-mix");
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  await app.press("id:solo-guitar");
+  await app.waitFor("Chưa có bản nghe thử cho r5");
+  expect(app.audio().at(-1)?.command).toBe("close");
+  expect(app.enabled("id:play")).toBe(false);
+  expect(app.shows("id:view-output")).toBe(false);
+});

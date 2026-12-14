@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "stillmix": {
+      "command": "python3",
+      "args": [
+        "-IB",
+        "/Users/REPLACE_ME/Stillmix/agent/server.py",
+        "--project-dir",
+        "/Users/REPLACE_ME/Music/Stillmix/Demo"
+      ]
+    }
+  }
+}

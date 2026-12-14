@@ -1,0 +1,184 @@
+import { AudioPlayer, Clipboard, cleanup, signal } from "nsh";
+import { bridgePort, bridgeToken } from "./connection";
+
+export type Track = {
+  id:string; name:string; instrument:string; gainDb:number; pan:number;
+  mute:boolean; solo:boolean; lowDb:number; highDb:number; send:number; file?:string;
+};
+export type Project = { name:string; bpm:number; bars:number; masterDb:number; tracks:Track[] };
+type Report = {
+  duration:number; sampleRate:number; channels:number; bits:number;
+  peakDb:number|null; peaks:number[]; overSamples:number; clippedSamples:number; reductionDb:number;
+  tracks:{id:string; peakDb:number|null}[];
+};
+type State = {
+  revision:number; project:Project; inputs:string[];
+  job:{state:"idle"|"running"|"done"|"error"; kind:"preview"|"export"|null; message:string};
+  previewUrl:string|null; exportPath:string|null; report:Report|null;
+};
+const origin = "http://127.0.0.1:" + bridgePort;
+
+function errorText(error:unknown) {
+  return String(error instanceof Error ? error.message : error)
+    .split(bridgeToken).join("…").replace(/https?:\/\/\S+/g,"…").slice(0,260);
+}
+
+class Conflict extends Error {}
+async function request(path:string, body?:object):Promise<State> {
+  const response = await fetch(origin+"/api/"+path,{
+    method:body ? "POST" : "GET",
+    headers:{"X-Stillmix":bridgeToken, "Content-Type":"application/json"},
+    ...(body && {body:JSON.stringify(body)}),
+    signal:AbortSignal.timeout(12000)
+  });
+  if (response.status===409) throw new Conflict("Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.");
+  const data = await response.json() as State & {error?:string};
+  if (!response.ok) throw new Error(data.error || "Không thể lưu thay đổi.");
+  if (!data.project || !Number.isInteger(data.revision) || !data.job) throw new Error("Dữ liệu phiên không hợp lệ.");
+  if (data.previewUrl && !data.previewUrl.startsWith(origin+"/media/")) throw new Error("Nguồn nghe thử không hợp lệ.");
+  return data;
+}
+
+// Single writer: a completed gesture produces exactly one revisioned command.
+// A conflict refreshes from disk, never replays the edit over a concurrent MCP edit.
+export function session() {
+  const state=signal<State|null>(null), pending=signal(false), offline=signal(false);
+  const problem=signal(""), note=signal(""), selected=signal("");
+  const playing=signal(false), starting=signal(false), position=signal(0), loop=signal(false);
+  const project=()=>state()?.project;
+  const tracks=()=>project()?.tracks ?? [];
+  const current=()=>tracks().find(t=>t.id===selected()) ?? tracks()[0];
+  const report=()=>state()?.report;
+  const duration=()=>report()?.duration ?? 240*(project()?.bars || 0)/(project()?.bpm || 96);
+  const running=()=>state()?.job.state==="running";
+  const locked=()=>pending() || running() || offline() || !state();
+  const preview=()=>state()?.previewUrl;
+  let disposed=false, serial=0, transportEpoch=0, timer:ReturnType<typeof setTimeout>|undefined;
+  let player:AudioPlayer|undefined;
+
+  function stop() {
+    ++transportEpoch;
+    const old=player;
+    player=undefined;
+    old?.dispose();
+    playing.set(false);
+    starting.set(false);
+    position.set(0);
+  }
+  function failAudio() {
+    stop();
+    problem.set("Không phát được trên thiết bị này. Có thể xuất WAV để nghe bằng trình phát khác.");
+  }
+  function getPlayer(url:string) {
+    if (!player) {
+      const item=new AudioPlayer(url,{loop:loop()});
+      player=item;
+      item.on("progress",e=>{ if(player===item) position.set(Math.min(duration(),e.currentTime)); });
+      item.on("end",()=>{ if(player===item) stop(); });
+      item.on("error",()=>{ if(player===item) failAudio(); });
+    }
+    return player;
+  }
+  function seek(value:number) {
+    const url=preview();
+    if (!url || locked()) return;
+    try {
+      const next=Math.max(0,Math.min(value,duration()));
+      getPlayer(url).seek(next);
+      position.set(next);
+    } catch { failAudio(); }
+  }
+  function repeat() {
+    loop.set(!loop());
+    if(player) player.loop=loop();
+  }
+  async function toggle() {
+    if (starting()) return;
+    if (playing() && player) {
+      player.pause();
+      playing.set(false);
+      return;
+    }
+    const url=preview();
+    if (!url || locked()) return;
+    const epoch=++transportEpoch;
+    starting.set(true);
+    problem.set("");
+    let item:AudioPlayer|undefined;
+    try {
+      // Check for e.g. an MCP edit before resuming cached audio.
+      if (!(await run("state")) || epoch!==transportEpoch || url!==preview() || locked() || disposed) return;
+      item=getPlayer(url);
+      await item.play();
+      if(player===item && epoch===transportEpoch) { playing.set(true); schedule(); }
+    } catch { if(player===item && epoch===transportEpoch) failAudio(); }
+    finally { if(epoch===transportEpoch) starting.set(false); }
+  }
+  function apply(next:State) {
+    if (next.previewUrl!==preview() || next.revision!==state()?.revision) stop();
+    state.set(next);
+    offline.set(false);
+    if(!tracks().some(t=>t.id===selected())) selected.set(tracks()[0]?.id || "");
+    if(next.job.state==="error") problem.set(errorText(next.job.message||"Không dựng được âm thanh."));
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if(disposed || !state() || offline()) return;
+    // Never overlap an edit with a stale poll. Frequent polls only during a render.
+    timer=setTimeout(()=>{ void refreshBackground(); },running()?180:playing()?1200:5500);
+  }
+  async function refreshBackground() {
+    if(disposed || pending()) return;
+    const ticket=++serial;
+    try {
+      const next=await request("state");
+      if(ticket!==serial || disposed) return;
+      if(running() || next.revision!==state()?.revision || next.previewUrl!==preview() ||
+         next.job.state!==state()?.job.state || next.exportPath!==state()?.exportPath ||
+         JSON.stringify(next.inputs)!==JSON.stringify(state()?.inputs)) apply(next);
+    } catch(e) {
+      if(ticket!==serial || disposed) return;
+      stop(); offline.set(true); problem.set(errorText(e));
+    } finally { if(ticket===serial) schedule(); }
+  }
+  async function run(path:string, params:object={}) {
+    if(pending() || disposed || (path!=="state" && locked())) return false;
+    ++serial;
+    clearTimeout(timer);
+    pending.set(true); problem.set(""); note.set("");
+    try {
+      const next=await request(path,path==="state"?undefined:{revision:state()?.revision,...params});
+      if(disposed) return false;
+      apply(next);
+      if(path==="import") selected.set(tracks().at(-1)?.id || "");
+      return true;
+    } catch(e) {
+      if(disposed) return false;
+      if(e instanceof Conflict) {
+        try { apply(await request("state")); }
+        catch { stop(); offline.set(true); }
+      } else if(path==="state") { stop(); offline.set(true); }
+      problem.set(errorText(e));
+      return false;
+    } finally {
+      pending.set(false);
+      schedule();
+    }
+  }
+  const mix=(trackId:string,changes:Record<string,number|boolean>)=>run("mix",{trackId,changes});
+  async function copyPath() {
+    const path=state()?.exportPath;
+    if (!path) return;
+    try {
+      const outcome=await Clipboard.writeText(path);
+      if(outcome==="failed") throw Error();
+      note.set(outcome==="written"?"Đã sao chép đường dẫn.":"Đã gửi yêu cầu sao chép.");
+    }
+    catch { problem.set("Không sao chép được đường dẫn."); }
+  }
+  cleanup(()=>{ disposed=true; ++serial; clearTimeout(timer); stop(); });
+  void run("state");
+  return {state,project,tracks,current,selected,preview,duration,report,pending,locked,offline,
+    running,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
+}
+export type Session=ReturnType<typeof session>;

@@ -1,0 +1,95 @@
+"""Small bounded RIFF PCM reader. No decoder subprocess and no resampling."""
+from array import array
+from contextlib import contextmanager
+import os
+import stat
+import struct
+import sys
+
+from .project import RATE, path_parts
+
+
+def _parse(stream, file_size):
+    def read(n):
+        data = stream.read(n)
+        if len(data) != n:
+            raise ValueError("truncated WAV")
+        return data
+
+    riff, size, wave = struct.unpack("<4sI4s", read(12))
+    end = size + 8
+    if riff != b"RIFF" or wave != b"WAVE" or end > file_size:
+        raise ValueError("invalid or truncated RIFF/WAVE")
+    fmt = None
+    for _ in range(256):  # Don't spend unbounded time on bogus RIFF chunks.
+        if stream.tell() + 8 > end:
+            break
+        tag, n = struct.unpack("<4sI", read(8))
+        start = stream.tell()
+        if start + n > end:
+            raise ValueError("truncated WAV chunk")
+        if tag == b"fmt ":
+            if n < 16 or fmt is not None:
+                raise ValueError("invalid PCM format block")
+            encoding, channels, rate, byte_rate, align, bits = struct.unpack("<HHIIHH", read(16))
+            if encoding == 0xfffe and n >= 40:  # WAVE_FORMAT_EXTENSIBLE
+                extra, valid, layout, guid = struct.unpack("<HHI16s", read(24))
+                if (extra == 22 and valid == bits and layout in (0, 4 if channels == 1 else 3)
+                        and guid == bytes.fromhex("0100000000001000800000aa00389b71")):
+                    encoding = 1
+            if (encoding != 1 or channels not in (1, 2) or rate != RATE
+                    or bits not in (16, 24, 32) or align != channels * (bits // 8)
+                    or byte_rate != rate * align):
+                raise ValueError("WAV must be 48000 Hz mono or stereo integer PCM 16, 24 or 32 bit")
+            fmt = {"sampleRate": rate, "channels": channels, "bits": bits}
+        elif tag == b"data":
+            if fmt is None or not n or n % align:
+                raise ValueError("missing WAV format, empty data or partial frame")
+            frames = n // align
+            return {**fmt, "frames": frames, "duration": frames / rate}
+        stream.seek(start + n + (n & 1))
+    raise ValueError("WAV data chunk not found within first 256 chunks")
+
+
+@contextmanager
+def open_wav(file, *, asset_root):
+    """Walk an approved local root by descriptor; never follow symlinks or open FIFOs."""
+    if asset_root is None:
+        raise ValueError("wav sources require an asset_root")
+    parts = path_parts(file)
+    directory = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
+    parent = os.open(asset_root, directory)
+    try:
+        for folder in parts[:-1]:
+            child = os.open(folder, directory, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    finally:
+        os.close(parent)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("WAV source must be a regular file")
+        yield stream, _parse(stream, info.st_size)
+
+
+def inspect_wav(relative_file, *, asset_root):
+    with open_wav(relative_file, asset_root=asset_root) as (_, info):
+        return info
+
+
+def samples(stream, channels, bits, frames):
+    count = frames * channels * (bits // 8)
+    data = stream.read(count)
+    if len(data) != count:
+        raise ValueError("WAV data truncated during render")
+    if bits == 24:
+        # Sign extension via an unsigned byte, then XOR the sign bit.
+        return [((lo | mid << 8 | (hi ^ 128) << 16) - 8388608) / 8388608
+                for lo, mid, hi in zip(data[::3], data[1::3], data[2::3])]
+    words = array("h" if bits == 16 else "i", data)
+    if sys.byteorder != "little":
+        words.byteswap()
+    scale = 1 / (1 << (bits - 1))
+    return [word * scale for word in words]

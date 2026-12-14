@@ -1,0 +1,244 @@
+"""Offline stereo mix. Constant gain protection preserves within-song dynamics."""
+from array import array
+from contextlib import ExitStack
+import math
+import os
+from pathlib import Path
+import random
+import tempfile
+import wave
+
+from . import pcm, synth
+from .project import RATE, validate_project
+
+_CHUNK = 8192
+_CEILING = 10 ** (-1 / 20)
+_SCALE = 1 << 23
+_BINS = 96
+
+
+def _db(peak):
+    return round(20 * math.log10(peak), 5) if peak else None
+
+
+def _split(stream, info, frames):
+    remaining = info["frames"]
+    channels = info["channels"]
+    for start in range(0, frames, _CHUNK):
+        length = min(frames - start, _CHUNK)
+        count = min(length, remaining)
+        raw = pcm.samples(stream, channels, info["bits"], count)
+        raw.extend([0.] * ((length - count) * channels))
+        remaining -= count
+        if channels == 2:
+            yield raw[::2], raw[1::2]
+        else:
+            yield raw, None
+
+
+class _Tone:
+    """Parallel first-order low/high shelves, continuous state across blocks."""
+    _low = math.tan(math.pi * 180 / RATE)
+    _high = math.tan(math.pi * 4_200 / RATE)
+    _lo = _low / (1 + _low)
+    _hi = _high / (1 + _high)
+
+    def __init__(self, track):
+        self.low = 10 ** (track["lowDb"] / 20) - 1
+        self.high = 10 ** (track["highDb"] / 20) - 1
+        self.lo_state = self.hi_state = 0.
+
+    def apply(self, signal):
+        low, high = self.low, self.high
+        if not low and not high:
+            return
+        lo_state, hi_state = self.lo_state, self.hi_state
+        a, b = self._lo, self._hi
+        for i, value in enumerate(signal):
+            lo = lo_state + (value - lo_state) * a
+            hi = hi_state + (value - hi_state) * b
+            lo_state = 2 * lo - lo_state
+            hi_state = 2 * hi - hi_state
+            signal[i] = value + low * lo + high * (value - hi)
+        self.lo_state, self.hi_state = lo_state, hi_state
+
+
+class _Channel:
+    def __init__(self, track, sources, stereo):
+        self.sources = sources
+        self.send = track["send"]
+        self.eq_l, self.eq_r = _Tone(track), _Tone(track)
+        self.peak = 0.
+        gain = 10 ** (track["gainDb"] / 20)
+        pan = track["pan"]
+        if stereo:
+            # Stereo balance only attenuates the opposite channel.
+            self.left = gain * math.cos(max(0, pan) * math.pi / 2)
+            self.right = gain * math.cos(min(0, pan) * math.pi / 2)
+        else:
+            # Equal-power mono pan.
+            self.left = gain * math.cos((1 + pan) * math.pi / 4)
+            self.right = gain * math.sin((1 + pan) * math.pi / 4)
+        if pan == 1:
+            self.left = 0.
+        elif pan == -1:
+            self.right = 0.
+
+    def add(self, left, right, aux):
+        if self.sources is None:
+            return
+        x, y = next(self.sources)
+        self.eq_l.apply(x)
+        if y is None:
+            y = x
+        else:
+            self.eq_r.apply(y)
+        a, b, send = self.left, self.right, self.send
+        self.peak = max(self.peak, a * max(max(x), -min(x)), b * max(max(y), -min(y)))
+        if send:
+            for i in range(len(x)):
+                l, r = x[i] * a, y[i] * b
+                left[i] += l
+                right[i] += r
+                aux[i] += (l + r) * send * .5
+        else:
+            for i in range(len(x)):
+                left[i] += x[i] * a
+                right[i] += y[i] * b
+
+
+class _Room:
+    """Short, diffuse stereo echo: three unequal, bounded feedback delays."""
+    def __init__(self):
+        self.a = [0.] * 1451
+        self.b = [0.] * 2311
+        self.c = [0.] * 3547
+        self.time = 0
+
+    def apply(self, left, right, aux):
+        a, b, c, start = self.a, self.b, self.c, self.time
+        for i, dry in enumerate(aux):
+            t = start + i
+            ia, ib, ic = t % 1451, t % 2311, t % 3547
+            x, y, z = a[ia], b[ib], c[ic]
+            a[ia] = dry + .33 * y - .12 * z
+            b[ib] = dry + .29 * z + .16 * x
+            c[ic] = dry + .37 * x - .09 * y
+            left[i] += .39 * x + .21 * z
+            right[i] += .36 * y + .19 * z
+        self.time += len(aux)
+
+
+def _prepare(project, frames, stack, asset_root):
+    any_solo = any(track["solo"] for track in project["tracks"])
+    for track in project["tracks"]:
+        active = not track["mute"] and (not any_solo or track["solo"])
+        instrument = track["instrument"]
+        stereo = False
+        source_frames = frames
+        data = None
+        if instrument == "wav":
+            stream, info = stack.enter_context(pcm.open_wav(track["file"], asset_root=asset_root))
+            source_frames = info["frames"]
+            stereo = info["channels"] == 2
+            if active:
+                data = _split(stream, info, frames)
+        elif active:
+            raw = synth.blocks(instrument, project["bpm"], project["bars"], frames, _CHUNK)
+            data = ((samples, None) for samples in raw)
+        yield _Channel(track, data, stereo), {
+            "id": track["id"], "active": active, "sourceFrames": source_frames,
+            "trimmedFrames": max(0, source_frames - frames),
+            "paddedFrames": max(0, frames - source_frames),
+        }
+
+
+def _mix(channels, frames, spool, master):
+    room = _Room() if any(ch.send and ch.sources is not None for ch in channels) else None
+    peak, overloaded = 0., 0
+    for first in range(0, frames, _CHUNK):
+        n = min(_CHUNK, frames - first)
+        left, right = [0.] * n, [0.] * n
+        aux = [0.] * n if room else None
+        for channel in channels:
+            channel.add(left, right, aux)
+        if room:
+            room.apply(left, right, aux)
+        block = array("d", [0.]) * (2*n)
+        block[::2] = array("d", left)
+        block[1::2] = array("d", right)
+        block_peak = max(max(block), -min(block)) * master
+        peak = max(peak, block_peak)
+        if block_peak > 1:
+            overloaded += sum(abs(x) * master > 1 for x in block)
+        block.tofile(spool)
+    return peak, overloaded
+
+
+def _encode(spool, dest, frames, gain):
+    # Seeded TPDF dither at 24-bit conversion. Preserve exact digital silence,
+    # including hard-panned channels and WAV padding.
+    rand = random.Random(0x51A7).random
+    factor = gain * _SCALE
+    spool.seek(0)
+    clipped = 0
+    peaks = [0.] * _BINS
+    with wave.open(dest, "wb") as wav:
+        wav.setparams((2, 3, RATE, frames, "NONE", "not compressed"))
+        for first in range(0, frames, _CHUNK):
+            n = min(_CHUNK, frames - first)
+            values = array("d")
+            values.fromfile(spool, 2 * n)
+            words = [round(x * factor + (rand() - rand())) if x else 0 for x in values]
+            if max(words) >= _SCALE or min(words) < -_SCALE:
+                # Guard against wraparound even if the protection policy changes.
+                clipped += sum(v >= _SCALE or v < -_SCALE for v in words)
+                words = [min(_SCALE - 1, max(-_SCALE, v)) for v in words]
+            # Windows partition the final file into exactly 96 contiguous bins.
+            offset = 0
+            while offset < n:
+                k = (first + offset) * _BINS // frames
+                end = min(n, ((k + 1) * frames + _BINS - 1) // _BINS - first)
+                window = words[offset * 2:end * 2]
+                peaks[k] = max(peaks[k], max(max(window), -min(window)) / _SCALE)
+                offset = end
+            data = bytearray(n * 6)
+            data[0::3] = bytes(v & 255 for v in words)
+            data[1::3] = bytes((v >> 8) & 255 for v in words)
+            data[2::3] = bytes((v >> 16) & 255 for v in words)
+            wav.writeframesraw(data)
+    return peaks, clipped
+
+
+def render(project, output, *, asset_root=None):
+    """Render an approved new path. No publication, replacement or source edits."""
+    project = validate_project(project)
+    target = Path(output)
+    if target.suffix.lower() != ".wav":
+        raise ValueError("output must be a new .wav path")
+    if os.path.lexists(target):
+        raise FileExistsError("output already exists")
+    frames = round(RATE * 240 * project["bars"] / project["bpm"])
+    master = 10 ** (project["masterDb"] / 20)
+    with ExitStack() as stack:
+        channels, tracks = zip(*_prepare(project, frames, stack, asset_root))
+        spool = stack.enter_context(tempfile.TemporaryFile())
+        peak, overloaded = _mix(channels, frames, spool, master)
+        protection = min(1., _CEILING / peak) if peak else 1.
+        for track, channel in zip(tracks, channels):
+            track["peakDb"] = _db(channel.peak)
+        # Link a fully written same-directory temporary file to commit. A
+        # competing writer cannot be overwritten between validation and commit.
+        with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".stillmix-") as tmp:
+            peaks, clipped = _encode(spool, tmp, frames, master * protection)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            os.link(tmp.name, target)
+    return {
+        "sampleRate": RATE, "channels": 2, "bits": 24,
+        "frames": frames, "duration": frames / RATE,
+        "prePeakDb": _db(peak), "peakDb": _db(max(peaks)),
+        "clippedSamples": clipped, "overSamples": overloaded,
+        "reductionDb": max(0., -_db(protection)),
+        "peaks": [round(x, 8) for x in peaks], "tracks": list(tracks),
+    }

@@ -1,0 +1,117 @@
+import { Canvas, Text, View, signal } from "nsh";
+import { Button, Slider } from "nsh/base";
+
+export const ink="#f4f4f5", soft="#a8a8b3", faint="#868692", edge="#303037";
+export const accent="#ff925c", green="#6ddcaa";
+export const row={flexDirection:"row",alignItems:"center"} as const;
+export const card={backgroundColor:"#17171b",borderRadius:16,borderWidth:1,borderColor:"#29292f"} as const;
+export const focus={outlineWidth:2,outlineOffset:2,outlineColor:accent} as const;
+export const number={fontVariant:"tabular-nums",fontWeight:560} as const;
+export const label={color:soft,fontSize:11,fontWeight:630,letterSpacing:1.1} as const;
+export const mono={...number,color:ink,fontSize:13} as const;
+export function tint(voice:string) {
+  return ({guitar:"#ff9a69",piano:"#b5a0ff",drums:"#67d7bd",bass:"#78afff"} as Record<string,string>)[voice] || "#e790be";
+}
+export const db=(n?:number|null)=>n===undefined?"—":n===null?"−∞":(n>0?"+":"")+n.toFixed(1);
+export const panText=(n:number)=>!n?"Giữa":(n<0?"L ":"R ")+Math.round(Math.abs(n)*100);
+export const percent=(n:number)=>Math.round(n*100)+"%";
+export const time=(s:number)=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(Math.floor(s%60)).padStart(2,"0");
+
+// Original line icons, drawn on native canvases. Coordinates share a 24 pt artboard.
+export function Mark(p:{name:string; color:string; size?:number}) {
+  return <Canvas style={{width:p.size||19,height:p.size||19}} draw={(c,size)=>{
+    c.scale(size.width/24,size.height/24);
+    c.lineJoin="round"; c.lineCap="round"; c.lineWidth=1.75;
+    c.strokeStyle=p.color; c.fillStyle=p.color;
+    function path(...xy:number[]) {
+      c.beginPath(); c.moveTo(xy[0],xy[1]);
+      for(let i=2;i<xy.length;i+=2) c.lineTo(xy[i],xy[i+1]);
+      c.stroke();
+    }
+    function circle(x:number,y:number,r:number) { c.beginPath(); c.arc(x,y,r,0,2*Math.PI); c.stroke(); }
+    switch(p.name) {
+      case "mix":
+        for(const [x,y] of [[4,8],[12,16],[20,10]]) {
+          path(x,3,x,y-2); path(x,y+2,x,21); circle(x,y,2);
+        } break;
+      case "sources":
+        path(2,6,10,6,12,8,22,8,22,20,2,20,2,6); path(7,14,9,14,11,11,13,17,15,14,17,14); break;
+      case "output":
+        path(12,2,12,15); path(7,10,12,15,17,10); path(3,14,3,20,21,20,21,14); break;
+      case "prd":
+        path(5,2,14,2,19,7,19,22,5,22,5,2); path(14,2,14,7,19,7); path(9,12,15,12); path(9,16,13,16); break;
+      case "journal":
+        circle(12,12,9); path(12,6,12,12,16,14); break;
+      case "tasks":
+        path(3,6,5,8,8,4); path(3,15,5,17,8,13); path(12,6,21,6); path(12,15,21,15); break;
+      case "guitar":
+        circle(8,16,5); circle(9,15,1.5); path(11,12,18,4,21,3,20,6,12,13); break;
+      case "piano":
+        c.strokeRect(2,4,20,16); path(9,4,9,20); path(15,4,15,20); c.fillRect(7.5,4,3,9); c.fillRect(13.5,4,3,9); break;
+      case "drums":
+        c.strokeRect(3,10,18,10); path(3,10,8,20,12,10,16,20,21,10); path(5,3,11,7); path(18,2,14,7); break;
+      case "bass":
+        path(8,17,8,5,20,2,20,15); path(8,9,20,6); circle(5,18,3); circle(17,16,3); break;
+      case "play":
+        c.beginPath(); c.moveTo(6,3); c.lineTo(21,12); c.lineTo(6,21); c.closePath(); c.fill(); break;
+      case "pause": c.fillRect(5,4,5,16); c.fillRect(14,4,5,16); break;
+      case "stop": c.fillRect(5,5,14,14); break;
+      case "refresh":
+        c.beginPath(); c.arc(12,12,8,0,1.76*Math.PI); c.stroke(); path(14,7,19,7,19,2); break;
+      case "loop":
+        path(3,11,3,6,20,6,17,3); path(21,13,21,18,4,18,7,21); break;
+      case "back": path(15,6,9,12,15,18); break;
+      case "next": path(9,6,15,12,9,18); break;
+      default:
+        c.lineWidth=2.7;
+        for(const [x,h] of [[3,5],[7.5,13],[12,20],[16.5,11],[21,6]]) path(x,12-h/2,x,12+h/2);
+    }
+  }}/>;
+}
+
+export function Action(p:{id:string; title:string; run:()=>void; icon?:string; primary?:boolean;
+  selected?:boolean; color?:string; hiddenLabel?:boolean; disabled?:boolean; hint?:string}) {
+  const color=()=>p.primary?"#21140e":p.selected?(p.color||accent):ink;
+  return <Button testID={p.id} accessibilityLabel={p.hint||p.title} onPress={()=>p.run()}
+    disabled={!!p.disabled} selected={!!p.selected} focusVisibleStyle={focus}
+    hoverStyle={{backgroundColor:p.primary?"#ffab82":"#404047"}} activeStyle={{opacity:.74}} disabledStyle={{opacity:.44}}
+    style={{...row,gap:7,justifyContent:"center",height:p.primary?35:32,borderRadius:9,
+      paddingHorizontal:p.hiddenLabel?8:12,backgroundColor:p.primary?accent:p.selected?"#40362f":"#2b2b31"}}>
+    <If when={!!p.icon}><Mark name={p.icon!} color={color()} size={16}/></If>
+    <If when={!p.hiddenLabel}><Text style={{fontSize:13,fontWeight:620,color:color(),numberOfLines:1}}>{p.title}</Text></If>
+  </Button>;
+}
+
+export function Fader(p:{id:string; title:string; value:number; min:number; max:number; step:number;
+  color:string; format:(n:number)=>string; commit:(n:number)=>void; disabled:boolean; compact?:boolean}) {
+  const drag=signal<number|null>(null);
+  const live=()=>drag() ?? p.value;
+  return <View style={p.compact?{...row,flex:1,gap:12}:{gap:5}}>
+    <If when={!p.compact}>
+      <View style={{...row,justifyContent:"space-between"}}>
+        <Text style={{fontSize:13,color:soft}}>{p.title}</Text>
+        <Text testID={p.id+"-value"} style={mono}>{p.format(live())}</Text>
+      </View>
+    </If>
+    <Slider testID={p.id} accessibilityLabel={p.title} value={live()} min={p.min} max={p.max}
+      step={p.step} disabled={p.disabled} style={p.compact?{flex:1}:{width:"100%"}}
+      trackStyle={{height:24,justifyContent:"center",paddingHorizontal:5}}
+      indicatorStyle={{height:5,borderRadius:3,backgroundColor:"#35353e"}}
+      rangeStyle={{borderRadius:3,backgroundColor:p.color}}
+      thumbStyle={{height:13,width:13,borderRadius:7,backgroundColor:ink}}
+      onChange={e=>{if(typeof e.value==="number") drag.set(e.value);}}
+      onChangeEnd={e=>{
+        drag.set(null);
+        if(typeof e.value==="number" && !p.disabled && e.value!==p.value) p.commit(Number(e.value.toFixed(3)));
+      }}/>
+    <If when={!!p.compact}>
+      <Text testID={p.id+"-value"} style={{...mono,width:70,textAlign:"right"}}>{p.format(live())}</Text>
+    </If>
+  </View>;
+}
+
+export function Capsule(p:{title:string;color:string}) {
+  return <View style={{padding:8,borderRadius:10,backgroundColor:p.color+"1a"}}>
+    <Mark name={p.title} color={p.color} size={20}/>
+  </View>;
+}

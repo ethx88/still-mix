@@ -1,0 +1,29 @@
+# Stillmix · PRD
+
+## Mục tiêu
+Một bàn mix âm thanh local-first trên macOS dùng Longbridge Native Shell (NSH). Người dùng mở dự án, nghe từng lớp, cân âm lượng và vị trí trái/phải, rồi xuất bản phối mà không sửa file nguồn. Tên Stillmix là tên làm việc; dự án độc lập với Stillframe.
+
+## Người dùng và luồng chính
+Người chơi guitar, piano, trống và người làm beat cần phối bản demo nhanh, không phải mở một DAW lớn. Bắt đầu bằng dự án mẫu có guitar, piano, trống và bass tổng hợp. Chọn track → chỉnh gain/pan → mute/solo để đối chiếu → dựng và nghe thử → xuất master WAV. Cần cho biết rõ bản nghe thử thuộc lần chỉnh nào, khi nào phải dựng lại và file đã xuất nằm ở đâu.
+
+## Phạm vi bản đầu
+- Mix nhiều track stereo; gain, pan, mute, solo, master, kiểm tra đỉnh và phần dư trước khi méo tiếng khi bộ máy hỗ trợ. Không đặt hiệu ứng lên file gốc.
+- Nguồn thử là âm thanh tổng hợp, không chứa bản ghi người dùng. Hỗ trợ stem WAV có sẵn qua đường dẫn tương đối trong dự án khi đã xác minh. Không hứa chọn file hoặc nhập thêm định dạng nếu đường đó chưa qua kiểm thử.
+- WAV 48 kHz, 24-bit PCM cho master. Xem trước và xuất đều dùng cùng tham số phối. Giao diện nói rõ khi cần dựng lại, không mô tả pipeline offline là hiệu ứng trực tiếp.
+- Giao diện NSH có không gian cho danh sách dự án/tài liệu, track và master. PRD, nhật ký và công việc mở trong cùng ứng dụng; bản đầu là tài liệu đọc, nguồn Markdown đi cùng mã.
+- MCP qua stdio có phạm vi **một dự án local**. Mặc định chỉ đọc nếu có ranh giới này; sửa/xuất cần người dùng cho phép trong cấu hình hoặc qua hành động rõ ràng. Không có lệnh shell tự do, không gửi âm thanh ra mạng, không dùng token của app ở nơi khác. Skill nói rõ lúc nào dùng từng công cụ và các giới hạn.
+
+## Hướng giao diện
+Tham khảo [Sweep](https://github.com/Lunarion31/Sweep) cho bố cục Mac gọn: sidebar rõ vai trò, nhãn và số đo dễ đọc, khoảng trống và phân cấp sáng tối. Áp dụng vào bàn mix với màu theo nhóm track và điều khiển chủ đạo rõ ràng. Không sao chép mã, ảnh, font đóng gói hay thương hiệu của Sweep.
+
+## Tiêu chí nghiệm thu
+1. Tạo dự án demo và nghe được bản mix thực. Khi giảm gain, đổi pan hoặc mute/solo, waveform hoặc các phép đo trên bản xuất phản ánh đúng thay đổi. Track không solo/mute hoạt động theo luật thống nhất.
+2. File xuất đọc được bằng công cụ độc lập; kiểm sample rate, bit depth, stereo, thời lượng, peak, và trạng thái khi render lỗi. Render lặp lại giữ kết quả trong kiểm thử xác định. Không thay dữ liệu nguồn.
+3. Kiểm tra thật NSH → service → file âm thanh, ba trang tài liệu, và phiên MCP stdio. Ghi rõ cái gì chỉ kiểm được trên Linux: NSH headless và file đã giải mã không chứng minh nghe/khởi chạy trên máy Mac.
+4. Xác minh giới hạn dữ liệu, file ngoài dự án, đầu ra trùng và phục hồi khi tác vụ thất bại. Không phát hành GitHub, gửi nhạc ra ngoài hay xóa bản ghi trong vòng tự động.
+
+## Các chặng tiếp theo
+- Chặng 1: kết nối giao diện, mixer offline, demo, WAV, tài liệu và MCP. Chốt từng mục theo bằng chứng chạy.
+- Chặng 2: xác minh UI macOS thật và nghe đối chiếu; import bằng picker gốc, waveform/trim chính xác, chuẩn hóa sample rate có kiểm thử, undo/redo. Đo latency thật riêng.
+- Chặng 3: engine nghe trực tiếp, EQ tham số, nén/limiter được đo, automation theo thời gian, thu input, MIDI và thêm nhạc cụ. Chỉ gọi là “chất lượng cao” sau khi kiểm tra méo tiếng, headroom, null test/so sánh và nghe trên thiết bị phù hợp.
+- Chặng 4: kiểm tra gói macOS sạch, ký, notarize và hướng dẫn phát hành. Chưa nằm trong bản thử Linux.
