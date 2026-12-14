@@ -101,10 +101,24 @@ export function ClipWarning(p:{m:Session}) {
     if(!s || m.locked() || m.problem() || s.job.state==="error") return [];
     return emptyTrims(s.project,s.preflightEmptyTrims).filter(t=>!tails().some(r=>r.id===t.id));
   });
-  const emptyTitle=()=>{
-    const rows=empty();
-    const who=rows.length===1?rows[0].name:"Kênh "+rows.map(t=>t.number).join(", ");
+  const emptyTitle=(spoken=false)=>{
+    const rows=empty(), first=rows[0];
+    if(!first) return "";
+    // Project order disambiguates duplicate track names. Keep the visual
+    // title short; screen readers still get the entire single-track name.
+    let who="Kênh "+rows.map(t=>t.number).join(", ");
+    if(rows.length===1) {
+      const chars=Array.from(first.name);
+      who+=" · "+(!spoken && chars.length>24?chars.slice(0,23).join("")+"…":first.name);
+    }
     return who+": Điểm bắt đầu cắt đã tới hoặc vượt cuối WAV.";
+  };
+  const emptyAdvice=()=>{
+    const rows=empty(), first=rows[0];
+    if(!first) return "";
+    if(rows.length>1) return "Chọn từng kênh nêu trên ở Dòng thời gian rồi mở Cắt clip.";
+    return m.current()?.id===first.id?"Mở Cắt clip để sửa hoặc chọn Bỏ cắt.":
+      "Chọn kênh "+first.number+" trên Dòng thời gian rồi mở Cắt clip.";
   };
   const prefix=()=>notice()?.estimated?"Ước tính trước khi dựng · ":"";
   const title=(spoken=false)=>{
@@ -119,10 +133,10 @@ export function ClipWarning(p:{m:Session}) {
     <View style={{gap:6,borderRadius:9,backgroundColor:"#30251f",paddingHorizontal:12,paddingVertical:8}}>
       <If when={empty().length>0}>
         <View style={{gap:3}}>
-          <Text testID="empty-trim-warning" accessibilityLiveRegion="polite" accessibilityLabel={emptyTitle()}
+          <Text testID="empty-trim-warning" accessibilityLiveRegion="polite" accessibilityLabel={emptyTitle(true)}
             style={{fontSize:13,lineHeight:17,fontWeight:620,color:accent}}>{emptyTitle()}</Text>
-          <Text testID="empty-trim-advice" style={{fontSize:12,lineHeight:16,color:soft}}>
-            Mở Cắt clip để sửa hoặc chọn Bỏ cắt.
+          <Text testID="empty-trim-advice" accessibilityLiveRegion="polite" style={{fontSize:12,lineHeight:16,color:soft}}>
+            {emptyAdvice()}
           </Text>
         </View>
       </If>

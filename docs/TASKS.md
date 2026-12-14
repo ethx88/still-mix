@@ -57,3 +57,4 @@
 - [x] 0.1.35: Vừa clip và Mốc WAV hiển thị hàng đang chọn trên timeline hẹp; kiểm khi đã đúng mức phóng và sau cuộn tay, không ghi dự án.
 - [x] 0.1.36: cho gỡ kênh WAV đang liên kết nhưng không hiện trong danh sách; không tự xóa nguồn hoặc thay bản xuất cũ.
 - [x] 0.1.37: cảnh báo trước khi dựng nếu nguồn WAV đã xác minh không còn mẫu ở điểm cắt; không suy từ mức tín hiệu hoặc thay đầu ra.
+- [x] 0.1.38: chỉ rõ số kênh cần sửa clip rỗng và tránh nhắc Bỏ cắt khi đang chọn nhầm kênh.
