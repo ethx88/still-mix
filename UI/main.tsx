@@ -183,6 +183,13 @@ function Sources(p:{m:Session;back:()=>void}) {
   </View>;
 }
 
+// Keep the optional FFmpeg estimates distinct from the engine's PCM dBFS
+// report. Neither an unknown reading nor a positive true peak is a verdict.
+function reading(value:number|null|undefined,unit:string) {
+  return typeof value==="number" && Number.isFinite(value)?
+    (value>0?"+":"")+value.toFixed(1)+" "+unit:"Chưa xác minh";
+}
+
 function Output(p:{m:Session}) {
   const m=p.m;
   // Read the measured pre-protection peak, not the rounded WAV peak plus gain.
@@ -200,8 +207,29 @@ function Output(p:{m:Session}) {
         <Text testID="export-path" style={{...mono,userSelect:"text"}}>{m.state()?.exportPath||""}</Text>
         <View style={{...row,gap:10}}>
           <Action title="Sao chép đường dẫn" id="copy" run={()=>{void m.copyPath();}}/>
-          <Text style={{color:green,fontSize:13}}>{m.note()}</Text>
+          <If when={!!m.measureId()}>
+            <Action title={m.measuring()?"Đang đo…":"Đo LUFS & true peak"} id="measure"
+              hint="Đo LUFS và true peak của tệp WAV đã xuất bằng FFmpeg trên máy"
+              disabled={m.locked()} run={()=>{void m.run("measure");}}/>
+          </If>
+          <Text style={{color:green,fontSize:13,flex:1}}>{m.note()}</Text>
         </View>
+        <If when={m.state()?.measurementAvailable===false}>
+          <Text testID="measure-unavailable" style={{color:soft,fontSize:13}}>
+            Cần FFmpeg trên máy để đo LUFS và true peak. Tệp WAV vẫn dùng được.
+          </Text>
+        </If>
+        <If when={!!m.measurement()}>
+          <View accessibilityLiveRegion="polite" style={{...row,gap:18,backgroundColor:"#101013",
+            borderRadius:8,paddingHorizontal:12,paddingVertical:9}}>
+            <Text testID="measure-lufs" style={{...mono,flex:1}}>
+              {"Độ lớn tích hợp: "+reading(m.measurement()?.integratedLufs,"LUFS")}
+            </Text>
+            <Text testID="measure-truepeak" style={{...mono,flex:1}}>
+              {"True peak ước tính: "+reading(m.measurement()?.truePeakDbtp,"dBTP")}
+            </Text>
+          </View>
+        </If>
       </If>
     </View>
     <If when={!!m.report()}>
@@ -257,7 +285,8 @@ function App() {
   const title=()=>page()==="mix"?(m.project()?.name||"Bàn mix"):
     [...pages,...projectDocuments].find(item=>item.id===page())?.title||"";
   const status=()=>m.problem() || (m.pending()?"Đang đồng bộ…":m.running()?
-    (m.state()?.job.kind==="export"?"Đang xuất WAV…":"Đang dựng bản nghe thử…"):
+    (m.measuring()?"Đang đo LUFS và true peak của bản xuất…":
+      m.state()?.job.kind==="export"?"Đang xuất WAV…":"Đang dựng bản nghe thử…"):
     m.empty()?"Cần ít nhất một kênh để dựng thử hoặc xuất WAV.":
     m.state()?.exportPath?"Đã xuất WAV · "+m.state()?.exportPath:
     m.preview()?"Bản nghe thử khớp với thiết lập đang mở.":"Sau khi chỉnh kênh, nhấn Dựng thử rồi Phát để nghe.");

@@ -107,9 +107,34 @@ test("NSH → local API → mixer → preview transport and master export",async
   await app.press("id:view-output");
   expect(app.texts()).toContain("Nén nhẹ · Mức giảm tối đa: "+gain);
   expect(app.shows("id:sample-reduction")).toBe(true);
+
+  // No implicit measurement on either export. When a supported local
+  // FFmpeg is installed, measure only this disposable fixture by export ID.
+  const measures=()=>app.requests().filter(q=>q.url.endsWith("/api/measure"));
+  expect(measures().length).toBe(0);
+  const path=app.texts().find(t=>t.includes("Exports/") && t.endsWith(".wav"))!;
+  if(app.shows("id:measure")) {
+    await app.press("id:measure");
+    await app.waitFor("id:measure-lufs",{timeout:45000});
+    expect(measures().length).toBe(1);
+    const request=JSON.parse(measures()[0].body!);
+    expect(Object.keys(request).sort()).toEqual(["exportId","revision"]);
+    expect(request.revision).toBe(11);
+    expect(request.exportId).toMatch(/^[a-f0-9]{32}$/);
+    expect(app.texts().some(t=>/^Độ lớn tích hợp: [+-]?[0-9.]+ LUFS$/.test(t))).toBe(true);
+    expect(app.texts().some(t=>/^True peak ước tính: [+-]?[0-9.]+ dBTP$/.test(t))).toBe(true);
+    expect(app.texts()).toContain(path);
+    expect(app.shows("id:sample-peaks")).toBe(true);
+  } else {
+    expect(app.shows("id:measure-unavailable")).toBe(true);
+  }
   await app.press("id:nav-mix");
+  expect(app.enabled("id:play")).toBe(true);
   await preset("undo",12,false);
   expect(app.shows("id:master-comp-reduction")).toBe(false);
   expect(app.enabled("id:play")).toBe(false);
   expect(app.shows("id:view-output")).toBe(false);
+  await app.press("id:nav-output");
+  expect(app.shows("id:measure")).toBe(false);
+  expect(app.shows("id:measure-lufs")).toBe(false);
 });

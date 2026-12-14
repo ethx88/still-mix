@@ -26,6 +26,7 @@
 - [x] 0.1.13: hoàn tác/làm lại chỉnh mix trong phiên; kiểm WAV khôi phục đúng từng byte và không ghi đè thay đổi từ MCP.
 - [x] 0.1.14: phóng dạng sóng trái/phải từ PCM thật; kiểm đầu, cuối, tua, lỗi và tệp nghe thử hết hiệu lực.
 - [x] 0.1.15: Nén nhẹ cho Master, kiểm WAV tắt nén trùng từng byte, kiểm mẫu bật nén và luồng NSH/HTTP/MCP.
+- [x] 0.1.16: đo LUFS và true peak theo yêu cầu trên WAV vừa xuất; kiểm xung mép, tệp không đổi và loại kết quả cũ.
 - [ ] Đối chiếu bằng tai trên thiết bị thật, đo độ trễ và xem xét tùy biến ngưỡng/tỉ lệ sau khi có phản hồi.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.

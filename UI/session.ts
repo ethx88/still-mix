@@ -17,8 +17,10 @@ type Report = {
 };
 type State = {
   revision:number; project:Project; inputs:string[];
-  job:{state:"idle"|"running"|"done"|"error"; kind:"preview"|"export"|null; message:string};
+  job:{state:"idle"|"running"|"done"|"error"; kind:"preview"|"export"|"measure"|null; message:string};
   previewUrl:string|null; exportPath:string|null; report:Report|null;
+  measurementAvailable?:boolean; exportId?:string|null;
+  measurement?:{exportId:string;integratedLufs:number|null;truePeakDbtp:number|null}|null;
 };
 const origin = "http://127.0.0.1:" + bridgePort;
 
@@ -72,6 +74,22 @@ export function session() {
   const canRedo=()=>!locked() && !starting() && history.has("redo");
   const canRender=()=>!locked() && tracks().length>0;
   const preview=()=>empty()?null:state()?.previewUrl;
+  // A successful export owns a fresh opaque ID. A path alone (including a
+  // legacy bridge's path) must never authorize, or be submitted for, a scan.
+  let exportOwner:{id:string;revision:number;path:string}|undefined;
+  const measureId=()=>{
+    const s=state();
+    return !offline() && s?.measurementAvailable===true && exportOwner &&
+      s.exportId===exportOwner.id && s.exportPath===exportOwner.path &&
+      s.revision===exportOwner.revision?exportOwner.id:null;
+  };
+  const measuring=()=>running() && state()?.job.kind==="measure";
+  const measurement=()=>{
+    const id=measureId(), s=state();
+    if(!id || !s || measuring() || (running() && s.job.kind==="export") ||
+       (s.job.kind==="measure" && s.job.state==="error")) return null;
+    return s.measurement?.exportId===id?s.measurement:null;
+  };
   let disposed=false, serial=0, transportEpoch=0, timer:ReturnType<typeof setTimeout>|undefined;
   let player:AudioPlayer|undefined;
 
@@ -139,11 +157,16 @@ export function session() {
     for(const id of drafts().keys()) {
       if(!next.project.tracks.some(t=>t.id===id && t.instrument==="wav")) setTrimDraft(id);
     }
+    if(typeof next.exportId==="string" && /^[a-f0-9]{32}$/.test(next.exportId) &&
+       next.exportPath && next.exportId!==exportOwner?.id) {
+      exportOwner={id:next.exportId,revision:next.revision,path:next.exportPath};
+    }
     state.set(next);
     offline.set(false);
     zoom.follow(running()?null:preview(),next.revision,next.report);
     if(!tracks().some(t=>t.id===selected())) selected.set(tracks()[0]?.id || "");
-    if(next.job.state==="error") problem.set(errorText(next.job.message||"Không dựng được âm thanh."));
+    if(next.job.state==="error") problem.set(errorText(next.job.message||
+      (next.job.kind==="measure"?"Không đo được bản xuất. Hãy thử lại.":"Không dựng được âm thanh.")));
   }
   function schedule() {
     clearTimeout(timer);
@@ -158,7 +181,10 @@ export function session() {
       const next=await request("state");
       if(ticket!==serial || disposed) return;
       if(running() || next.revision!==state()?.revision || next.previewUrl!==preview() ||
-         next.job.state!==state()?.job.state || next.exportPath!==state()?.exportPath ||
+         next.job.state!==state()?.job.state || next.job.kind!==state()?.job.kind ||
+         next.exportPath!==state()?.exportPath || next.exportId!==state()?.exportId ||
+         next.measurementAvailable!==state()?.measurementAvailable ||
+         JSON.stringify(next.measurement)!==JSON.stringify(state()?.measurement) ||
          JSON.stringify(next.inputs)!==JSON.stringify(state()?.inputs)) apply(next);
     } catch(e) {
       if(ticket!==serial || disposed) return;
@@ -168,11 +194,13 @@ export function session() {
   async function run(path:string, params:object={}, command?:MixCommand) {
     if(pending() || disposed || (path!=="state" && locked())) return false;
     if((path==="preview" || path==="export") && !canRender()) return false;
+    const exportId=path==="measure"?measureId():null;
+    if(path==="measure" && !exportId) return false;
     ++serial;
     clearTimeout(timer);
     pending.set(true); problem.set(""); note.set("");
     try {
-      const payload=command?{trackId:command.trackId,changes:command.changes}:params;
+      const payload=exportId?{exportId}:command?{trackId:command.trackId,changes:command.changes}:params;
       const next=await request(path,path==="state"?undefined:{revision:state()?.revision,...payload});
       if(disposed) return false;
       apply(next,command);
@@ -210,6 +238,6 @@ export function session() {
   cleanup(()=>{ disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
+    running,measureId,measuring,measurement,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

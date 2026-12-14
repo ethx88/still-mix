@@ -111,7 +111,7 @@ def identity(info):
 
 
 @dataclass(frozen=True)
-class _Preview:
+class _Publication:
     """In-memory receipt minted from our own staged WAV, never from an API path."""
     path: Path
     snap: Snapshot
@@ -127,6 +127,14 @@ class _Preview:
         except (OSError, ValueError):
             return False
 
+
+@dataclass(frozen=True)
+class _Export(_Publication):
+    export_id: str
+
+
+@dataclass(frozen=True)
+class _Preview(_Publication):
     def copy_to(self, destination, *, cancel=None):
         """A missing or altered source is a cache miss. Destination errors must propagate."""
         _check_cancel(cancel)
@@ -410,12 +418,13 @@ class Store:
             final = folder / f"Stillmix-{kind}-r{snap.revision}-{secrets.token_hex(6)}.wav"
             with tempfile.TemporaryDirectory(prefix=".mix-", dir=folder) as stage:
                 temp = Path(stage) / "render.wav"
-                receipt = report = None
+                receipt = report = digest_bytes = None
                 if (session and kind == "export" and preview is not None and preview.snap == snap
                         and preview.path.parent == self.root / OUTPUT["preview"]):
                     candidate = Path(stage) / "copy.wav"
                     if preview.copy_to(candidate, cancel=cancel):
                         temp, report = candidate, deepcopy(preview.report)
+                        digest_bytes = preview.digest  # Verified during the copy.
                     else:
                         # Drop access even if stat still matches or the subsequent render fails.
                         # No project/edit lock is held while notifying the owning session.
@@ -435,11 +444,12 @@ class Store:
                     os.fchmod(f.fileno(), 0o600)
                     os.fsync(f.fileno())
                     _check_cancel(cancel)
-                    if session and kind == "preview":
+                    if session and digest_bytes is None:
                         digest = sha256()
                         for chunk in iter(lambda: f.read(COPY_BLOCK), b""):
                             _check_cancel(cancel)
                             digest.update(chunk)
+                        digest_bytes = digest.digest()
                     with self.locked(cancel=cancel):
                         if self._read() != snap:
                             raise Conflict("Project or stem changed. Render again.")
@@ -449,10 +459,12 @@ class Store:
                         with commit_gate if commit_gate is not None else nullcontext():
                             _check_cancel(cancel)
                             os.link(temp, final, follow_symlinks=False)
-                        if session and kind == "preview":
+                        if session:
                             # Unlinking changes ctime. Record identity from the original open
                             # descriptor after detaching staging, never by trusting the new path.
                             temp.unlink()
-                            receipt = _Preview(final, deepcopy(snap), deepcopy(report),
-                                               identity(os.fstat(f.fileno())), digest.digest())
+                            proof = (final, deepcopy(snap), deepcopy(report),
+                                     identity(os.fstat(f.fileno())), digest_bytes)
+                            receipt = (_Preview(*proof) if kind == "preview"
+                                       else _Export(*proof, secrets.token_hex(16)))
             return final, report, receipt

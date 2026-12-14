@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from engine.mixer import RenderCancelled
 from engine.project import require_tracks
+from . import meter
 from .project import Conflict, Store, _directory, _regular, check_revision, fields
 
 
@@ -42,6 +43,8 @@ class Session:
         self.closing = threading.Event()
         self.worker = None
         self.receipt = self.media = self.snap = None
+        self.export_receipt = self.measurement = None
+        self.measurement_available = meter.trusted_ffmpeg() is not None  # No process launch.
         self.job = {"state": "idle", "kind": None, "message": ""}
         self.refresh()
 
@@ -77,10 +80,17 @@ class Session:
                 self.job = {"state": "error", "kind": "preview",
                             "message": "Bản nghe thử đã thay đổi. Hãy dựng lại."}
                 self.report = None
+        if self.export_receipt and not self.export_receipt.matches():
+            # Never adopt or delete an external replacement. Revoke only this export.
+            self.export_receipt = self.export = self.measurement = None
+            if self.job["state"] == "done" and self.job["kind"] in ("measure", "export"):
+                self.job = {"state": "error", "kind": self.job["kind"],
+                            "message": "Bản xuất đã thay đổi. Hãy xuất lại trước khi đo."}
         if snap != self.snap:
             self.snap = snap
             self.discard_preview()
             self.export = self.report = None
+            self.export_receipt = self.measurement = None
             if self.job["state"] != "running":
                 self.job = {"state": "idle", "kind": None, "message": ""}
 
@@ -105,10 +115,12 @@ class Session:
                         self.discard_preview()
                         raise Conflict("Project changed. Render again.")
                     self.media = f"/media/{result.name}?token={secrets.token_hex(32)}"
-                elif self.snap == snap:
+                elif self.snap == snap and receipt.matches():
                     self.export = str(result)
+                    self.export_receipt = receipt
+                    self.measurement = None
                 else:
-                    raise Conflict("An earlier revision was exported. Refresh the project.")
+                    raise Conflict("Project or export changed. Refresh the project.")
                 self.report = report
                 self.job = {"state": "done", "kind": kind, "message": ""}
         except Exception as exc:
@@ -118,6 +130,27 @@ class Session:
             with self.lock:
                 self.job = {"state": "error", "kind": kind, "message": message}
 
+    def run_measure(self, receipt):
+        def cancelled():
+            return self.closed or self.export_receipt is not receipt
+        try:
+            values = meter.measure(receipt, cancelled)
+            with self.lock:
+                self.refresh()
+                if cancelled() or self.snap != receipt.snap or not receipt.matches():
+                    raise Conflict("Dự án hoặc bản xuất đã thay đổi. Hãy xuất lại trước khi đo.")
+                self.measurement = {"exportId": receipt.export_id, **values}
+                self.job = {"state": "done", "kind": "measure", "message": ""}
+        except Exception as exc:
+            message = "Không đo được bản xuất. Hãy kiểm tra tệp WAV và FFmpeg rồi thử lại."
+            if isinstance(exc, (meter.MeterError, Conflict)):
+                message = str(exc)
+            elif isinstance(exc, RenderCancelled):
+                message = "Đã dừng đo do phiên đóng hoặc bản phối thay đổi."
+            with self.lock:
+                self.measurement = None
+                self.job = {"state": "error", "kind": "measure", "message": message}
+
     def api(self, op=None, body=None):
         with self.lock:
             if self.closed:
@@ -126,21 +159,37 @@ class Session:
             if op in ("mix", "import", "import-batch", "remove"):
                 committed = self.store.edit(op, body, cancel=self.closing.is_set)
             self.refresh(committed=committed)
-            if op in ("preview", "export"):
-                fields(body, "revision")
+            if op in ("preview", "export", "measure"):
+                if op == "measure":
+                    fields(body, "revision", "exportId")
+                    if not isinstance(body["exportId"], str) or not re.fullmatch("[0-9a-f]{32}", body["exportId"]):
+                        raise ValueError("Mã bản xuất không hợp lệ.")
+                else:
+                    fields(body, "revision")
                 check_revision(body["revision"])
                 if body["revision"] != self.snap.revision:
                     raise Conflict("Project changed. Refresh before rendering.")
-                require_tracks(self.snap.project)
                 if self.job["state"] == "running":
                     raise Conflict("A render is already running")
+                if op == "measure":
+                    receipt = self.export_receipt
+                    if (not receipt or receipt.export_id != body["exportId"] or receipt.snap != self.snap):
+                        raise Conflict("Hãy chọn bản xuất mới nhất của phiên hiện tại.")
+                    self.measurement = None
+                    self.worker = threading.Thread(target=self.run_measure, args=(receipt,),
+                                                   name="stillmix-meter", daemon=False)
+                else:
+                    require_tracks(self.snap.project)
+                    self.worker = threading.Thread(target=self.run_job, args=(op, self.snap, self.receipt),
+                                                   name="stillmix-render", daemon=False)
                 self.job = {"state": "running", "kind": op, "message": ""}
-                self.worker = threading.Thread(target=self.run_job, args=(op, self.snap, self.receipt),
-                                               name="stillmix-render", daemon=False)
                 self.worker.start()
             return {**self.snap.wire(), "inputs": self.store.available(), "job": self.job,
                     "previewUrl": f"http://{self.host}{self.media}" if self.media else None,
-                    "exportPath": self.export, "report": self.report}
+                    "exportPath": self.export, "report": self.report,
+                    "measurementAvailable": self.measurement_available,
+                    "exportId": self.export_receipt.export_id if self.export_receipt else None,
+                    "measurement": self.measurement}
 
     def open_media(self, path):
         with self.lock:
@@ -163,6 +212,7 @@ class Session:
             self.closing.set()
         with self.lock:
             self.discard_preview()
+            self.measurement = None
             worker = self.worker
         if worker and worker is not threading.current_thread():
             worker.join()
@@ -235,7 +285,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "GET" and self.path == "/api/state":
             return self.reply(200, s.api())
         if self.command == "POST" and self.path in (
-                "/api/mix", "/api/preview", "/api/export", "/api/import", "/api/import-batch", "/api/remove"):
+                "/api/mix", "/api/preview", "/api/export", "/api/measure",
+                "/api/import", "/api/import-batch", "/api/remove"):
             if (self.headers.get_content_type() != "application/json"
                     or self.headers.get("Transfer-Encoding") is not None
                     or len(self.headers.get_all("Content-Length", [])) != 1):
