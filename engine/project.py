@@ -43,7 +43,7 @@ def path_parts(file):
 
 def validate_project(project):
     """Check structure and ranges; opening the WAV sources belongs to render()."""
-    allowed = {"name", "bpm", "bars", "masterDb", "tracks"}
+    allowed = {"name", "bpm", "bars", "masterDb", "masterComp", "tracks"}
     if not isinstance(project, dict) or project.keys() - allowed:
         raise ValueError("expected a project object with supported fields")
     tracks = project.get("tracks")
@@ -56,6 +56,8 @@ def validate_project(project):
         "masterDb": _in_range(project.get("masterDb", -3), "masterDb", -60, 12),
         "tracks": [],
     }
+    if _flag(project.get("masterComp", False), "masterComp"):
+        result["masterComp"] = True  # Retain the legacy shape when bypassed.
     ids = {"master"}  # Reserved for the service/API master fader.
     for source in tracks:
         fields = {"id", "name", "instrument", "gainDb", "pan", "mute", "solo",

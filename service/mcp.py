@@ -25,6 +25,9 @@ def mixer_schema():
         else:
             props[key] = {"type": "integer" if key in INTEGER_PARAMS else "number",
                           "minimum": bounds[0], "maximum": bounds[1]}
+    props["masterComp"]["description"] = (
+        "Master only: enable or disable dynamic compression of the stereo mix. "
+        "Absent means off. This is not a true-peak limiter.")
     props["bars"]["description"] = (
         "Master only: arrangement length in four-beat bars. Shortening the mix "
         "does not move WAV stems; placements beyond the new end are silent.")
@@ -57,7 +60,7 @@ def catalog(allow_edits, allow_render):
             "Save one approved adjustment. Tracks: gainDb, pan, mute, solo, lowDb, highDb, send. "
             "WAVs support timeline startFrame, fades (fadeInFrames, fadeOutFrames) and source "
             "[trimInFrame, trimOutFrame), all at 48000 frames/s. Absent frame controls mean 0. "
-            "For trackId master use only masterDb, bars or bpm. Refresh on conflict.",
+            "For trackId master use only masterDb, masterComp, bars or bpm. Refresh on conflict.",
             {"revision": revision, "trackId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
              "changes": mixer_schema()})
     if allow_render:
@@ -127,7 +130,7 @@ class Server:
             client = params["protocolVersion"]
             self.version = client if client in VERSIONS else VERSIONS[0]
             result = {"protocolVersion": self.version, "capabilities": {"tools": {"listChanged": False}},
-                      "serverInfo": {"name": "stillmix", "version": "0.1.14"}}
+                      "serverInfo": {"name": "stillmix", "version": "0.1.15"}}
         elif not self.ready:
             return rpc_error(ident, -32002, "Initialize first")
         elif method == "tools/list":

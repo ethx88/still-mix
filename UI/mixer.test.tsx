@@ -970,3 +970,79 @@ test("wave zoom failure leaves the overview seekable and an external revision cl
   expect(app.shows("id:wave-250")).toBe(false);
   expect(app.audio().at(-1)?.command).toBe("close");
 });
+
+test("master compression: legacy off, strict boolean on/off and history preserve canonical omissions",async()=>{
+  const data=state() as ReturnType<typeof state>&{project:{masterComp?:boolean}};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":q=>{
+      const {changes}=JSON.parse(q.body!);
+      if(changes.masterComp===true) data.project.masterComp=true;
+      else delete data.project.masterComp;
+      data.revision++;
+      return {body:data,delay:60};
+    }
+  }});
+  await app.waitFor("Nén nhẹ · Tắt");
+  expect(app.accessibility("id:master-comp")?.selected).toBe(false);
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.layout("id:master-comp")?.clipped).toBe(false);
+  const commits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const set=async(id:string,revision:number,on:boolean)=>{
+    await app.press("id:"+id);
+    await app.waitUntil(()=>app.shows("Chưa có bản nghe thử cho r"+(revision+1)) && app.enabled("id:master-comp"));
+    expect(commits().at(-1)).toEqual({revision,trackId:"master",changes:{masterComp:on}});
+    expect(app.accessibility("id:master-comp")?.selected).toBe(on);
+    expect(app.texts()).toContain(on?"Nén nhẹ · Bật":"Nén nhẹ · Tắt");
+    expect(app.shows("id:master-comp-reduction")).toBe(false);
+  };
+  await set("master-comp",7,true);
+  await set("undo",8,false);
+  expect(app.enabled("id:undo")).toBe(false);
+  await set("redo",9,true);
+  await set("master-comp",10,false);
+  await set("undo",11,true);
+  await set("redo",12,false);
+  expect(commits().length).toBe(6);
+});
+
+test("master compression: compact measured peak compression is separate from uniform reduction",async()=>{
+  const data=state();
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":{body:{...data,project:{...data.project,masterComp:true},exportPath:"Exports/mix.wav",
+      report:{...waveReport,masterCompReductionDb:3.25,reductionDb:1.7}}}
+  }});
+  await app.waitFor("Nén nhẹ · Bật");
+  expect(app.texts()).toContain("Nén tối đa 3.3 dB");
+  expect(app.texts()).toContain("Giảm đều 1.7 dB");
+  for(const id of ["nav-tasks","master-sample-peak","master","master-comp","master-comp-reduction"]) {
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  }
+  await app.press("id:nav-output");
+  expect(app.texts()).toContain("Nén nhẹ · Mức giảm tối đa: 3.3 dB");
+  expect(app.texts()).toContain("Giảm đều toàn bản phối: 1.7 dB");
+  for(const id of ["sample-peaks","sample-compression","sample-reduction","peak-guidance"]) {
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  }
+});
+
+test("master compression: hide invalid, absent or disabled measurements, show a measured zero",async()=>{
+  const data=state();
+  let value:unknown=0, enabled=true;
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>({body:{...data,project:{...data.project,masterComp:enabled},
+      report:{...waveReport,masterCompReductionDb:value}}})
+  }});
+  await app.waitFor("Nén tối đa 0.0 dB");
+  await app.press("id:nav-output");
+  expect(app.texts()).toContain("Nén nhẹ · Mức giảm tối đa: 0.0 dB");
+  for(value of [undefined,-1,null,"1.5",true,2.5]) {
+    if(value===2.5) enabled=false;
+    data.revision++;
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+    expect(app.shows("id:master-comp-reduction")).toBe(false);
+    expect(app.shows("id:sample-compression")).toBe(false);
+    expect(app.shows("id:sample-reduction")).toBe(true);
+  }
+});

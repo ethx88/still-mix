@@ -1,4 +1,4 @@
-"""Offline stereo mix. Constant gain protection preserves within-song dynamics."""
+"""Offline stereo mix. Optional master compression precedes constant peak protection."""
 from array import array
 from contextlib import ExitStack
 import math
@@ -9,6 +9,7 @@ import tempfile
 import wave
 
 from . import pcm, resample, storage, synth
+from ._master_comp import MasterCompressor
 from .project import RATE, require_tracks, validate_project
 
 _CHUNK = 8192
@@ -278,7 +279,7 @@ def _prepare(project, frames, stack, asset_root, cancel=None):
         }
 
 
-def _mix(channels, frames, spool, master, cancel=None):
+def _mix(channels, frames, spool, master, cancel=None, compressor=None):
     room = _Room() if any(ch.send and ch.sources is not None for ch in channels) else None
     peak, overloaded = 0., 0
     for first in range(0, frames, _CHUNK):
@@ -292,6 +293,9 @@ def _mix(channels, frames, spool, master, cancel=None):
             channel.add(left, right, aux)
         if room:
             room.apply(left, right, aux)
+        if compressor is not None:
+            _check_cancel(cancel)
+            compressor.apply(left, right, master)
         block = array("d", [0.]) * (2*n)
         block[::2] = array("d", left)
         block[1::2] = array("d", right)
@@ -357,12 +361,13 @@ def render(project, output, *, asset_root=None, cancel=None):
         raise FileExistsError("output already exists")
     frames = round(RATE * 240 * project["bars"] / project["bpm"])
     master = 10 ** (project["masterDb"] / 20)
+    compressor = MasterCompressor() if project.get("masterComp") else None
     scratch = storage.check_render_space(target.parent, frames)
     with ExitStack() as stack:
         channels, tracks = zip(*_prepare(project, frames, stack, asset_root, cancel))
         _check_cancel(cancel)
         spool = stack.enter_context(tempfile.TemporaryFile(dir=scratch))
-        peak, overloaded = _mix(channels, frames, spool, master, cancel)
+        peak, overloaded = _mix(channels, frames, spool, master, cancel, compressor)
         _check_cancel(cancel)
         protection = min(1., _CEILING / peak) if peak else 1.
         for track, channel in zip(tracks, channels):
@@ -376,7 +381,7 @@ def render(project, output, *, asset_root=None, cancel=None):
             os.fsync(tmp.fileno())
             _check_cancel(cancel)
             os.link(tmp.name, target)
-    return {
+    report = {
         "sampleRate": RATE, "channels": 2, "bits": 24,
         "frames": frames, "duration": frames / RATE,
         "prePeakDb": _db(peak), "peakDb": _db(max(peaks)),
@@ -384,3 +389,6 @@ def render(project, output, *, asset_root=None, cancel=None):
         "reductionDb": max(0., -_db(protection)),
         "peaks": [round(x, 8) for x in peaks], "tracks": list(tracks),
     }
+    if compressor is not None:
+        report["masterCompReductionDb"] = round(compressor.max_reduction, 5)
+    return report

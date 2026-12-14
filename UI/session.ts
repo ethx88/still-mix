@@ -8,11 +8,11 @@ export type Track = {
   mute:boolean; solo:boolean; lowDb:number; highDb:number; send:number; file?:string; startFrame?:number;
   fadeInFrames?:number; fadeOutFrames?:number; trimInFrame?:number; trimOutFrame?:number;
 };
-export type Project = { name:string; bpm:number; bars:number; masterDb:number; tracks:Track[] };
+export type Project = { name:string; bpm:number; bars:number; masterDb:number; masterComp?:boolean; tracks:Track[] };
 type TrimDraft = {baseIn:number; baseOut:number; inText?:string; outText?:string};
 type Report = {
   frames:number; duration:number; sampleRate:number; channels:number; bits:number;
-  peakDb:number|null; peaks:number[]; overSamples:number; clippedSamples:number; reductionDb:number;
+  peakDb:number|null; peaks:number[]; overSamples:number; clippedSamples:number; reductionDb:number; masterCompReductionDb?:number;
   tracks:{id:string; peakDb:number|null; sourceSampleRate?:number; convertedFrames?:number}[];
 };
 type State = {

@@ -19,7 +19,11 @@ function read(project:Project,trackId:string,keys:string[]):Patch|null {
   const values:Patch={};
   for(const key of keys) {
     const value=(target as Record<string,unknown>)[key];
-    if(value===undefined && optional.has(key)) values[key]=0;
+    if(trackId==="master" && key==="masterComp") {
+      // Legacy sessions and canonical 'off' snapshots both omit this key.
+      if(value!==undefined && typeof value!=="boolean") return null;
+      values[key]=value===true;
+    } else if(value===undefined && optional.has(key)) values[key]=0;
     else if(typeof value==="number" || typeof value==="boolean") values[key]=value;
     else return null;
   }
