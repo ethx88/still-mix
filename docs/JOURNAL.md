@@ -106,3 +106,8 @@
 - Kéo ngang thân clip WAV hoặc mốc vào khi chưa có thông tin độ dài. Khi giữ chuột chỉ hiện vị trí dự kiến; thả hợp lệ mới lưu một lần nên một lần Hoàn tác đưa clip về mốc cũ. Thao tác hủy hoặc không đổi vị trí không ghi. Không sửa WAV, phần cắt hay fade, không kéo synth/sang kênh khác.
 - Bám phách mặc định tắt. Khi bật, tính mốc theo BPM/số ô và đồng hồ 48 kHz, không cộng dồn sai số. Hủy kéo nếu dự án, chiều rộng, bảng chỉnh hoặc khóa phiên đổi giữa thao tác.
 - Luồng Linux qua NSH và dịch vụ thật: kéo WAV đã cắt còn 100 ms tới 0,625 giây bằng đúng một lần sửa; Hoàn tác trở về 0, làm lại về đúng 0,625 giây và lần dựng vẫn giữ 100 ms. Chưa thử macOS.
+
+## 14/12/2026 · 0.1.21, cắt đầu và cuối clip WAV trên timeline
+- Khi đã dựng/xuất và có độ dài clip xác minh, chọn clip có đủ chỗ để hiện tay nắm mép. Mép phải chỉ xuất hiện ở cuối clip thật, không lấy mép giới hạn của bài làm mép cắt. Giữ tối thiểu một mẫu; giữ nút cắt trong bảng chỉnh cho clip quá ngắn hoặc chưa có độ dài.
+- Kéo mép trái cập nhật vị trí và mốc cắt cùng một lần để phần giữ lại không bị dời; kéo mép phải không đổi điểm vào. Cả hai có thể bám phách, một lần thả hợp lệ tương ứng một lần hoàn tác. Không đổi WAV gốc. Kiểm trạng thái trước khi lưu; nếu thông tin đã đổi hoặc thao tác bị hủy thì không ghi.
+- Luồng HTTP thật trên Linux: với WAV 44,1/96 kHz, xung giữa vẫn ở đúng mẫu trên timeline sau cắt hai mép, và phục hồi cài đặt cũ cho WAV khớp từng byte. NSH thử kéo tay nắm cùng Hoàn tác/Làm lại. Chưa thử trên macOS.

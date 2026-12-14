@@ -1,9 +1,10 @@
-import { Canvas, Scroll, Text, View, computed, signal, type CanvasRenderingContext2D as Context } from "nsh";
+import { Canvas, Scroll, Text, View, computed, signal, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
 import { Button } from "nsh/base";
 import { Action, Fader, Mark, accent, db, edge, faint, focus, green, ink, label,
   mono, panText, row, soft, time, tint } from "./controls";
 import { arrangeSeek, barFrame, clipSpan, score } from "./arrangement-geometry";
 import { ghostCount } from "./drag-geometry";
+import { handleWidth } from "./trim-geometry";
 import { clipDrag } from "./clip-drag";
 import { ClipWarning } from "./clip-warning";
 import type { Project, Session, Track } from "./session";
@@ -76,6 +77,18 @@ function Ruler(p:{m:Session;add:()=>void;snap:boolean;toggleSnap:()=>void}) {
   </View>;
 }
 
+// Grips stay mounted during the gesture so the original touch target can
+// deliver release/cancel to the lane. A local ghost draws in their place.
+function Handle(p:{id:string;name:string;left:number;right?:boolean;moving:boolean;down:(e:Touch)=>void}) {
+  return <View testID={"edge-"+(p.right?"right-":"left-")+p.id}
+    accessibilityLabel={(p.right?"Mép phải ":"Mép trái ")+p.name} role="image"
+    onTouchStart={e=>p.down(e)}
+    style={{position:"absolute",cursor:"ew-resize",opacity:p.moving?0:1,left:p.left,top:5,bottom:5,width:handleWidth,
+      alignItems:"center",justifyContent:"center",backgroundColor:"#ffebf342"}}>
+    <View style={{pointerEvents:"none",width:4,height:24,borderRadius:2,backgroundColor:ink}}/>
+  </View>;
+}
+
 function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)=>void;
   snap:boolean;panel:boolean;layout:number}) {
   const m=p.m, t=()=>p.t, project=()=>m.project()!;
@@ -86,6 +99,11 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
   const span=computed(()=>clipSpan(project(),t(),m.currentBounce()?m.report():null));
   const drag=clipDrag(m,t,span,()=>p.snap,()=>p.layout,()=>p.panel);
   const ghost=()=>drag.frame()??0;
+  const ghostText=()=>{
+    const r=drag.cut();
+    return !r?"Vào "+seconds(ghost()):drag.side()==="left"?"Mép trái · "+seconds(r.startFrame):
+      "Mép phải · "+seconds(r.startFrame+r.count);
+  };
   // NSH state snapshots replace the whole project even when only one fader
   // changed. Keep at most one immutable set of synth onsets per visible lane.
   let key="",last:ReturnType<typeof score>=[];
@@ -135,10 +153,10 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
       onPress={e=>{if(drag.canClick(e.clickCount)) choose();}} focusVisibleStyle={focus}
       onLayout={e=>drag.size(e.bounds.size.width,e.bounds.size.height)}
       onTouchStart={drag.down} onTouchMove={drag.move} onTouchEnd={drag.up} onTouchCancel={drag.cancel}
-      onMouseMove={e=>drag.hover(e.position.x,e.position.y)} onMouseLeave={()=>drag.over.set(false)}
+      onMouseMove={e=>drag.hover(e.position.x,e.position.y)} onMouseLeave={()=>drag.over.set(null)}
       accessibilityLabel={t().name+". "+info()+(active()?".":". Đang tắt.")}
-      accessibilityHint={wav()?"Kéo ngang để đổi thời điểm vào hoặc nhấn để chỉnh kênh.":"Nhấn để chỉnh kênh."}
-      style={{flex:1,cursor:drag.frame()!==null?"grabbing":drag.over()?"grab":"pointer"}}
+      accessibilityHint={drag.handles()?"Kéo tay nắm để cắt, kéo thân WAV để đổi vị trí. Có thể nhập mốc trong Cắt clip.":wav()?"Kéo ngang để đổi thời điểm vào hoặc nhấn để chỉnh kênh.":"Nhấn để chỉnh kênh."}
+      style={{flex:1,cursor:drag.cursor()}}
       hoverStyle={{backgroundColor:"#ffffff09"}}>
       <Canvas style={{...fill,pointerEvents:"none",opacity:drag.frame()!==null ? .35 : active()?1:.4}} draw={(c,s)=>{
         const w=s.width, h=s.height, r=span(), fg=color(), left=w*r.start/r.total;
@@ -186,20 +204,29 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
         c.strokeStyle=fg+(selected()?"ff":"99"); c.lineWidth=1;
         c.strokeRect(left+.5,top+.5,width-1,area-1); c.restore();
       }}/>
+      <If when={!!drag.handles()}>
+        <Handle id={t().id} name={t().name} left={drag.handles()!.left}
+          moving={drag.frame()!==null} down={e=>drag.grip(e,"left")}/>
+        <If when={drag.handles()!.right!==null}>
+          <Handle id={t().id} name={t().name} right left={drag.handles()!.right!-handleWidth}
+            moving={drag.frame()!==null} down={e=>drag.grip(e,"right")}/>
+        </If>
+      </If>
       <If when={drag.frame()!==null}>
         <Canvas style={{...fill,pointerEvents:"none"}} draw={(c,s)=>{
-          const start=ghost(), length=ghostCount(project(),t(),m.currentBounce()?m.report():null,start);
+          const start=ghost(), length=drag.cut()?.count??ghostCount(project(),t(),m.currentBounce()?m.report():null,start);
           const x=Math.min(s.width-1,Math.floor(s.width*start/span().total));
           const w=s.width*(length??0)/span().total;
           if(w>=1) {
             c.fillStyle="#e790be45"; c.fillRect(x,5,w,s.height-10);
             c.strokeStyle=tint("wav"); c.strokeRect(x+.5,5.5,w-1,s.height-11);
           }
-          c.fillStyle=ink; c.fillRect(x,3,1,s.height-6);
+          const edge=drag.side()==="right"?Math.min(s.width-1,x+w):x;
+          c.fillStyle=ink; c.fillRect(edge,3,1,s.height-6);
         }}/>
         <Text testID={"ghost-"+t().id} style={{position:"absolute",left:10,top:10,pointerEvents:"none",
           ...mono,color:ink,backgroundColor:"#311e30",paddingHorizontal:8,paddingVertical:4,borderRadius:4}}>
-          {"Vào "+seconds(ghost())+(p.snap?"  ·  Bám phách":"  ·  Tự do")}
+          {ghostText()+(p.snap?"  ·  Bám phách":"  ·  Tự do")}
         </Text>
       </If>
     </View>
@@ -298,7 +325,7 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
           <Text style={{fontSize:11,color:soft,width:header-13}}>M · Tắt tiếng      S · Solo</Text>
           <Text style={{fontSize:11,color:soft,flex:1,numberOfLines:1}}>
             {(m.preview()?"Nhấn thước để tua. ":"")+(m.tracks().some(t=>t.instrument==="wav")?
-              "Kéo ngang clip hoặc vạch vào WAV để đổi vị trí.":"Dấu trên kênh Synth là thời điểm bắt đầu nốt.")}
+              "Kéo thân WAV để di chuyển, kéo tay nắm để cắt.":"Dấu trên kênh Synth là thời điểm bắt đầu nốt.")}
           </Text>
         </View>
       </Scroll>

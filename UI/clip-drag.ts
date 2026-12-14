@@ -1,12 +1,14 @@
-import { cleanup, effect, signal, type GestureResponderEvent as Touch } from "nsh";
+import { cleanup, computed, effect, signal, type GestureResponderEvent as Touch } from "nsh";
 import { dragFrame, dragIntent, dragStart } from "./drag-geometry";
+import { handleWidth, trimHandles, trimHit, trimMove, type Geometry, type TrimMove, type TrimSide } from "./trim-geometry";
 import type { clipSpan } from "./arrangement-geometry";
 import type { Session, Track } from "./session";
 
 type Capture={
-  id:string;pointer:number;x:number;y:number;start:number;snap:boolean;
+  id:string;pointer:number;x:number;y:number;laneY:number;start:number;snap:boolean;
   width:number;height:number;layout:number;panel:boolean;revision:number;
   bars:number;bpm:number;track:Track;selected:string;
+  edge:{bounds:Geometry;side:TrimSide}|null;
 };
 
 // A pointer gesture never modifies a draft, a player or a render report.
@@ -14,19 +16,27 @@ type Capture={
 export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof clipSpan>,
   snap:()=>boolean,layout:()=>number,panel:()=>boolean) {
   let width=0,height=0,suppressClick=false,disposed=false;
-  const held=signal<Capture|null>(null), frame=signal<number|null>(null), over=signal(false);
+  const held=signal<Capture|null>(null), frame=signal<number|null>(null);
+  const over=signal<TrimSide|"body"|null>(null), cut=signal<TrimMove|null>(null), laneWidth=signal(0);
+  const handles=computed(()=>{
+    const t=track();
+    if(t.instrument!=="wav" || m.current()?.id!==t.id || !m.trimEpoch() || m.trimDraft(t.id)) return null;
+    return trimHandles(m.project()!,t,m.report(),laneWidth());
+  });
+  const side=()=>held()?.edge?.side;
   const enabled=()=>!disposed && !m.locked() && !m.starting() && track().instrument==="wav";
   function hit(x:number,y:number) {
     return enabled() && y>=5 && y<height-5 && dragStart(span(),x,width);
   }
-  function fresh(g:Capture) {
+  function fresh(g:Capture,refreshed=false) {
     return enabled() && m.state()?.revision===g.revision && m.project()?.bars===g.bars &&
-      m.project()?.bpm===g.bpm && m.selected()===g.selected && track()===g.track &&
+      m.project()?.bpm===g.bpm && m.selected()===g.selected && (refreshed || track()===g.track) &&
+      (!g.edge || !!handles()) &&
       track().id===g.id && (track().startFrame??0)===g.start && layout()===g.layout &&
       width===g.width && height===g.height && panel()===g.panel && snap()===g.snap;
   }
   function clear() {
-    held.set(null); frame.set(null); over.set(false);
+    held.set(null); frame.set(null); cut.set(null); over.set(null);
   }
   function cancel() {
     if(held()) suppressClick=true;
@@ -41,16 +51,38 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
   cleanup(()=>{ disposed=true; });
   function size(w:number,h:number) {
     if(width!==w || height!==h) cancel();
-    width=w; height=h;
+    width=w; height=h; laneWidth.set(w);
   }
-  function down(e:Touch) {
+  function down(e:Touch,grip?:TrimSide) {
     if(held() || e.touches.length>1) return cancel();
     suppressClick=false;
-    if(e.barrel || e.eraser || !hit(e.locationX,e.locationY)) return;
+    // A touch is relative to its original native target, including when
+    // bubbled. An explicit child grip is already a verified in-lane hit.
+    const bounds=handles(), laneY=e.locationY+(grip?5:0);
+    const x=grip==="left" && bounds?bounds.left+handleWidth/2:
+      grip==="right" && bounds?.right!=null?bounds.right-handleWidth/2:e.locationX;
+    const side=trimHit(bounds,x);
+    if((grip && side!==grip) || e.barrel || e.eraser || !hit(x,laneY)) return;
     const t=track(), project=m.project()!;
-    held.set({id:t.id,track:t,start:t.startFrame??0,x:e.pageX,y:e.pageY,pointer:e.identifier,
+    held.set({id:t.id,track:t,start:t.startFrame??0,x:e.pageX,y:e.pageY,laneY,pointer:e.identifier,
       width,height,layout:layout(),panel:panel(),revision:m.state()!.revision,bars:project.bars,bpm:project.bpm,
-      selected:m.selected(),snap:snap()});
+      selected:m.selected(),snap:snap(),edge:bounds && side?{bounds,side}:null});
+  }
+  async function saveTrim(g:Capture,result:TrimMove) {
+    // A WAV can be replaced without a project revision. The existing GET
+    // revokes the bounce if the bridge sees different assets. It is not an
+    // atomic asset condition on the later POST; the service validates cuts.
+    const before=m.state()!;
+    if(!await m.run("state") || disposed) return;
+    const after=m.state()!;
+    if(!fresh(g,true) || before.previewUrl!==after.previewUrl || before.exportId!==after.exportId ||
+       before.exportPath!==after.exportPath || JSON.stringify(before.project)!==JSON.stringify(after.project) ||
+       JSON.stringify(before.report)!==JSON.stringify(after.report)) {
+      if(!m.problem()) m.problem.set("Bản dựng hoặc vùng chọn đã thay đổi. Dựng thử lại trước khi cắt.");
+      return;
+    }
+    const {startFrame,trimInFrame,trimOutFrame}=result;
+    void m.mix(g.id,g.edge!.side==="left"?{startFrame,trimInFrame,trimOutFrame}:{trimInFrame,trimOutFrame});
   }
   function update(e:Touch,ending=false) {
     const g=held();
@@ -59,22 +91,35 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
     const dx=e.pageX-g.x, dy=e.pageY-g.y;
     if(!Number.isFinite(dx) || !Number.isFinite(dy)) return cancel();
     const intent=dragIntent(dx,dy);
-    if(intent==="cancel" || e.locationY<0 || e.locationY>=height) return cancel();
+    if(intent==="cancel" || g.laneY+dy<0 || g.laneY+dy>=height) return cancel();
     if(intent==="drag") {
       suppressClick=true;
-      frame.set(dragFrame(m.project()!,g.start,dx,g.width,g.snap));
+      if(g.edge) {
+        const change=trimMove(g.edge.bounds,g.edge.side,dx,g.snap);
+        cut.set(change);
+        frame.set(change?.startFrame??null);
+      } else frame.set(dragFrame(m.project()!,g.start,dx,g.width,g.snap));
     } else if(frame()!==null) {
       // Returning to the click tolerance restores the exact original sample,
       // even when the start was off-grid and snap is on.
-      frame.set(g.start);
+      cut.set(null); frame.set(g.edge?null:g.start);
     }
     if(!ending) return;
-    const startFrame=frame();
+    const startFrame=frame(), trim=cut();
     clear();
-    if(startFrame===null || startFrame===g.start || !fresh(g)) return;
+    if(startFrame===null || !fresh(g)) return;
+    if(g.edge) {
+      if(trim) void saveTrim(g,trim);
+      return;
+    }
+    if(startFrame===g.start) return;
     m.selected.set(g.id); // Do not open a collapsed panel or change the scale.
     void m.mix(g.id,{startFrame});
   }
-  return {frame,over,size,down,cancel,move:(e:Touch)=>update(e),up:(e:Touch)=>update(e,true),
-    hover:(x:number,y:number)=>over.set(hit(x,y)),canClick:(count:number)=>!count || !suppressClick};
+  const cursor=()=>side() || over()==="left" || over()==="right"?"ew-resize":
+    frame()!==null?"grabbing":over()?"grab":"pointer";
+  return {frame,over,handles,cut,side,cursor,size,down,cancel,
+    grip:(e:Touch,side:TrimSide)=>{e.stopPropagation();down(e,side);},
+    move:(e:Touch)=>update(e),up:(e:Touch)=>update(e,true),
+    hover:(x:number,y:number)=>over.set(hit(x,y)?trimHit(handles(),x)??"body":null),canClick:(count:number)=>!count || !suppressClick};
 }

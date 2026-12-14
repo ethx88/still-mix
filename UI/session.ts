@@ -95,6 +95,8 @@ export function session() {
     return !offline() && (!running() || measuring()) &&
       (zoom.available() || !!currentExportId() || (!!s?.exportPath && s.exportId===undefined));
   };
+  // Visible legacy output paths are not stable identities for source edits.
+  const trimEpoch=()=>!locked() && !starting() && !!report() && (zoom.available() || !!currentExportId());
   const measurement=()=>{
     const id=measureId(), s=state();
     if(!id || !s || measuring() || (running() && s.job.kind==="export") ||
@@ -250,7 +252,7 @@ export function session() {
   }
   cleanup(()=>{ disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
-  return {state,project,tracks,zoom,currentBounce,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
+  return {state,project,tracks,zoom,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
     running,measureId,measuring,measurement,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;
