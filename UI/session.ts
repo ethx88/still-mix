@@ -22,6 +22,7 @@ export type Report = {
     placedFrames?:number; paddedFrames?:number}[];
 };
 export type SourcePeaks = {id:string;frames:number;bins:number[]};
+export type BarSpan={fromBar:number;throughBar:number;revision:number;previewId:string;bars:number;bpm:number};
 type RangeRequest={previewId:string;startFrame:number;endFrame:number};
 type State = {
   revision:number; project:Project; inputs:string[];
@@ -163,8 +164,18 @@ export function session() {
     if(!otherId && s.sourcePeaks?.id===id) return s.sourcePeaks;
     return rangeReady()?summaries.get(id)??null:null;
   };
-  const rangeTarget=(v:TimeView)=>{
-    if(!rangeReady() || !rangeOwner || v.total!==report()?.frames ||
+  const rangeTarget=(v:TimeView|BarSpan)=>{
+    if(!rangeReady() || !rangeOwner) return null;
+    if("fromBar" in v) {
+      // Bar numbers are one-based and inclusive. Compute both absolute
+      // boundaries independently; never multiply a rounded bar duration.
+      const p=project()!, a=v.fromBar, b=v.throughBar;
+      if(v.previewId!==rangeOwner.id || v.revision!==rangeOwner.revision || v.bars!==p.bars || v.bpm!==p.bpm ||
+         !Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a<1 || b<a || b>p.bars ||
+         (a===1 && b===p.bars)) return null;
+      return {previewId:rangeOwner.id,startFrame:barFrame(p,a-1),endFrame:barFrame(p,b)};
+    }
+    if(v.total!==report()?.frames ||
        !Number.isSafeInteger(v.first) || !Number.isSafeInteger(v.end) ||
        v.first<0 || v.end>v.total || v.first>=v.end || v.end-v.first!==v.count ||
        v.count>=v.total || v.scale<=1 || Math.round(v.total/v.scale)!==v.count) return null;
@@ -336,7 +347,7 @@ export function session() {
   async function run(path:string, params:object={}, command?:MixCommand) {
     if(pending() || disposed || (path!=="state" && locked())) return false;
     if((path==="preview" || path==="export") && !canRender()) return false;
-    const slice=path==="export-range"?rangeTarget(params as TimeView):null;
+    const slice=path==="export-range"?rangeTarget(params as TimeView|BarSpan):null;
     if(path==="export-range" && (!slice || starting() || peaksBusy())) return false;
     const revision=state()?.revision;
     const exportId=path==="measure"?measureId():null;
@@ -434,6 +445,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

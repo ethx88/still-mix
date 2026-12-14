@@ -1,4 +1,4 @@
-# Stillmix 0.1.32 · bản thử NSH
+# Stillmix 0.1.33 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -32,6 +32,10 @@ Sau khi dựng thử hoặc xuất, clip WAV được chọn có thể hiện đ
 Bấm **Vừa clip** để phóng quanh clip WAV đã biết độ dài, hoặc **Mốc WAV** để tới vị trí đã đặt của clip. Có thể thu/phóng, dịch nửa khung, nhấn tổng quan để tới một mốc, hoặc bấm **Cả bài** để trở về. Cách nhìn mới không dời clip, không thay bản phối. Tay nắm chỉ hiện ở mép cắt thật, không ở mép nhìn.
 
 Khi chuyển giữa **Dòng thời gian** và **Bàn mix** trong cùng phiên, vùng đang phóng được giữ nguyên. Nếu đổi BPM hoặc số ô, Dòng thời gian trở về toàn bài. Đổi màn hình không tự dựng lại, tua hoặc ghi dự án.
+
+## Xuất đoạn theo ô nhịp
+
+Sau **Dựng thử**, mở **Bản xuất → Xuất theo ô nhịp**. Nhập **Từ ô** và **Đến hết ô**, xem lại mốc giờ và mẫu rồi bấm **Xuất đoạn · mọi kênh**. Ví dụ, từ ô 2 đến hết ô 4 ở 96 BPM sẽ lấy từ 2,5 đến 10 giây, dài 7,5 giây. Không cần phóng dòng thời gian. Nếu muốn lấy đúng một ô, nhập cùng số ở hai ô nhập. Để lấy cả bài, dùng **Xuất WAV**.
 
 ## Xuất đoạn đang xem
 

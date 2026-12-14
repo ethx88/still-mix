@@ -271,3 +271,127 @@ test("confirmed range rejection never reports uncertain publication or raw serve
   for(const status of [400,401,403,404,413])
     await submitRange({status,body:{error:"RAW_DETAIL"}},denied);
 });
+
+const from="id:excerpt-from", through="id:excerpt-through", barButton="id:excerpt-export", panel="id:excerpt-open";
+const four={...state,project:{...project,bpm:96,bars:4,tracks:[bass]},
+  report:{...report,frames:480000,duration:10,tracks:[{id:"bass",active:true,peakDb:-13}]}};
+const threeBars={previewId,startFrame:120000,endFrame:480000};
+const excerpt={...threeBars,path:"/Test/Exports/Bars.wav"};
+const barDone={...four,job:job("done"),rangeExport:excerpt};
+
+test("bars 2 through 4 at 96 BPM: non-zoom interval, compact, one explicit export, master and its meter untouched",async()=>{
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":{body:four},"POST */api/export-range":{body:barDone,delay:280}
+  }});
+  await app.waitFor("id:zoom-in");
+  expect(app.shows("1×")).toBe(true);
+  await app.press("id:nav-output");
+  expect(app.shows(barButton)).toBe(false);
+  await app.press(panel);
+  expect(app.enabled(barButton)).toBe(false);
+  await app.type(from,"2");
+  expect(app.enabled(barButton)).toBe(false);
+  await app.type(through,"4");
+  const label="00:02,500 – 00:10,000 · Mẫu [120000, 480000)";
+  expect(app.shows(label)).toBe(true);
+  expect(app.enabled(barButton)).toBe(true);
+  expect(app.accessibility(barButton)?.label).toContain("Mẫu [120000, 480000)");
+  for(const [width,height] of [[1440,960],[1024,660]]) {
+    await app.setViewport(width,height);
+    for(const id of [panel,from,through,"id:excerpt-info",barButton,"id:measure-lufs","id:measure-truepeak"]) {
+      const r=app.layout(id)!;
+      expect(r.clipped).toBe(false);
+      expect(r.x>=0 && r.y>=0 && r.x+r.width<width && r.y+r.height<=height).toBe(true);
+    }
+    const endField=app.layout(through)!;
+    expect(endField.x+endField.width<=app.layout(barButton)!.x).toBe(true);
+  }
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  await app.press(barButton);
+  expect(app.enabled(barButton)).toBe(false);
+  expect(app.enabled("id:export")).toBe(false);
+  await app.waitFor(saved);
+  await app.waitUntil(()=>app.enabled(barButton));
+  await app.clear(from);
+  await app.type(from,"3");
+  expect(app.shows("00:05,000 – 00:10,000 · Mẫu [240000, 480000)")).toBe(true);
+  expect(app.shows(label)).toBe(true);
+  expect(app.shows(master)).toBe(true);
+  expect(app.shows(excerpt.path)).toBe(true);
+  expect(app.shows("Độ lớn tích hợp: -16.0 LUFS")).toBe(true);
+  expect(app.shows("True peak ước tính: -1.3 dBTP")).toBe(true);
+  expect(app.audio()).toEqual([]);
+  const writes=app.requests().filter(q=>q.method==="POST");
+  expect(writes.map(q=>JSON.parse(q.body!))).toEqual([{revision:7,...threeBars}]);
+  expect(writes[0].url.endsWith("/api/export-range")).toBe(true);
+});
+
+test("bar input rejects empty, out of range, reversed, fractional and full song; single bar in a longer project is valid",async()=>{
+  const app=await open("./main.tsx",{...small,network:{"GET */api/state":{body:four}}});
+  await app.waitFor("id:zoom-in");
+  await app.press("id:nav-output");
+  await app.press(panel);
+  for(const [a,b] of [["0","2"],["3","2"],["1.5","3"],["4","5"],["1","-2"],[" 2","3"],["12","1"],["1","4"]]) {
+    await app.clear(from);
+    await app.type(from,a);
+    await app.clear(through);
+    await app.type(through,b);
+    expect(app.enabled(barButton)).toBe(false);
+  }
+  expect(app.shows("Để xuất toàn bài, dùng Xuất WAV.")).toBe(true);
+  await app.clear(from);await app.type(from,"4");
+  expect(app.enabled(barButton)).toBe(true);
+  expect(app.shows("00:07,500 – 00:10,000 · Mẫu [360000, 480000)")).toBe(true);
+  await app.clear(through);
+  expect(app.enabled(barButton)).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  expect(app.audio()).toEqual([]);
+});
+
+test("bar 64 at 137 BPM: use absolute 48k boundaries, not 64 repeated rounded durations",async()=>{
+  const last={...state,project:{...project,bpm:137,tracks:[bass]},report:{...four.report,frames:5381606,duration:5381606/48000}};
+  const slice={previewId,startFrame:5297518,endFrame:5381606};
+  const app=await open("./main.tsx",{...small,network:{"GET */api/state":{body:last},
+    "POST */api/export-range":{body:{...last,rangeExport:{...slice,path},job:job("done")}}
+  }});
+  await app.waitFor("id:zoom-in");
+  await app.press("id:nav-output");await app.press(panel);
+  await app.type(from,"64");await app.type(through,"64");
+  expect(app.accessibility(barButton)?.label).toContain("Mẫu [5297518, 5381606)");
+  await app.press(barButton);
+  await app.waitFor(saved);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([{revision:7,...slice}]);
+  expect(app.audio()).toEqual([]);
+});
+
+test("open form tracks generation, revision and grid; stale preview blocked until rebuilt and old draft never silently reused",async()=>{
+  let next:object=four;
+  const app=await open("./main.tsx",{...small,network:{"GET */api/state":()=>({body:next})}});
+  const sync=async(data:object)=>{
+    next=data;
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+  };
+  await app.waitFor("id:zoom-in");
+  await app.press("id:nav-output");await app.press(panel);
+  await app.type(from,"2");await app.type(through,"4");
+  const changed={...four,revision:8,rangePreviewId:"a".repeat(32),
+    previewUrl:url.replace("r7-","r8-"),project:{...four.project,bpm:120,bars:5}};
+  await sync(changed);
+  expect(app.value(from)).toBe("");
+  expect(app.value(through)).toBe("");
+  expect(app.enabled(barButton)).toBe(false);
+  await app.type(from,"2");await app.type(through,"4");
+  expect(app.shows("00:02,000 – 00:08,000 · Mẫu [96000, 384000)")).toBe(true);
+  await sync({...changed,previewUrl:null,rangePreviewId:null,report:null});
+  expect(app.shows(barButton)).toBe(false);
+  expect(app.shows("id:excerpt-unavailable")).toBe(true);
+  await sync({...changed,rangePreviewId:"b".repeat(32)});
+  expect(app.value(from)).toBe("");
+  expect(app.enabled(barButton)).toBe(false);
+  await sync({...changed,rangeExportAvailable:undefined,rangePreviewId:null});
+  expect(app.shows(panel)).toBe(false);
+  expect(app.shows(barButton)).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  expect(app.audio()).toEqual([]);
+});

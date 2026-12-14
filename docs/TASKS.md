@@ -49,4 +49,6 @@
 - [x] 0.1.30: so PCM24 đúng dấu, đầu ra nguyên byte và RAM cho 16 stem; ghi giới hạn resample và macOS.
 - [x] 0.1.31: dựng khối im lặng đúng byte và kiểm lại thông báo xuất đoạn khi nguồn thay đổi.
 - [x] 0.1.32: giữ vùng đang xem khi đổi qua lại giữa Dòng thời gian và Bàn mix, kiểm đồng hồ và tình trạng bản nghe thử.
+- [x] 0.1.33: xuất đoạn WAV theo ô nhịp độc lập với khung phóng, đối chiếu từng byte PCM và xác minh số đo master không đổi.
+- [ ] Trên Mac, kiểm nhập số, Tab, VoiceOver và vùng xuất trong cửa sổ 1024 × 660.
 - [ ] Trên Mac, kiểm chuyển hai màn hình nhiều lần khi đang phát, đo gián đoạn âm thanh nếu có.
