@@ -61,3 +61,4 @@
 - [x] 0.1.39: nghe thử nhanh từ master hợp lệ; kiểm đúng byte, báo cáo, đoạn xuất, hủy và khi nguồn thay đổi.
 - [x] 0.1.40: ghim số và tên kênh trong bảng chỉnh; kiểm cửa sổ tối thiểu 16 kênh, tên trùng và điều hướng bàn phím.
 - [x] 0.1.41: nhãn clip ngắn tự rút gọn theo độ rộng, giữ biên mẫu và cách chọn, kéo, cắt.
+- [x] 0.1.42: đóng gói PCM24 theo khối, đối chiếu đủ mã có dấu, WAV/báo cáo và đo CPU bước mã hóa.

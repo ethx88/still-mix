@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import random
+import struct
 import tempfile
 import wave
 
@@ -309,6 +310,18 @@ def _mix(channels, frames, spool, master, cancel=None, compressor=None):
     return peak, overloaded
 
 
+def _pack24(words):
+    """Pack already-clamped signed PCM24 without looping over each byte plane."""
+    data = bytearray()
+    group = 2048  # Bound the temporary argument list for struct.pack.
+    for first in range(0, len(words), group):
+        part = words[first:first + group]
+        data.extend(struct.pack(f"<{len(part)}i", *part))
+    # Each LE int32 holds the three PCM bytes followed by sign extension.
+    del data[3::4]
+    return data
+
+
 def _encode(spool, dest, frames, gain, cancel=None):
     # Seeded TPDF dither at 24-bit conversion. Preserve exact digital silence,
     # including hard-panned channels and WAV padding.
@@ -342,11 +355,7 @@ def _encode(spool, dest, frames, gain, cancel=None):
                 window = words[offset * 2:end * 2]
                 peaks[k] = max(peaks[k], max(max(window), -min(window)) / _SCALE)
                 offset = end
-            data = bytearray(n * 6)
-            data[0::3] = bytes(v & 255 for v in words)
-            data[1::3] = bytes((v >> 8) & 255 for v in words)
-            data[2::3] = bytes((v >> 16) & 255 for v in words)
-            wav.writeframesraw(data)
+            wav.writeframesraw(_pack24(words))
     return peaks, clipped
 
 
