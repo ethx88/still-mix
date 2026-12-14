@@ -18,7 +18,8 @@ def check(*, build_only):
         raise SystemExit("Native Shell 0.9.x not found on PATH.")
     with tempfile.TemporaryDirectory(prefix="Stillmix-test-") as folder:
         temp = Path(folder)
-        run_stage(nsh, temp / "demo", ("arrangement-geometry.test.tsx", "arrangement.test.tsx", "mixer.test.tsx", "live.test.tsx"),
+        run_stage(nsh, temp / "demo", ("arrangement-geometry.test.tsx", "arrangement.test.tsx", "drag-geometry.test.tsx", "clip-drag.test.tsx",
+                   "mixer.test.tsx", "live.test.tsx"),
                   build_only=build_only)
         if not build_only:
             run_stage(nsh, temp / "empty", ("blank.test.tsx",), new_empty=True)
