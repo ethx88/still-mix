@@ -5,6 +5,7 @@ import { Action, Capsule, Fader, Mark, accent, card, db, edge, focus, green, ink
   label, mono, number, row, soft } from "./controls";
 import { session, type Session } from "./session";
 import { Mixer } from "./mixer";
+import { ClipWarning } from "./clip-warning";
 import { projectDocuments } from "./project-docs";
 
 const pages=[
@@ -231,6 +232,7 @@ function Output(p:{m:Session}) {
           </View>
         </If>
       </If>
+      <ClipWarning m={m}/>
     </View>
     <If when={!!m.report()}>
       <View style={{...card,padding:20,gap:12}}>

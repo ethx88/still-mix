@@ -87,3 +87,8 @@
 - Trong Bản xuất, người dùng bấm đo khi có FFmpeg cục bộ và WAV vừa xuất còn đúng phiên. Không tự quét, không cài phần mềm, không thêm công cụ MCP và không sửa WAV. Khi không có phép đo đáng tin, mục tương ứng hiện Chưa xác minh.
 - Tách phép đo LUFS của nội dung nguyên gốc khỏi phép đo true peak có thêm mẫu im lặng ở hai đầu để tính cả xung sát mép. Đỉnh mẫu dBFS vẫn là số đo riêng. Kết quả là ước tính trên tệp, không chứng nhận tiêu chuẩn.
 - Kiểm WAV tổng hợp qua cầu nối thật trên Linux: đỉnh mẫu −1,0 dBFS và true peak +2,1 dBTP, khớp phép đo độc lập trên cùng tệp. Dữ liệu nguồn, WAV đã xuất và bản nghe thử trùng từng byte trước/sau phép đo. Chưa thử trên macOS.
+
+## 14/12/2026 · 0.1.17, cảnh báo đuôi clip nằm ngoài bản phối
+- Dựng thử hoặc xuất có thể báo thời lượng cuối clip WAV đang hoạt động nằm ngoài bản phối. Có thể thêm ô nhịp hoặc đưa clip vào sớm hơn. Không chặn xuất, không thay đổi tệp và không khẳng định phần nằm ngoài có tiếng.
+- Dùng báo cáo lần dựng hiện hành trên đồng hồ 48 kHz. Không tính phần đã chủ ý cắt, không dùng báo cáo cũ sau chỉnh sửa. Phần dưới 1 ms vẫn được ghi rõ. Không đọc audio thêm chỉ để tìm cảnh báo.
+- Kiểm trên Linux với WAV 44,1 và 96 kHz, phần vượt 4.300 khung mẫu hoặc một khung. WAV xuất vẫn trùng từng byte với bản nghe thử; tệp nguồn không đổi. Chưa thử macOS.

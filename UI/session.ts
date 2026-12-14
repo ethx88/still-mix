@@ -10,10 +10,12 @@ export type Track = {
 };
 export type Project = { name:string; bpm:number; bars:number; masterDb:number; masterComp?:boolean; tracks:Track[] };
 type TrimDraft = {baseIn:number; baseOut:number; inText?:string; outText?:string};
-type Report = {
+export type Report = {
   frames:number; duration:number; sampleRate:number; channels:number; bits:number;
   peakDb:number|null; peaks:number[]; overSamples:number; clippedSamples:number; reductionDb:number; masterCompReductionDb?:number;
-  tracks:{id:string; peakDb:number|null; sourceSampleRate?:number; convertedFrames?:number}[];
+  tracks:{id:string; peakDb:number|null; active?:boolean; sourceFrames?:number;
+    sourceSampleRate?:number; convertedFrames?:number; startFrame?:number;
+    trimInFrame?:number; trimOutFrame?:number; placedFrames?:number; paddedFrames?:number}[];
 };
 type State = {
   revision:number; project:Project; inputs:string[];
@@ -77,13 +79,21 @@ export function session() {
   // A successful export owns a fresh opaque ID. A path alone (including a
   // legacy bridge's path) must never authorize, or be submitted for, a scan.
   let exportOwner:{id:string;revision:number;path:string}|undefined;
-  const measureId=()=>{
+  const currentExportId=()=>{
     const s=state();
-    return !offline() && s?.measurementAvailable===true && exportOwner &&
+    return s && exportOwner &&
       s.exportId===exportOwner.id && s.exportPath===exportOwner.path &&
       s.revision===exportOwner.revision?exportOwner.id:null;
   };
+  const measureId=()=>!offline() && state()?.measurementAvailable===true?currentExportId():null;
   const measuring=()=>running() && state()?.job.kind==="measure";
+  // A preview or an export can own the current report, independently of
+  // FFmpeg. Legacy exports have a path but no ID field at all.
+  const currentBounce=()=>{
+    const s=state();
+    return !offline() && (!running() || measuring()) &&
+      (zoom.available() || !!currentExportId() || (!!s?.exportPath && s.exportId===undefined));
+  };
   const measurement=()=>{
     const id=measureId(), s=state();
     if(!id || !s || measuring() || (running() && s.job.kind==="export") ||
@@ -237,7 +247,7 @@ export function session() {
   }
   cleanup(()=>{ disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
-  return {state,project,tracks,zoom,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
+  return {state,project,tracks,zoom,currentBounce,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
     running,measureId,measuring,measurement,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

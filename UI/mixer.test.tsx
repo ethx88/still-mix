@@ -1,6 +1,8 @@
 import { expect, open, test, type OpenOptions, type StubRequest } from "nsh/test";
 import { bridgePort } from "./connection";
 import { seekFrame, stereoPeaks, validHeader, waveZoom } from "./wave";
+import { clipTails } from "./clip-warning";
+import type { Track } from "./session";
 
 const host="http://127.0.0.1:"+bridgePort;
 function project() {
@@ -1165,4 +1167,108 @@ test("export meter: legacy bridge, unsupported FFmpeg, missing ID or path-shaped
   }
   expect(app.layout("id:measure-unavailable")?.clipped).toBe(false);
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
+
+// Two different clocks; report order deliberately does not match strip order.
+function tailFixture() {
+  const stem={...project().tracks[0],name:"Keys",id:"keys",instrument:"wav",file:"Inputs/Keys.wav"};
+  const timed={startFrame:48_000,trimInFrame:12_000,trimOutFrame:468_000};
+  const g={...stem,...timed,id:"vox",name:"Vox",file:"Inputs/Vox.wav"};
+  const vox={id:"vox",active:true,peakDb:null,sourceSampleRate:44_100,sourceFrames:441_000,
+    convertedFrames:480_000,placedFrames:432_000,paddedFrames:48_000,trimmedFrames:48_000,...timed};
+  const keys={id:"keys",active:true,peakDb:null,sourceSampleRate:96_000,sourceFrames:960_002,
+    convertedFrames:480_001,paddedFrames:0,trimmedFrames:1};
+  return {...state(),previewUrl:waveUrl(),project:{...project(),tracks:[g,stem]},
+    report:{...waveReport,tracks:[keys,vox]}};
+}
+
+test("clip tails: converted clocks, trim boundaries, intentional cuts and EOF use only placed frames",()=>{
+  const data=tailFixture(), [g,keys]=data.project.tracks;
+  expect(clipTails(data.project,data.report)).toEqual([
+    {id:"vox",name:"Vox",frames:24_000,movable:true},
+    {id:"keys",name:"Keys",frames:1,movable:false}
+  ]);
+  const selected=(first:number,last:number,placed:number,source=600_000)=>{
+    const times={startFrame:48_000,trimInFrame:first,trimOutFrame:last};
+    return clipTails({...data.project,tracks:[{...g,...times}]},
+      {...waveReport,tracks:[{id:g.id,active:true,peakDb:null,sourceFrames:source,
+        placedFrames:placed,paddedFrames:480_000-placed,...times}]});
+  };
+  expect(selected(48_000,480_000,432_000)).toEqual([]); // Exactly fits, despite excluded file ends.
+  expect(selected(48_000,470_000,422_000)).toEqual([]);
+  expect(selected(48_000,0,432_000)[0].frames).toBe(120_000); // End of file.
+  expect(selected(48_000,800_000,432_000,480_001)[0].frames).toBe(1); // Shorter replacement.
+  expect(selected(48_000,800_000,0,47_999)).toEqual([]); // Entire selection beyond EOF.
+  expect(clipTails({...data.project,tracks:[{...keys,instrument:"piano"}]},data.report)).toEqual([]);
+});
+
+test("clip tails: silence is not inferred; inactive, muted, non-solo or mismatched reports do not warn",()=>{
+  const data=tailFixture(), [a,b]=data.project.tracks, report=data.report;
+  const from=(tracks:Track[])=>clipTails({...data.project,tracks},report).map(x=>x.id);
+  expect(from([{...a,mute:true},b])).toEqual(["keys"]);
+  expect(from([{...a,solo:true},b])).toEqual(["vox"]);
+  expect(from([{...a,solo:true,mute:true},b])).toEqual([]);
+  expect(from([{...a,startFrame:1}])).toEqual([]);
+  expect(from([{...a,trimOutFrame:480_000}])).toEqual([]);
+  expect(from([{...a,id:"another-file"}])).toEqual([]);
+  const inspect=(patch:object)=>clipTails(data.project,{...report,tracks:report.tracks.map(r=>({...r,...patch}))});
+  expect(inspect({active:false})).toEqual([]);
+  expect(inspect({placedFrames:0})).toEqual([]);
+  expect(inspect({convertedFrames:undefined})).toEqual([]);
+  expect(inspect({placedFrames:2})).toEqual([]); // Inconsistent with both placement offsets.
+  expect(clipTails(data.project,{...report,frames:479_999})).toEqual([]);
+});
+
+test("clip tails: compact details, sub-millisecond speech, no extra requests or export block",async()=>{
+  const data=tailFixture();
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":{body:data},
+    "POST */api/export":{body:{...data,previewUrl:null,exportPath:"Exports/Partial.wav",exportId:meterId,measurementAvailable:false}}
+  }});
+  await app.waitFor("2 clip WAV có phần cuối nằm ngoài bản phối.");
+  expect(app.layout("id:clip-warning")?.clipped).toBe(false);
+  expect(app.layout("id:clip-details")?.clipped).toBe(false);
+  expect(app.shows("Có thể thêm ô nhịp hoặc đưa clip vào sớm hơn.")).toBe(true);
+  await app.press("id:clip-details");
+  expect(app.texts()).toContain("Vox · 500 ms");
+  expect(app.texts()).toContain("Keys · <1 ms");
+  expect(app.layout("id:clip-tail-keys")?.clipped).toBe(false);
+  expect(app.accessibility("id:clip-tail-keys")?.label).toBe("Keys: dưới 1 mili giây cuối clip nằm ngoài bản phối.");
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+  expect(app.enabled("id:play")).toBe(true);
+  expect(app.enabled("id:export")).toBe(true);
+  await app.press("id:export");
+  await app.waitFor("id:view-output");
+  await app.press("id:view-output");
+  expect(app.shows("2 clip WAV có phần cuối nằm ngoài bản phối.")).toBe(true);
+  expect(app.layout("id:clip-advice")?.clipped).toBe(false);
+  expect(app.enabled("id:copy")).toBe(true);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([{revision:7}]);
+});
+
+test("clip tails: no stale advice after a revision, missing render or full outside placement",async()=>{
+  const base=tailFixture(), stem=base.project.tracks[1], row=base.report.tracks[0];
+  const one={...base,project:{...base.project,tracks:[stem]},report:{...base.report,tracks:[row]}};
+  let data:object=one;
+  const app=await open("./main.tsx",{...desktop,network:{"GET */api/state":()=>({body:data})}});
+  await app.waitFor("Keys: <1 ms cuối clip nằm ngoài bản phối.");
+  expect(app.accessibility("id:clip-warning")?.label).toContain("dưới 1 mili giây");
+  expect(app.shows("Có thể thêm ô nhịp để giữ trọn phần đã chọn.")).toBe(true);
+  const sync=async(update:object)=>{
+    data={...one,...update};
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+    expect(app.shows("id:clip-warning")).toBe(false);
+  };
+  await sync({report:null});
+  await sync({revision:8}); // The old preview URL names r7, not r8.
+  await sync({revision:8,previewUrl:null});
+  data={...one,revision:8,previewUrl:null,exportPath:"Exports/One.wav",exportId:meterId};
+  await app.press("id:refresh");
+  await app.waitFor("id:clip-warning");
+  await sync({revision:9,previewUrl:null,exportPath:"Exports/One.wav",exportId:meterId});
+  await sync({revision:9,previewUrl:waveUrl(9),project:{...one.project,tracks:[{...stem,startFrame:480_000}]},
+    report:{...one.report,tracks:[{...row,startFrame:480_000,placedFrames:0,paddedFrames:480_000}]}});
+  expect(app.shows("id:start-warning")).toBe(true);
+  expect(app.shows("Ngoài bản phối")).toBe(true);
 });

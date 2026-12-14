@@ -232,4 +232,30 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
   await app.waitFor("0,000 – 0,250 s");
   expect(ranges().slice(-2)).toEqual(["bytes=0-43","bytes=44-72043"]);
   expect(app.texts()).toContain("L −∞   R -17.7 dBFS");
+
+  // Leave only the last project frame for this 4,800-frame selected clip.
+  // The two deliberately excluded source intervals must not be counted.
+  await app.press("id:wave-all");
+  await app.drag("label:Vào lúc",{x:220});
+  await app.waitFor("Chưa có bản nghe thử cho r25");
+  expect(edits().at(-1).changes.startFrame).toBe(119_999);
+  expect(app.shows("id:clip-warning")).toBe(false);
+  const beforeWarning=edits().length;
+  await app.press("id:preview");
+  await app.waitFor("id:clip-warning",{timeout:45000});
+  expect(app.shows("Stem: 99,98 ms cuối clip nằm ngoài bản phối.")).toBe(true);
+  expect(app.layout("id:clip-advice")?.clipped).toBe(false);
+  expect(app.enabled("id:play")).toBe(true);
+  expect(app.enabled("id:export")).toBe(true);
+  await app.press("id:export");
+  await app.waitFor("id:view-output",{timeout:45000});
+  await app.press("id:view-output");
+  expect(app.shows("Stem: 99,98 ms cuối clip nằm ngoài bản phối.")).toBe(true);
+  expect(app.layout("id:clip-warning")?.clipped).toBe(false);
+  expect(app.enabled("id:copy")).toBe(true);
+  expect(edits().length).toBe(beforeWarning);
+  await app.press("id:nav-mix");
+  await app.press("id:start-zero");
+  await app.waitFor("Chưa có bản nghe thử cho r26");
+  expect(app.shows("id:clip-warning")).toBe(false);
 });
