@@ -201,7 +201,7 @@ class MixTests(unittest.TestCase):
     def test_validation_limits_duplicate_ids_and_input_copy(self):
         p = self.project()
         for edit in [{"bars": 0}, {"bars": True}, {"bpm": 58}, {"bpm": 100.5}, {"bpm": 201},
-                     {"bars": 17}, {"masterDb": -61}, {"unknown": 0}, {"tracks": None},
+                     {"bars": 65}, {"masterDb": -61}, {"unknown": 0}, {"tracks": None},
                      {"tracks": p["tracks"]*2}, {"tracks": p["tracks"]*17}]:
             with self.assertRaises(ValueError):
                 validate_project({**p, **edit})

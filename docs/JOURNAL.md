@@ -62,3 +62,8 @@
 ## 14/12/2026 · 0.1.11, kiểm tra dung lượng trước khi dựng
 - Dựng một lượt mới kiểm tra chỗ cho phần dựng tạm và WAV xuất; chỉ sao chép bản nghe thử hợp lệ thì không tính phần dựng tạm. Cảnh báo nêu lượng chỗ cần thêm. Kiểm tra không đặt trước dung lượng, nên thay đổi dung lượng trong lúc chạy vẫn được xử lý bằng cách không công bố tệp dở. Giới hạn bản phối chưa đổi.
 - Bài chạy thật trên Linux giả lập báo hết chỗ ở tầng hệ điều hành mà không lấp đĩa: không dựng khi thiếu chỗ; bản nghe thử đúng và WAV cũ vẫn nguyên; thử lại sau khi có chỗ cho WAV trùng byte. Chưa thử trên macOS.
+
+## 14/12/2026 · 0.1.12, tối đa 64 ô nhịp
+- Nhập số ô nhịp trực tiếp hoặc dùng nút tăng/giảm. Vẫn tối đa 16 kênh. Dự án 64 ô nhịp ở 120 BPM dài 2 phút 8 giây, còn ở 60 BPM dài 4 phút 16 giây. Có thể đặt kênh WAV sau mốc 64 giây cũ; giới hạn nhập mốc cắt nguồn vẫn 180 giây. Cách kiểm dung lượng và dừng khi đóng không đổi.
+- Kiểm thực tế trên Linux qua HTTP và WAV 48 kHz/24-bit: 64 ô nhịp ở 60 BPM cho đúng 12.288.000 khung âm thanh, dấu thử vào đúng cuối, đọc đúng các byte cuối ở bản nghe và bản xuất. Đây là bài thưa với một stem ngắn ở cuối, không phải thời gian dựng bài nhiều kênh.
+- Đo riêng bốn nhạc cụ tổng hợp chạy suốt 128 giây khoảng 31 giây trên Linux; ca một stem đổi tần số 44,1 kHz dài 64 giây mất khoảng 48 giây mặc định hoặc 10 giây với NumPy đã cài. Các số đo không áp dụng cho mọi bản phối, không phải phát trực tiếp và chưa đo trên macOS.

@@ -4,9 +4,11 @@ from pathlib import PurePosixPath
 import re
 
 RATE = 48_000
+MAX_BARS = 64
+MAX_FRAMES = MAX_BARS * 4 * RATE  # Four beats per bar at the 60 BPM minimum.
 MAX_TRIM_FRAME = RATE * 180  # Absolute boundary on the 48 kHz source clock.
 MAX_FADE_FRAMES = RATE  # At most one second per WAV edge.
-MAX_START_FRAME = RATE * 64 - 1  # 16 bars at 60 BPM, last valid zero-based frame.
+MAX_START_FRAME = MAX_FRAMES - 1
 SYNTHS = ("guitar", "piano", "drums", "bass")
 
 
@@ -50,7 +52,7 @@ def validate_project(project):
     result = {
         "name": _label(project.get("name"), "name"),
         "bpm": _in_range(project.get("bpm", 96), "bpm", 60, 200, True),
-        "bars": _in_range(project.get("bars", 4), "bars", 1, 16, True),
+        "bars": _in_range(project.get("bars", 4), "bars", 1, MAX_BARS, True),
         "masterDb": _in_range(project.get("masterDb", -3), "masterDb", -60, 12),
         "tracks": [],
     }

@@ -3,7 +3,7 @@
 import { expect, open, test } from "nsh/test";
 import { synthetic } from "./fixture-marker";
 
-test("empty local project → one real WAV → 10 ms placement + fades → export → reset → remove → batch → trim",async()=>{
+test("empty local project → one real WAV → 10 ms placement + fades → export → reset → remove → batch → trim → 64 bars",async()=>{
   expect(synthetic).toBe(true);
   const app=await open("./main.tsx",{platform:"macos",network:"live",width:1024,height:660,colorScheme:"dark"});
   await app.waitFor("id:empty-workspace");
@@ -122,4 +122,31 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
   await app.waitFor("Chưa có bản nghe thử cho r10");
   expect(edits()[7]).toMatchObject({revision:9,changes:{trimInFrame:0,trimOutFrame:0}});
   expect(app.value("id:trim-out")).toBe("");
+
+  // The same session can now place an imported clip past the old 64 s cap.
+  // No long render is necessary to verify the saved project clock and position.
+  await app.press("id:wav-position");
+  await app.press("id:bars-edit");
+  await app.type("id:bars-input","65");
+  expect(app.enabled("id:bars-apply")).toBe(false);
+  await app.clear("id:bars-input");
+  await app.type("id:bars-input","64");
+  expect(edits().length).toBe(8);
+  await app.press("id:bars-apply");
+  await app.waitFor("Chưa có bản nghe thử cho r11");
+  expect(edits()[8]).toEqual({revision:10,trackId:"master",changes:{bars:64}});
+  expect(app.shows("00:00 / 02:40")).toBe(true);
+  await app.drag("label:Vào lúc",{x:220});
+  await app.waitFor("Chưa có bản nghe thử cho r12");
+  expect(edits()[9]).toMatchObject({revision:11,changes:{startFrame:7_679_999}});
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:bars-edit"));
+  expect(app.shows("159,99998 s")).toBe(true);
+  await app.press("id:bars-edit");
+  await app.type("id:bars-input","4");
+  await app.press("id:bars-apply");
+  await app.waitFor("Chưa có bản nghe thử cho r13");
+  expect(app.shows("00:00 / 00:10")).toBe(true);
+  expect(app.shows("id:start-warning")).toBe(true);
+  expect(app.shows("159,99998 s")).toBe(true);
 });

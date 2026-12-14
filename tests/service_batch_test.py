@@ -46,9 +46,12 @@ class BatchImport(unittest.TestCase):
         tracks = saved.project["tracks"]
         self.assertEqual([t["file"] for t in tracks], ["Inputs/" + name for name in names])
         self.assertEqual(len({t["id"] for t in tracks}), 16)
+        long_mix = self.store.edit("mix", {"revision": 1, "trackId": "master", "changes": {"bars": 64}})
+        self.assertEqual(long_mix.revision, 2)
+        self.assertEqual(len(long_mix.project["tracks"]), 16)
         with self.assertRaises(ValueError):
-            self.batch(self.names[:1], revision=1)
-        self.assertEqual(Store(self.root).read(), saved)
+            self.batch(self.names[:1], revision=2)
+        self.assertEqual(Store(self.root).read(), long_mix)
 
     def test_change_while_inspecting_last_stem_cannot_publish(self):
         before = self.store.path.read_bytes()

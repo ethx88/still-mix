@@ -73,8 +73,8 @@ class PeakCliTests(unittest.TestCase):
                     self.file.write_bytes(data)
                     check.check(self.file)
             with self.file.open("wb") as f:
-                f.truncate(44 + 6 * (64 * 48_000 + 1))
-            with self.assertRaises(ValueError):
+                f.truncate(44 + 6 * (256 * 48_000 + 1))
+            with self.assertRaisesRegex(ValueError, "256 giây"):
                 check.check(self.file)
         code, result = invoke(self.file, "")
         self.assertEqual((code, result["status"]), (2, "invalid"))
