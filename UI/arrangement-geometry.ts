@@ -15,6 +15,16 @@ export function barFrame(project:Project,bar:number) {
   return atBeat(4*Math.min(project.bars,Math.max(0,bar)),project.bpm);
 }
 
+// Display only: use the playhead's nearest sample, not a fractional beat in
+// seconds. The next tick can round down onto this very sample. Never advance
+// past the final beat when the player reports the exclusive project end.
+export function transportBeat(project:Project,seconds:number) {
+  const frame=Math.max(0,Math.round(seconds*rate));
+  const last=project.bars*4-1;
+  const beat=Math.min(last,Math.floor(frame*project.bpm/(rate*60)));
+  return beat<last && frame>=barFrame(project,(beat+1)/4)?beat+1:beat;
+}
+
 export function arrangeSeek(x:number,width:number,total:number) {
   if(!Number.isFinite(x) || !Number.isFinite(width) || width<=0 || !whole(total) || !total) return 0;
   return Math.min(total-1,Math.max(0,Math.floor(x*total/width)));

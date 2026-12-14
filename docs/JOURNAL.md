@@ -241,3 +241,8 @@
 - Nút thu/phóng dùng mốc nguyên theo mẫu ở giữa vùng hiện tại đã phóng. Bề rộng chẵn/lẻ không làm cộng dồn sai số. Từ toàn bài vẫn dùng clip đang chọn hoặc điểm phát làm neo; nếu phải kẹp ở đầu/cuối bài, dùng tâm mới, không nhớ một vùng ẩn.
 - NSH Linux với dự án 64 ô và BPM 181/191/199/127: kiểm sáu vòng đổi mức phóng, vùng ngắn 200 ms, hai đầu bài, đổi cỡ cửa sổ và đóng/mở bảng chỉnh. Với mẫu 127 BPM gần ô 63, vùng [5623937,5669291) giữ nguyên qua 6 vòng thay vì trôi 6 mẫu. Đây là mốc vùng hình học, không khẳng định phát ở vị trí ngoài giới hạn fixture. Kiểm thêm các mốc tua dưới 60 giây bằng fixture đồng hồ.
 - Nút Vừa clip, click thước, pan, snap, cách xuất và âm thanh không đổi. Nhãn phách lệch ở một số BPM lẻ là việc riêng; chưa kiểm macOS.
+
+## 15/12/2026 · 0.1.48, nhãn phách theo đúng mốc mẫu
+- Chỉ đổi cách tính nhãn ô nhịp/phách: dùng mẫu gần nhất theo đồng hồ phát và các biên đã làm tròn của thước, không chuyển sang ô ngoài bài ở cuối dự án. Không sửa vị trí, lệnh tua, snap, âm thanh hay xuất.
+- Kiểm 35.955 ranh giới ở 60–200 BPM (trước, đúng và sau một mẫu), đầu/cuối bài và lệnh tua tại BPM 96/120/181/191/199. NSH Web/Linux với nguồn đồng hồ im lặng: ở ô 31 tại 181 BPM, vị trí 1.909.392 mẫu không đổi, nhãn 30 : 4 thành 31 : 1 khi bấm tua hoặc thước. Không ghi dự án.
+- Nhãn phản ánh mốc trình phát trả về, không bảo đảm độ chính xác của thiết bị tua. Chưa kiểm native macOS; sau đó ưu tiên kiểm độc lập độ dài/điểm cắt khi xuất đoạn ở BPM lẻ.

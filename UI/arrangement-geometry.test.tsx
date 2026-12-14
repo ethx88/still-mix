@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { arrangeSeek, barFrame, clipSpan, score } from "./arrangement-geometry";
+import { arrangeSeek, barFrame, clipSpan, score, transportBeat } from "./arrangement-geometry";
 import type { Project, Report, Track } from "./session";
 
 function lane(instrument:string,edit:Partial<Track>={}):Track {
@@ -83,4 +83,25 @@ test("arrangement: 64-bar timing rounds absolute positions without cumulative er
   expect(drums.length).toBe(848);
   expect(drums[847]).toEqual({frame:5_376_350,note:1});
   expect(drums.every((hit,i)=>hit.frame>=0 && hit.frame<5_381_606 && (!i || drums[i-1].frame<=hit.frame))).toBe(true);
+});
+
+test("transport clock uses rounded ruler beats, including the last frame and the exclusive end",()=>{
+  for(let bpm=60;bpm<=200;bpm++) {
+    const p=project(64,bpm);
+    expect(transportBeat(p,0)).toBe(0);
+    for(let beat=1;beat<p.bars*4;beat++) {
+      const tick=barFrame(p,beat/4);
+      if(transportBeat(p,(tick-1)/48000)!==beat-1 || transportBeat(p,tick/48000)!==beat ||
+         transportBeat(p,(tick+1)/48000)!==beat) throw new Error("Grid mismatch at "+bpm+" BPM beat "+beat);
+    }
+    for(const bars of [1,4,64]) {
+      const song=project(bars,bpm), end=barFrame(song,bars);
+      expect(transportBeat(song,(end-1)/48000)).toBe(4*bars-1);
+      expect(transportBeat(song,end/48000)).toBe(4*bars-1);
+    }
+  }
+  const p=project(64,191), tick=barFrame(p,47);
+  expect(tick).toBe(2_834_764);
+  expect(transportBeat(p,(tick-.75)/48000)).toBe(187);
+  expect(transportBeat(p,(tick-.25)/48000)).toBe(188);
 });
