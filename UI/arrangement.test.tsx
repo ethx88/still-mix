@@ -379,3 +379,70 @@ test("12 tracks: reveal current row on mixer / timeline entry, never hijack manu
   expect(app.audio()).toEqual([]);
 });
 
+test("pinned inspector identifies the selected WAV after both panes scroll; duplicate names follow ID and row order",async()=>{
+  const tracks=Array.from({length:16},(_,i)=>({
+    ...track("w"+i,"wav"),name:i>=14?"Jazz":"Stem "+(i+1),file:"Inputs/"+i+".wav",
+    startFrame:12000*(i+1),trimInFrame:2400
+  }));
+  const make=(revision:number,list:Track[])=>({...state({...demo(),bars:64,bpm:120,tracks:list}),
+    revision,sourcePeaksAvailable:true});
+  let data=make(7,tracks);
+  const app=await open("./main.tsx",{...compact,platform:"linux",clock:{},network:{
+    "GET */api/state":()=>({body:data})
+  }});
+  await app.waitFor("id:channel-name");
+  const panel="id:inspector-scroll", heading="id:channel-name";
+  const top=app.layout(heading)!, master=app.layout("id:master")!;
+  const check=(position:number)=>{
+    const t=data.project.tracks[position-1], title="Kênh "+position+" · "+t.name;
+    expect(app.accessibility("id:select-"+t.id)?.selected).toBe(true);
+    expect(app.accessibility(heading)?.label).toBe(title);
+    const box=app.layout(heading)!;
+    expect(box.clipped).toBe(false);
+    expect(box.height).toBe(top.height);
+    expect(box.y).toBe(top.y);
+    expect(box.y+box.height).toBeLessThan(app.layout(panel)!.y+1);
+    expect(app.layout("id:master")?.y).toBe(master.y);
+    expect(app.layout("id:master-comp")?.clipped).toBe(false);
+  };
+  check(1);
+  await app.scroll("id:lane-scroll",4000);
+  await app.press("id:select-w15");
+  await app.press("id:wav-trim");
+  await app.scroll(panel,1400);
+  expect(app.layout("id:load-source-peaks")?.clipped).toBe(false);
+  check(16);
+  await app.press("id:select-w14");
+  check(15);
+  await app.keyboard.press("down");
+  check(16);
+  await app.scroll("id:lane-scroll",-4000);
+  expect(app.layout("id:row-w15")?.clipped).toBe(true);
+  expect(app.layout("id:wav-trim")?.clipped).toBe(true);
+  check(16);
+  await app.scroll(panel,-1400);
+  await app.press("id:nav-mix");
+  await app.scroll(panel,1400);
+  await app.scroll("id:mix-scroll",-4000);
+  expect(app.layout("id:row-w15")?.clipped).toBe(true);
+  expect(app.layout("id:flat")?.clipped).toBe(false);
+  expect(app.layout("id:trim-reset")?.clipped).toBe(false);
+  check(16);
+
+  const sync=async(list:Track[])=>{
+    data=make(data.revision+1,list);
+    await app.clock!.fastForward(5500);
+    await app.waitFor(list.length?"Chưa có bản nghe thử cho r"+data.revision:"id:empty-workspace");
+  };
+  await sync([...tracks.slice(0,14),tracks[15],tracks[14]]);
+  check(15);
+  const renamed={...tracks[15],name:"Đàn "+"W".repeat(92)};
+  await sync([...tracks.slice(0,14),renamed,tracks[14]]);
+  check(15);
+  await sync(tracks.slice(0,15));
+  check(1);
+  await sync([]);
+  expect(app.shows(heading)).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+  expect(app.audio()).toEqual([]);
+});
