@@ -172,3 +172,84 @@ test("editing a bar count: tab or repeated typing remains local; no implicit cue
   expect(app.audio()).toEqual([]);
 });
 
+test("return through either Mixer entrance: keep the exact sample window, the new channel and running or paused transport",async()=>{
+  const piano={...key,id:"piano",name:"Piano",instrument:"piano",file:undefined,startFrame:undefined};
+  const app=await launch({project:{...project,tracks:[key,piano]}});
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press("id:ruler",{position:{x:160,y:12}});
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  const calls=app.audio().length;
+  await app.press("id:nav-mix");
+  await app.press("id:select-piano");
+  await app.press("id:nav-arrange");
+  expect(app.accessibility("id:region-piano")?.selected).toBe(true);
+  expect(app.shows("16×")).toBe(true);
+  expect(app.shows("Mẫu [151881, 181881)")).toBe(true);
+  expect(app.accessibility(cue)?.label).toContain("mẫu 151881");
+  expect(app.enabled("id:export-range")).toBe(true);
+  expect(app.shows("Tạm dừng")).toBe(true);
+  expect(app.audio().length).toBe(calls);
+  await app.press("id:play");
+  await app.waitFor("Phát");
+  await app.press("id:pan-right");
+  await app.press("id:overview-mix");
+  await app.press("id:nav-arrange");
+  expect(app.audio().slice(calls).map(c=>c.command)).toEqual(["pause"]);
+  expect(app.shows("Mẫu [166881, 196881)")).toBe(true);
+  expect(app.shows("00:03 / 00:10")).toBe(true);
+  expect(app.shows("Phát")).toBe(true);
+  await app.press("id:zoom-all");
+  await app.press("id:nav-mix");
+  await app.press("id:nav-arrange");
+  expect(app.shows("1×")).toBe(true);
+  expect(app.shows(cue)).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+});
+
+test("while Mixer is open reset on a new project or changed grid, including identical total frames; old clips confer no media access",async()=>{
+  for(const changed of [{bpm:120},{bars:1},{bars:5,bpm:120},{name:"Another"},
+     {tracks:[{...key,id:"replacement"}]}]) {
+    let data:object=state;
+    const app=await open("./main.tsx",{...opts,network:{"GET */api/state":()=>({body:data})}});
+    await app.waitFor(zoom);
+    await app.press(zoom);
+    await app.press("id:nav-mix");
+    data={...state,revision:8,project:{...project,...changed},previewUrl:null,report:null,rangePreviewId:null};
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+    await app.press("id:nav-arrange");
+    expect(app.shows("1×")).toBe(true);
+    expect(app.shows("id:zoom-range")).toBe(false);
+    expect(app.enabled("id:pan-right")).toBe(false);
+    expect(app.enabled("id:play")).toBe(false);
+    expect(app.shows(cue)).toBe(false);
+    expect(app.shows("id:export-range")).toBe(false);
+    expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+    expect(app.audio()).toEqual([]);
+  }
+});
+
+test("matching clock survives a gain change without reviving a preview, and leaving the editor clears the remembered window",async()=>{
+  let data:object=state;
+  const app=await open("./main.tsx",{...opts,network:{"GET */api/state":()=>({body:data})}});
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press("id:nav-mix");
+  data={...state,revision:8,project:{...project,masterDb:-6},previewUrl:null,rangePreviewId:null,report:null};
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:refresh"));
+  await app.press("id:nav-arrange");
+  expect(app.shows("16×")).toBe(true);
+  expect(app.shows("00:03,164 – 00:03,789")).toBe(true);
+  expect(app.enabled("id:play")).toBe(false);
+  expect(app.shows(cue)).toBe(false);
+  expect(app.shows("id:export-range")).toBe(false);
+  await app.press("id:nav-mix");
+  await app.press("id:nav-sources");
+  await app.press("id:nav-arrange");
+  expect(app.shows("1×")).toBe(true);
+  expect(app.audio()).toEqual([]);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});

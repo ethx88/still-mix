@@ -48,3 +48,5 @@
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.
 - [x] 0.1.30: so PCM24 đúng dấu, đầu ra nguyên byte và RAM cho 16 stem; ghi giới hạn resample và macOS.
 - [x] 0.1.31: dựng khối im lặng đúng byte và kiểm lại thông báo xuất đoạn khi nguồn thay đổi.
+- [x] 0.1.32: giữ vùng đang xem khi đổi qua lại giữa Dòng thời gian và Bàn mix, kiểm đồng hồ và tình trạng bản nghe thử.
+- [ ] Trên Mac, kiểm chuyển hai màn hình nhiều lần khi đang phát, đo gián đoạn âm thanh nếu có.

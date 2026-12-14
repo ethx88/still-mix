@@ -301,7 +301,7 @@ function App() {
   const workspace=()=>editing() && m.tracks().length>0;
   function navigate(id:string) {
     // The arrangement and mixer are two views of the same transport.
-    if(id!=="mix" && id!=="arrange") m.stop();
+    if(id!=="mix" && id!=="arrange") { m.stop(); m.timelineView.set(null); }
     page.set(id);
   }
   function choose(id:string) {
