@@ -37,6 +37,8 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Xuất riêng đoạn timeline đang hiển thị từ bản nghe thử còn khớp, WAV 48 kHz/24-bit stereo của bản phối mọi kênh, giữ đúng mẫu và tách khỏi bản xuất đầy đủ. Không tự dựng bù khi bản nghe thử thay đổi và không mở thêm quyền MCP.
 
+- Khi đổi giữa Dòng thời gian và Bàn mix, đưa hàng kênh đang chọn vào khung một lần nếu cần; không đổi focus, đầu phát, vùng thời gian hay dữ liệu dự án.
+
 ## Tiêu chí nghiệm thu
 1. Tạo dự án demo và nghe được bản mix thực. Khi giảm gain, đổi pan hoặc mute/solo, waveform hoặc các phép đo trên bản xuất phản ánh đúng thay đổi. Track không solo/mute hoạt động theo luật thống nhất.
 2. File xuất đọc được bằng công cụ độc lập; kiểm sample rate, bit depth, stereo, thời lượng, peak, và trạng thái khi render lỗi. Render lặp lại giữ kết quả trong kiểm thử xác định. Không thay dữ liệu nguồn.
