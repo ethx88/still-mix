@@ -636,5 +636,77 @@ class BridgeWorkflow(unittest.TestCase):
             finally:
                 stop(service)
 
+    def test_low_space_refuses_export_and_preserves_preview_for_retry(self):
+        with TemporaryDirectory(prefix="Stillmix-budget-qa-") as d:
+            project=Path(d)/"project"
+            flag=Path(d)/"pretend-low-space"
+            self.token=secrets.token_hex(32)
+            # Simulate the OS's free-space report in a disposable service.
+            # Never fill the actual disk, tmpfs or a project directory.
+            child='''import os,runpy,shutil
+from pathlib import Path
+actual=shutil.disk_usage
+flag=Path(os.environ["STILLMIX_TEST_LOW_SPACE_FLAG"])
+def capacity(path):
+    x=actual(path)
+    return type(x)(x.total,x.total-1,1) if flag.exists() else x
+shutil.disk_usage=capacity
+runpy.run_module("service.httpd",run_name="__main__")
+'''
+            env=dict(os.environ,STILLMIX_TOKEN=self.token,STILLMIX_TEST_LOW_SPACE_FLAG=str(flag),
+                     PYTHONDONTWRITEBYTECODE="1")
+            service=sp.Popen([sys.executable,"-B","-c",child,"--project-dir",str(project),
+                "--port","0","--new-empty"],cwd=ROOT,env=env,stdin=sp.DEVNULL,stdout=sp.PIPE)
+            try:
+                self.base=f"http://127.0.0.1:{await_port(service)}"
+                state=self.json_request("/api/state")
+                state=self.json_request("/api/mix",{"revision":state["revision"],
+                    "trackId":"master","changes":{"bpm":200,"bars":1}})
+                src=project/"Inputs"/"Independent.wav"
+                with wave.open(str(src),"wb") as wav:
+                    wav.setparams((2,2,48000,0,"NONE","not compressed"))
+                    wav.writeframes(struct.pack("<hh",1600,-2700)*4800)
+                digest=sha256(src.read_bytes()).digest()
+                state=self.json_request("/api/import",{"revision":state["revision"],"name":src.name})
+                rev=state["revision"]
+                self.json_request("/api/export",{"revision":rev})
+                older=Path(self.done("export")["exportPath"])
+                original=older.read_bytes()
+                flag.touch()
+
+                def no_space(kind):
+                    self.json_request("/api/"+kind,{"revision":rev})
+                    deadline=monotonic()+8
+                    while monotonic()<deadline:
+                        status=self.json_request("/api/state")
+                        if status["job"]["state"] == "error":
+                            self.assertIn("dung lượng",status["job"]["message"].casefold())
+                            self.assertEqual(status["revision"],rev)
+                            break
+                        self.assertEqual(status["job"]["state"],"running",status["job"])
+                        sleep(.03)
+                    else:
+                        self.fail("The low-space render failed to stop")
+                    self.assertEqual(list(older.parent.iterdir()),[older])
+                    return status
+
+                self.assertIsNone(no_space("preview")["previewUrl"])
+                flag.unlink()
+                self.json_request("/api/preview",{"revision":rev})
+                ready=self.done("preview")
+                self.assertEqual(self.media(ready["previewUrl"]),original)
+                flag.touch()
+                self.assertEqual(no_space("export")["previewUrl"],ready["previewUrl"])
+                self.assertEqual(self.media(ready["previewUrl"]),original)
+                flag.unlink()
+                self.json_request("/api/export",{"revision":rev})
+                new=Path(self.done("export")["exportPath"])
+                self.assertNotEqual(new,older)
+                self.assertEqual(new.read_bytes(),original)
+                self.assertEqual(older.read_bytes(),original)
+                self.assertEqual(sha256(src.read_bytes()).digest(),digest)
+            finally:
+                stop(service)
+
 if __name__=="__main__":
     unittest.main()

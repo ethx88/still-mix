@@ -124,7 +124,7 @@ class Server:
             client = params["protocolVersion"]
             self.version = client if client in VERSIONS else VERSIONS[0]
             result = {"protocolVersion": self.version, "capabilities": {"tools": {"listChanged": False}},
-                      "serverInfo": {"name": "stillmix", "version": "0.1.10"}}
+                      "serverInfo": {"name": "stillmix", "version": "0.1.11"}}
         elif not self.ready:
             return rpc_error(ident, -32002, "Initialize first")
         elif method == "tools/list":

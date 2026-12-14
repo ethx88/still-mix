@@ -21,6 +21,8 @@
 - [x] 0.1.8: chọn và thêm nhiều WAV cùng lúc trong Inputs/; dự án không đổi nếu một tệp trong nhóm không đạt.
 - [x] 0.1.9: kiểm cắt phần đầu/cuối clip WAV không phá nguồn.
 - [x] 0.1.10: kiểm đóng giữa lúc dựng WAV, giữ bản xuất cũ.
+- [x] 0.1.11: kiểm dung lượng trước khi dựng WAV hoặc sao chép bản nghe thử.
+- [ ] Đo bộ trộn trên bản phối dài, nhiều kênh trước khi nâng giới hạn số ô nhịp.
 - [ ] Waveform zoom và lịch sử hoàn tác.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.

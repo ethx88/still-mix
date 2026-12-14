@@ -1,6 +1,7 @@
 """Authenticated-session export path. No real recordings, devices or network services."""
 from copy import deepcopy
 from dataclasses import replace
+import errno
 import os
 from pathlib import Path
 import secrets
@@ -9,7 +10,7 @@ import unittest
 from unittest.mock import patch
 import wave
 
-from engine import render
+from engine import render, storage
 from service.httpd import Session
 from service.project import Conflict, Store, _Preview
 
@@ -76,6 +77,84 @@ class PreviewReuse(unittest.TestCase):
             self.assertEqual(dsp.call_count, 2)
         self.assertEqual(Path(second["exportPath"]).read_bytes(), self.audio)
         self.assertEqual(separate.read_bytes(), self.audio)
+
+    def test_copy_preflight_one_byte_short_preserves_preview_then_exact_budget_works(self):
+        previous = Path(self.job("export")["exportPath"])
+        needed = storage.MARGIN_BYTES + len(self.audio)
+        probes = []
+        def volume(folder):
+            stage = Path(folder)
+            probes.append((stage.parent, list(stage.iterdir())))
+            return 11, needed - 1 if len(probes) == 1 else needed
+        with patch.object(storage, "_volume", volume), patch("service.project.render") as dsp:
+            blocked = self.job("export", error=True)
+            self.assertIn("Không đủ dung lượng", blocked["job"]["message"])
+            self.assertIn("thư mục đích", blocked["job"]["message"])
+            self.assertNotIn(str(self.root), blocked["job"]["message"])
+            self.assertEqual(blocked["previewUrl"], self.first["previewUrl"])
+            self.assertEqual(blocked["report"], self.first["report"])
+            self.assertEqual(blocked["exportPath"], str(previous))
+            self.assertEqual(list(self.exports.iterdir()), [previous])
+            with self.session.open_media(self.session.media) as f:
+                self.assertEqual(f.read(), self.audio)
+            retry = self.job("export")
+            dsp.assert_not_called()
+        self.assertEqual(probes, [(self.exports, []), (self.exports, [])])
+        current = Path(retry["exportPath"])
+        self.assertNotEqual(previous, current)
+        self.assertEqual(previous.read_bytes(), self.audio)
+        self.assertEqual(current.read_bytes(), self.audio)
+        self.assertEqual(retry["report"], self.first["report"])
+
+    def test_failed_proof_reclaims_copy_before_tight_fresh_render_budget(self):
+        self.session.receipt = replace(self.session.receipt, digest=bytes(32))
+        foreign = self.exports / ".mix-other" / "copy.wav"
+        foreign.parent.mkdir(parents=True)
+        foreign.write_bytes(b"unrelated file")
+        budget = storage.MARGIN_BYTES + len(self.audio) + 16 * self.first["report"]["frames"]
+        leftovers = []
+        def volume(_directory):
+            used = sum(p.stat().st_size for p in self.exports.glob(".mix-*/copy.wav")
+                       if p != foreign)
+            leftovers.append(used)
+            return 11, budget - used
+        with patch.object(storage, "_volume", volume):
+            state = self.check_fallback()
+        self.assertEqual(leftovers, [0, 0, 0])  # Copy target, then spool and target.
+        self.assertIsNone(state["previewUrl"])
+        self.assertEqual(foreign.read_bytes(), b"unrelated file")
+        self.assertEqual(list(self.exports.glob(".mix-*")), [foreign.parent])
+
+    def test_failed_proof_does_not_bypass_larger_spool_budget(self):
+        self.session.receipt = replace(self.session.receipt, digest=bytes(32))
+        copy_only = storage.MARGIN_BYTES + len(self.audio)
+        with patch.object(storage, "_volume", return_value=(11, copy_only)):
+            state = self.job("export", error=True)
+        self.assertIn("Không đủ dung lượng", state["job"]["message"])
+        self.assertIsNone(state["previewUrl"])
+        self.assertIsNone(state["exportPath"])
+        self.assertEqual(self.preview.read_bytes(), self.audio)
+        self.assertFalse(list(self.exports.iterdir()))
+
+    def test_copy_race_after_probe_propagates_write_failure_and_cleans_partial_stage(self):
+        original = Path.open
+        writes = []
+        def out_of_space(path, mode="r", *args, **kwargs):
+            if path.name == "copy.wav" and mode == "xb":
+                with original(path, mode, *args, **kwargs) as f:
+                    writes.append(f.write(b"partial"))
+                raise OSError(errno.ENOSPC, "disk full", str(path))
+            return original(path, mode, *args, **kwargs)
+        with patch.object(storage, "_volume", return_value=(11, 1 << 30)), \
+                patch.object(Path, "open", out_of_space), patch("service.project.render") as dsp:
+            state = self.job("export", error=True)
+            dsp.assert_not_called()
+        self.assertEqual(writes, [7])
+        self.assertNotIn(str(self.root), state["job"]["message"])
+        self.assertEqual(state["previewUrl"], self.first["previewUrl"])
+        self.assertIsNone(state["exportPath"])
+        self.assertEqual(self.preview.read_bytes(), self.audio)
+        self.assertFalse(list(self.exports.iterdir()))
 
     def check_fallback(self):
         with patch("service.project.render", wraps=render) as dsp:

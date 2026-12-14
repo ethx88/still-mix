@@ -8,7 +8,7 @@ import random
 import tempfile
 import wave
 
-from . import pcm, resample, synth
+from . import pcm, resample, storage, synth
 from .project import RATE, require_tracks, validate_project
 
 _CHUNK = 8192
@@ -357,10 +357,11 @@ def render(project, output, *, asset_root=None, cancel=None):
         raise FileExistsError("output already exists")
     frames = round(RATE * 240 * project["bars"] / project["bpm"])
     master = 10 ** (project["masterDb"] / 20)
+    scratch = storage.check_render_space(target.parent, frames)
     with ExitStack() as stack:
         channels, tracks = zip(*_prepare(project, frames, stack, asset_root, cancel))
         _check_cancel(cancel)
-        spool = stack.enter_context(tempfile.TemporaryFile())
+        spool = stack.enter_context(tempfile.TemporaryFile(dir=scratch))
         peak, overloaded = _mix(channels, frames, spool, master, cancel)
         _check_cancel(cancel)
         protection = min(1., _CEILING / peak) if peak else 1.
