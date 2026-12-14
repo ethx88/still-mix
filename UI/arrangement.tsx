@@ -4,7 +4,8 @@ import { Action, Fader, Mark, accent, db, edge, faint, focus, green, ink, label,
   mono, panText, row, soft, time, tint } from "./controls";
 import { arrangeSeek, barFrame, clipSpan, score } from "./arrangement-geometry";
 import { ghostCount } from "./drag-geometry";
-import { handleWidth } from "./trim-geometry";
+import { handleWidth, minClipWidth } from "./trim-geometry";
+import { paintSource, sourceDisplay, type SourcePeaks } from "./clip-wave";
 import { clipDrag } from "./clip-drag";
 import { ClipWarning } from "./clip-warning";
 import type { Project, Session, Track } from "./session";
@@ -90,7 +91,7 @@ function Handle(p:{id:string;name:string;left:number;right?:boolean;moving:boole
 }
 
 function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)=>void;
-  snap:boolean;panel:boolean;layout:number}) {
+  snap:boolean;panel:boolean;layout:number;sourcePeaks?:SourcePeaks|null}) {
   const m=p.m, t=()=>p.t, project=()=>m.project()!;
   const selected=()=>m.current()?.id===t().id;
   const active=()=>!t().mute && (t().solo || !m.tracks().some(k=>k.solo));
@@ -98,6 +99,16 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
   const wav=()=>t().instrument==="wav";
   const span=computed(()=>clipSpan(project(),t(),m.currentBounce()?m.report():null));
   const drag=clipDrag(m,t,span,()=>p.snap,()=>p.layout,()=>p.panel);
+  const laneWidth=signal(0);
+  const source=computed(()=>{
+    if(!wav() || !selected() || !active() || !p.sourcePeaks || m.locked() || m.starting() ||
+       m.trimDraft(t().id) || drag.side() || drag.frame()!==null) return null;
+    const s=m.state()!, report=m.report(), r=span();
+    const marker=!report && !s.previewUrl && !s.exportPath && !s.exportId;
+    if(!marker && (!m.currentBounce() || !report || !report.tracks.some(k=>k.id===t().id && k.active!==false))) return null;
+    const measured=sourceDisplay(p.sourcePeaks,t(),r,marker);
+    return measured && laneWidth()*measured.frames/r.total>=minClipWidth?measured:null;
+  });
   const ghost=()=>drag.frame()??0;
   const ghostText=()=>{
     const r=drag.cut();
@@ -116,7 +127,11 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
     const r=span();
     if(!wav()) return "Synth · "+events().length+" lần phát nốt";
     if(r.outside) return "WAV · Ngoài bản phối · "+seconds(r.start);
-    return "WAV · Vào "+seconds(r.start)+(r.count===null?" · Chưa rõ độ dài":" · Trong bản phối "+seconds(r.count));
+    const wave=source();
+    if(wave && r.count===null) return "WAV · Vào "+seconds(r.start)+". Dạng sóng nguồn trước hiệu ứng · "+
+      seconds(wave.frames)+". Chưa dựng. Kéo vạch để đặt vị trí.";
+    return "WAV · Vào "+seconds(r.start)+(r.count===null?" · Chưa rõ độ dài":" · Trong bản phối "+seconds(r.count))+
+      (wave?". Dạng sóng nguồn trước hiệu ứng":"");
   };
   const choose=()=>p.choose(t().id);
   return <View testID={"row-"+t().id} style={{height:p.height,flexDirection:"row",borderBottomWidth:1,borderColor:edge,
@@ -151,7 +166,11 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
     </View>
     <View testID={"region-"+t().id} role="button" accessibilityState={{selected:selected()}}
       onPress={e=>{if(drag.canClick(e.clickCount)) choose();}} focusVisibleStyle={focus}
-      onLayout={e=>drag.size(e.bounds.size.width,e.bounds.size.height)}
+      onLayout={e=>{
+        const {width,height}=e.bounds.size;
+        drag.size(width,height);
+        laneWidth.set(width);
+      }}
       onTouchStart={drag.down} onTouchMove={drag.move} onTouchEnd={drag.up} onTouchCancel={drag.cancel}
       onMouseMove={e=>drag.hover(e.position.x,e.position.y)} onMouseLeave={()=>drag.over.set(null)}
       accessibilityLabel={t().name+". "+info()+(active()?".":". Đang tắt.")}
@@ -163,9 +182,17 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
         const width=w*(r.count??0)/r.total;
         const top=5, bottom=h-5, area=bottom-top;
         grid(c,w,h,project());
+        const wave=source();
         if(wav() && (r.outside || !width || width<1)) {
           const x=Math.min(w-1,Math.floor(left));
-          const hint=r.outside?"Ngoài bản phối  ·  "+seconds(r.start):r.count===null?
+          // No report: keep the same single draggable marker. This optional
+          // unboxed waveform is only a source reading, not a rendered clip.
+          if(wave) {
+            c.fillStyle=fg;
+            paintSource(c,wave.bins,left,w*wave.frames/r.total,top+24,bottom-3,1,0);
+          }
+          const hint=wave?"Dạng sóng nguồn · "+seconds(r.start)+" · Kéo vạch để đặt":
+            r.outside?"Ngoài bản phối  ·  "+seconds(r.start):r.count===null?
             "Vào "+seconds(r.start)+"  ·  Dựng thử để xem độ dài":seconds(r.start)+"  ·  "+seconds(r.count);
           if(!r.outside) {
             c.fillStyle=fg; c.fillRect(x,top,1,area);
@@ -173,7 +200,7 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
           }
           c.font="550 12px sans-serif"; c.fillStyle=r.outside?accent:fg;
           c.textAlign=x>w/2?"right":"left";
-          c.fillText(hint,x+(x>w/2?-11:11),h/2+4,Math.max(x,w-x)-20);
+          c.fillText(hint,x+(x>w/2?-11:11),wave?top+15:h/2+4,Math.max(x,w-x)-20);
           return;
         }
         // Widths are the rendered intervals, including a sub-pixel marker
@@ -182,11 +209,27 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
         c.fillStyle=fg+(selected()?"43":"28"); c.fillRect(left,top,width,area);
         c.fillStyle=fg+(selected()?"ee":"65"); c.fillRect(left,top,width,21);
         c.fillStyle=selected()?"#18171c":ink; c.font="600 12px sans-serif";
-        if(width>62) c.fillText(t().name+"   ·   "+(wav()?"WAV":"Synth"),left+9,top+15);
+        const caption=!wave?"":width>=320?"Dạng sóng nguồn · trước hiệu ứng":width>=217?"Dạng sóng nguồn":"";
+        if(caption) {
+          c.font="550 11px sans-serif"; c.textAlign="right";
+          c.fillText(caption,left+width-10,top+15);
+          c.textAlign="left"; c.font="600 12px sans-serif";
+          c.save(); c.beginPath();
+          c.rect(left+9,top,width-18-(width>=320?197:105),21); c.clip();
+          c.fillText(t().name+"   ·   WAV",left+9,top+15);
+          c.restore();
+        } else if(width>62) c.fillText(t().name+"   ·   "+(wav()?"WAV":"Synth"),left+9,top+15);
         if(wav()) {
+          c.fillStyle=fg;
+          if(wave) {
+            const handles=drag.handles();
+            paintSource(c,wave.bins,left,width,top+24,bottom-(width>85?20:3),
+              handles?handleWidth:0,handles?.right!=null?handleWidth:0);
+          }
           if(width>85) {
-            c.fillStyle=fg; c.font="550 12px sans-serif";
-            c.fillText(seconds(r.start)+"   →   "+seconds(r.start+r.count!),left+10,top+area/2+14);
+            c.font="550 12px sans-serif";
+            c.fillText(seconds(r.start)+"   →   "+seconds(r.start+r.count!),left+10,
+              wave?bottom-6:top+area/2+14,width-20);
           }
         } else {
           // These fixed-width marks denote onsets, NOT note lengths or
@@ -233,7 +276,7 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
   </View>;
 }
 
-// The only waveform here is the measured 96-bin maximum of the master.
+// This overview always shows the measured master, never a source clip.
 // A separate Mixer view retains the authenticated, stereo sample zoom.
 function Overview(p:{m:Session;mixer:()=>void}) {
   const m=p.m;
@@ -307,7 +350,7 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
 }
 
 export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;mixer:()=>void;
-  snap:boolean;toggleSnap:()=>void;panel:boolean}) {
+  snap:boolean;toggleSnap:()=>void;panel:boolean;sourcePeaks?:SourcePeaks|null}) {
   const m=p.m, viewport=signal(400), layout=signal(0);
   const invalidate=()=>layout.update(i=>i+1);
   const height=()=>Math.max(81,Math.min(148,Math.floor((viewport()-34)/Math.max(4,m.tracks().length))));
@@ -319,13 +362,14 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
       <Ruler m={m} add={p.add} snap={p.snap} toggleSnap={p.toggleSnap}/>
       <Scroll testID="lane-scroll" style={{flex:1}} onLayout={e=>viewport.set(e.bounds.size.height)} onScroll={invalidate}>
         <Each of={m.tracks()} key={t=>t.id}>{(t,i)=>
-          <Lane m={m} t={t()} index={i()} height={height()} choose={p.choose} panel={p.panel} snap={p.snap} layout={layout()}/>
+          <Lane m={m} t={t()} index={i()} height={height()} choose={p.choose} panel={p.panel}
+            snap={p.snap} layout={layout()} sourcePeaks={p.sourcePeaks}/>
         }</Each>
         <View style={{...row,height:34,paddingHorizontal:13,gap:13}}>
           <Text style={{fontSize:11,color:soft,width:header-13}}>M · Tắt tiếng      S · Solo</Text>
           <Text style={{fontSize:11,color:soft,flex:1,numberOfLines:1}}>
             {(m.preview()?"Nhấn thước để tua. ":"")+(m.tracks().some(t=>t.instrument==="wav")?
-              "Kéo thân WAV để di chuyển, kéo tay nắm để cắt.":"Dấu trên kênh Synth là thời điểm bắt đầu nốt.")}
+              "Kéo vạch hoặc thân WAV để di chuyển, kéo tay nắm để cắt.":"Dấu trên kênh Synth là thời điểm bắt đầu nốt.")}
           </Text>
         </View>
       </Scroll>

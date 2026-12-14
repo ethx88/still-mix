@@ -111,3 +111,8 @@
 - Khi đã dựng/xuất và có độ dài clip xác minh, chọn clip có đủ chỗ để hiện tay nắm mép. Mép phải chỉ xuất hiện ở cuối clip thật, không lấy mép giới hạn của bài làm mép cắt. Giữ tối thiểu một mẫu; giữ nút cắt trong bảng chỉnh cho clip quá ngắn hoặc chưa có độ dài.
 - Kéo mép trái cập nhật vị trí và mốc cắt cùng một lần để phần giữ lại không bị dời; kéo mép phải không đổi điểm vào. Cả hai có thể bám phách, một lần thả hợp lệ tương ứng một lần hoàn tác. Không đổi WAV gốc. Kiểm trạng thái trước khi lưu; nếu thông tin đã đổi hoặc thao tác bị hủy thì không ghi.
 - Luồng HTTP thật trên Linux: với WAV 44,1/96 kHz, xung giữa vẫn ở đúng mẫu trên timeline sau cắt hai mép, và phục hồi cài đặt cũ cho WAV khớp từng byte. NSH thử kéo tay nắm cùng Hoàn tác/Làm lại. Chưa thử trên macOS.
+
+## 14/12/2026 · 0.1.22, dạng sóng nguồn một clip
+- Trên timeline, chọn WAV đang hoạt động và bấm Đọc dạng sóng nguồn. Dùng đỉnh biên độ lớn nhất giữa các kênh PCM gốc, không trộn hai kênh để tránh mất xung lệch pha, trước đổi tần số, gain, fade và hiệu ứng. Tối đa 96 cột cho phần clip có mẫu, dài không quá 16 giây. Không dựng âm thanh chỉ để vẽ và không cho kéo mép từ vùng chỉ đọc.
+- Tách việc đọc khỏi nghe thử/xuất và không thực hiện trong lần tải trạng thái. Thay tệp cùng tên mất số đo cũ; thay vị trí hoặc gain có thể giữ số đo nếu cùng nguồn và đúng phần mẫu. Giao diện chỉ vẽ clip đang chọn và bỏ dữ liệu cũ khi chỉnh mép. Không thay engine, báo cáo dựng, file WAV hoặc quyền MCP.
+- Kiểm qua HTTP thật ở 44,1 và 96 kHz: xung ngay ngoài mép cắt không xuất hiện, xung lệch pha còn nguyên; bản nghe thử và nguồn giữ từng byte. Kiểm kết quả đến muộn khi thay tệp cùng revision và khi đã chọn clip khác. Chưa thử trên macOS.

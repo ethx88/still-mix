@@ -17,11 +17,13 @@ export type Report = {
     sourceSampleRate?:number; convertedFrames?:number; startFrame?:number;
     trimInFrame?:number; trimOutFrame?:number; placedFrames?:number; paddedFrames?:number}[];
 };
+export type SourcePeaks = {id:string;frames:number;bins:number[]};
 type State = {
   revision:number; project:Project; inputs:string[];
   job:{state:"idle"|"running"|"done"|"error"; kind:"preview"|"export"|"measure"|null; message:string};
   previewUrl:string|null; exportPath:string|null; report:Report|null;
   preflightTails?:{id:string;frames:number}[];
+  sourcePeaksAvailable?:boolean; sourcePeaks?:SourcePeaks;
   measurementAvailable?:boolean; exportId?:string|null;
   measurement?:{exportId:string;integratedLufs:number|null;truePeakDbtp:number|null}|null;
 };
@@ -53,6 +55,7 @@ async function request(path:string, body?:object):Promise<State> {
 export function session() {
   const state=signal<State|null>(null), pending=signal(false), offline=signal(false);
   const problem=signal(""), note=signal(""), selected=signal("");
+  const peaksBusy=signal(false), peaksError=signal<{id:string;revision:number;message:string}|null>(null);
   const playing=signal(false), starting=signal(false), position=signal(0), loop=signal(false);
   // Keep unsubmitted text local and isolated per imported clip, including
   // while navigating away from the inspector or resolving a rejected edit.
@@ -69,6 +72,14 @@ export function session() {
   const empty=()=>!!project() && tracks().length===0;
   const current=()=>tracks().find(t=>t.id===selected()) ?? tracks()[0];
   const report=()=>state()?.report;
+  const sourcePeaks=()=>{
+    const row=state()?.sourcePeaks;
+    return row && row.id===current()?.id && !offline()?row:null;
+  };
+  const sourcePeaksNote=()=>{
+    const error=peaksError();
+    return error && error.id===current()?.id && error.revision===state()?.revision?error.message:"";
+  };
   const duration=()=>report()?.duration ?? 240*(project()?.bars || 0)/(project()?.bpm || 96);
   const running=()=>state()?.job.state==="running";
   const locked=()=>pending() || running() || offline() || !state();
@@ -197,6 +208,8 @@ export function session() {
          next.job.state!==state()?.job.state || next.job.kind!==state()?.job.kind ||
          next.exportPath!==state()?.exportPath || next.exportId!==state()?.exportId ||
          next.measurementAvailable!==state()?.measurementAvailable ||
+         next.sourcePeaksAvailable!==state()?.sourcePeaksAvailable ||
+         JSON.stringify(next.sourcePeaks)!==JSON.stringify(state()?.sourcePeaks) ||
          // Replacing a WAV does not necessarily change the project revision.
          JSON.stringify(next.preflightTails)!==JSON.stringify(state()?.preflightTails) ||
          JSON.stringify(next.measurement)!==JSON.stringify(state()?.measurement) ||
@@ -234,6 +247,34 @@ export function session() {
       schedule();
     }
   }
+  async function loadSourcePeaks() {
+    const initial=state(), track=current();
+    if(!initial?.sourcePeaksAvailable || !track || track.instrument!=="wav" ||
+       locked() || disposed || peaksBusy() || track.mute ||
+       (tracks().some(t=>t.solo) && !track.solo)) return;
+    const expected=serial;
+    const stillCurrent=()=>!disposed && serial===expected && !locked() &&
+      current()?.id===track.id && state()?.revision===initial.revision;
+    peaksError.set(null); peaksBusy.set(true);
+    // Server computes without holding the edit lock. Read back the current
+    // state rather than displaying an old request payload directly.
+    try {
+      const response=await fetch(origin+"/api/clip-peaks",{
+        method:"POST", headers:{"X-Stillmix":bridgeToken, "Content-Type":"application/json"},
+        body:JSON.stringify({revision:initial.revision,trackId:track.id}),
+        signal:AbortSignal.timeout(5000)
+      });
+      if(!stillCurrent()) return;
+      if(!response.ok) throw Error();
+      const next=await request("state");
+      if(!stillCurrent()) return;
+      apply(next);
+      if(next.revision===initial.revision && !next.sourcePeaks)
+        peaksError.set({id:track.id,revision:initial.revision,message:"Chỉ đọc clip có mẫu nguồn, dài tối đa 16 giây."});
+    } catch {
+      if(stillCurrent()) peaksError.set({id:track.id,revision:initial.revision,message:"Chưa đọc được dạng sóng. Thử lại khi phiên rảnh."});
+    } finally { if(!disposed) peaksBusy.set(false); }
+  }
   const mix=(trackId:string,changes:Record<string,number|boolean>)=>run("mix",{},{trackId,changes});
   function replay(direction:"undo"|"redo") {
     if(locked() || starting()) return;
@@ -253,6 +294,6 @@ export function session() {
   cleanup(()=>{ disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,measureId,measuring,measurement,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
+    running,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;
