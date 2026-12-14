@@ -80,6 +80,9 @@ async function request(path:string, body?:object):Promise<State> {
 export function session() {
   const state=signal<State|null>(null), pending=signal(false), offline=signal(false);
   const problem=signal(""), note=signal(""), selected=signal("");
+  // Keep only the sample boundaries and scale, never a grant to seek/export.
+  // This belongs to the editor session, not a mounted Arrangement or a file.
+  const timelineView=signal<TimeView|null>(null);
   const peaksBusy=signal(false), peaksError=signal<{id:string;revision:number;message:string}|null>(null);
   const playing=signal(false), starting=signal(false), position=signal(0), loop=signal(false);
   // Keep unsubmitted text local and isolated per imported clip, including
@@ -277,6 +280,10 @@ export function session() {
     finally { if(epoch===transportEpoch) starting.set(false); }
   }
   function apply(next:State,command?:MixCommand,submitted?:RangeRequest) {
+    const before=project(), after=next.project;
+    if(timelineView() && (!before || before.name!==after.name || next.revision<(state()?.revision??0) ||
+       before.bars!==after.bars || before.bpm!==after.bpm ||
+       !after.tracks.some(t=>before.tracks.some(old=>old.id===t.id)))) timelineView.set(null);
     observeRange(next,submitted);
     observeSources(next);
     history.observe(state(),next,command);
@@ -426,7 +433,7 @@ export function session() {
   }
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
-  return {state,project,tracks,zoom,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
+  return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
     running,rangeBusy,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

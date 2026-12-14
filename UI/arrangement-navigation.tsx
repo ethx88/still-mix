@@ -1,4 +1,4 @@
-import { Text, View, computed, effect, signal } from "nsh";
+import { Text, View, computed } from "nsh";
 import { Button } from "nsh/base";
 import { Action, Mark, accent, edge, focus, mono, row, soft, time } from "./controls";
 import { barFrame, clipSpan } from "./arrangement-geometry";
@@ -12,13 +12,15 @@ export const rangeFrames=(first:number,end:number)=>"Mẫu ["+first+", "+end+")"
 
 export function navigation(m:Session,source:()=>SourcePeaks|null|undefined,invalidate:()=>void) {
   const total=computed(()=>{const p=m.project()!; return barFrame(p,p.bars);});
-  const view=signal(timeView(total()));
+  const view=computed(()=>{
+    const remembered=m.timelineView();
+    return remembered?.total===total()?remembered:timeView(total());
+  });
   const select=(next:TimeView)=>{
     if(next.first===view().first && next.count===view().count && next.total===view().total) return;
     invalidate(); // Revoke any pointer lease, even if a later pan restores it.
-    view.set(next);
+    m.timelineView.set(next.scale>1?next:null);
   };
-  effect(()=>{ if(total()!==view().total) select(timeView(total())); });
   const target=computed(()=>{
     const t=m.current();
     if(!t || t.instrument!=="wav") return null;
