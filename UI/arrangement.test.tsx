@@ -172,3 +172,148 @@ test("arrangement: 64 bars at 60 BPM, 16 tracks scroll while the ruler stays in 
   expect(app.enabled("id:start-later")).toBe(false);
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
 });
+
+test("scoped ↑↓ follow the channel name or the clip, keep zoom, stop at both edges and leave other controls alone",async()=>{
+  const app=await open("./main.tsx",{...compact,platform:"linux",network:{"GET */api/state":{body:state()}}});
+  await app.waitFor("id:select-guitar");
+  await app.press("id:zoom-in");
+  await app.press("id:pan-right");
+  const check=(id:string)=>{
+    expect(app.accessibility("id:select-"+id)?.selected).toBe(true);
+    expect(app.accessibility("id:region-"+id)?.selected).toBe(true);
+    expect(app.shows("00:02,500 – 00:07,500")).toBe(true);
+  };
+  for(const part of ["select","region"]) {
+    await app.press("id:"+part+"-piano");
+    check("piano");
+    for(const key of ["left","right","shift+down","ctrl+up"]) {
+      await app.keyboard.press(key); check("piano");
+    }
+    for(const [key,id] of [["up","guitar"],["up","guitar"],["down","piano"],["down","drums"],["down","bass"],["down","bass"],["up","drums"]]) {
+      await app.keyboard.press(key); check(id);
+    }
+  }
+  await app.press("id:bars-edit");
+  await app.clear("id:bars-input");
+  await app.type("id:bars-input","24");
+  await app.keyboard.press("down");
+  await app.keyboard.press("up");
+  check("drums");
+  expect(app.value("id:bars-input")).toBe("24");
+  await app.press("id:bars-cancel");
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+  expect(app.audio()).toEqual([]);
+});
+
+test("16 lanes: follow a distant WAV vertically by keyboard without loading audio, scrolling time, muting or changing the project",async()=>{
+  const p=demo();
+  const keys=Array.from({length:12},(_,i)=>"wave"+i);
+  p.tracks.push(...keys.map(id=>({...track(id,"wav"),file:"Inputs/"+id+".wav",startFrame:8*48000})));
+  const app=await open("./main.tsx",{...compact,platform:"linux",network:{"GET */api/state":{body:state(p)}}});
+  await app.waitFor("id:select-bass");
+  await app.press("id:zoom-in");
+  await app.press("id:select-bass");
+  for(const id of keys) {
+    await app.keyboard.press("down");
+    expect(app.accessibility("id:select-"+id)?.selected).toBe(true);
+    expect(app.layout("id:row-"+id)?.clipped).toBe(false);
+    expect(app.shows("00:00,000 – 00:05,000")).toBe(true);
+  }
+  await app.press("id:region-wave11");
+  for(let i=14;i>=0;i--) {
+    await app.keyboard.press("up");
+    const id=p.tracks[i].id;
+    expect(app.accessibility("id:region-"+id)?.selected).toBe(true);
+    expect(app.layout("id:row-"+id)?.clipped).toBe(false);
+  }
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+  expect(app.audio()).toEqual([]);
+});
+
+test("focus follows the current WAV ID, not stale row numbers after external rename, move, removal or replacement",async()=>{
+  const a={...track("a","wav"),file:"Inputs/A.wav"}, b={...track("b","wav"),file:"Inputs/B.wav"};
+  const synth=track("piano");
+  const make=(revision:number,tracks:Track[])=>({...state({...demo(),tracks}),revision});
+  let data=make(7,[synth,a,b]);
+  const app=await open("./main.tsx",{...compact,platform:"linux",clock:{},network:{
+    "GET */api/state":()=>({body:data})
+  }});
+  await app.waitFor("id:region-a");
+  await app.press("id:region-a");
+  const step=async(revision:number,tracks:Track[])=>{
+    data=make(revision,tracks);
+    await app.clock!.fastForward(5500);
+    await app.waitFor("Chưa có bản nghe thử cho r"+revision);
+  };
+  await step(8,[{...a,name:"A2"},b,synth]);
+  expect(app.accessibility("id:region-a")?.label).toContain("A2");
+  await app.keyboard.press("down");
+  expect(app.accessibility("id:region-b")?.selected).toBe(true);
+  await step(9,[a,{...track("c","wav"),file:"Inputs/C.wav"},synth]);
+  expect(app.shows("id:region-b")).toBe(false);
+  expect(app.accessibility("id:region-a")?.selected).toBe(true);
+  await app.keyboard.press("down");
+  expect(app.accessibility("id:region-a")?.selected).toBe(true);
+  await app.press("id:region-a");
+  await app.keyboard.press("down");
+  expect(app.accessibility("id:region-c")?.selected).toBe(true);
+  expect(app.requests().map(q=>q.method)).toEqual(["GET","GET","GET"]);
+  expect(app.audio()).toEqual([]);
+});
+
+test("arrows editing WAV trim fields never switch track; changing tracks leaves a draft in its own clip",async()=>{
+  const tracks=["a","b","c"].map(id=>({...track(id,"wav"),file:"Inputs/"+id+".wav"}));
+  const app=await open("./main.tsx",{...compact,platform:"linux",network:{"GET */api/state":{body:state({...demo(),tracks})}}});
+  await app.waitFor("id:region-a");
+  await app.press("id:region-a"); await app.keyboard.press("down");
+  expect(app.accessibility("id:select-b")?.selected).toBe(true);
+  await app.press("id:wav-trim");
+  for(const [id,value] of [["id:trim-in","0.2"],["id:trim-out","0.7"]]) {
+    await app.clear(id); await app.type(id,value);
+    await app.keyboard.press("up"); await app.keyboard.press("down");
+    expect(app.accessibility("id:select-b")?.selected).toBe(true);
+    expect(app.value(id)).toBe(value);
+  }
+  await app.press("id:region-b"); await app.keyboard.press("down");
+  expect(app.accessibility("id:select-c")?.selected).toBe(true);
+  await app.press("id:wav-trim");
+  expect(app.value("id:trim-out")).toBe("");
+  await app.press("id:region-c"); await app.keyboard.press("up");
+  await app.press("id:wav-trim");
+  expect(app.value("id:trim-in")).toBe("0.2");
+  expect(app.value("id:trim-out")).toBe("0.7");
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
+
+test("channel gain retains arrow controls without navigating",async()=>{
+  const data=state();
+  const app=await open("./main.tsx",{...compact,platform:"linux",network:{
+    "GET */api/state":{body:data},
+    "POST */api/mix":q=>{
+      const {trackId,changes}=JSON.parse(q.body!);
+      Object.assign(data.project.tracks.find(t=>t.id===trackId)!,changes);
+      data.revision++;
+      return {body:data};
+    }
+  }});
+  await app.waitFor("id:select-piano");
+  await app.press("id:select-piano");
+  for(let i=0;i<3;i++) await app.keyboard.press("tab");
+  const val=()=>Number(app.accessibility("label:Âm lượng piano")!.value);
+  const before=val();
+  await app.keyboard.press("up");
+  await app.waitFor("Chưa có bản nghe thử cho r8");
+  expect(app.accessibility("id:select-piano")?.selected).toBe(true);
+  expect(val()).toBe(before+.5);
+  // A POST briefly locks all faders, so explicitly place focus again.
+  await app.press("id:select-piano");
+  for(let i=0;i<3;i++) await app.keyboard.press("tab");
+  await app.keyboard.press("down");
+  await app.waitFor("Chưa có bản nghe thử cho r9");
+  expect(val()).toBe(before);
+  expect(app.accessibility("id:select-piano")?.selected).toBe(true);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,trackId:"piano",changes:{gainDb:-3.5}},
+    {revision:8,trackId:"piano",changes:{gainDb:-4}}
+  ]);
+});

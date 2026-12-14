@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, cleanup, computed, signal, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, computed, signal, type ViewRef, type KeyEvent, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
 import { Button } from "nsh/base";
 import { Action, Fader, Mark, accent, db, edge, faint, focus, green, ink, label,
   mono, panText, row, soft, time, tint } from "./controls";
@@ -110,7 +110,8 @@ function renderedFade(m:Session,t:Track) {
   return fadeEnvelope(m.project()!,t,m.report());
 }
 
-function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)=>void;
+type LaneRefs={row?:ViewRef;name?:ViewRef;clip?:ViewRef};
+function Lane(p:{refs:Map<string,LaneRefs>;m:Session;t:Track;index:number;height:number;choose:(id:string)=>void;
   snap:boolean;panel:boolean;layout:number;inView:boolean;view:TimeView;sourcePeaks?:SourcePeaks|null}) {
   const m=p.m, t=()=>p.t, project=()=>m.project()!;
   const selected=()=>m.current()?.id===t().id;
@@ -166,20 +167,40 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
       (wave?". Dạng sóng nguồn trước hiệu ứng":neutral()?". Chưa có dữ liệu sóng":"")+
       (fade()?". Fade clip trước EQ và vang. "+fadeSummary(fade()!.f):"");
   };
-  const choose=()=>p.choose(t().id);
-  return <View testID={"row-"+t().id} style={{height:p.height,flexDirection:"row",borderBottomWidth:1,borderColor:edge,
+  const choose=(part:"name"|"clip")=>{p.choose(t().id); refs[part]?.focus();};
+  const id=t().id, refs:LaneRefs={};
+  p.refs.set(id,refs);
+  cleanup(()=>{if(p.refs.get(id)===refs) p.refs.delete(id);});
+  // Scoped to the name / clip itself. Sliders, editors and Tab keep their
+  // usual bindings. Navigation follows keyboard focus, not the last click.
+  function step(e:KeyEvent,part:"name"|"clip") {
+    const {shift,alt,platform,control}=e.modifiers;
+    if(shift || alt || platform || control || e.cancelled) return;
+    const delta=e.key==="ArrowUp"?-1:e.key==="ArrowDown"?1:0;
+    if(!delta || m.tracks()[p.index]?.id!==id) return;
+    const next=m.tracks()[p.index+delta];
+    const target=next && p.refs.get(next.id);
+    if(!target?.[part]) return;
+    m.selected.set(next.id);
+    target[part].focus();
+    target.row?.reveal({vertical:"nearest",animated:false});
+  }
+  return <View ref={r=>{refs.row=r;}} testID={"row-"+t().id} style={{height:p.height,flexDirection:"row",borderBottomWidth:1,borderColor:edge,
     backgroundColor:selected()?"#1b1c22":"#121317"}}>
     <View style={{width:header,justifyContent:"center",gap:p.height>100?9:4,paddingHorizontal:12,
       backgroundColor:selected()?"#32343c":"#1b1c21",borderColor:edge,borderRightWidth:1}}>
       <View style={{position:"absolute",left:0,top:0,bottom:0,width:3,backgroundColor:selected()?color():"transparent"}}/>
       <View style={{...row,gap:5}}>
-        <Button testID={"select-"+t().id} selected={selected()} accessibilityLabel={"Chỉnh "+t().name}
-          onPress={choose} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#36373d"}}
+        <View testID={"select-"+t().id} ref={r=>{refs.name=r;}}
+          role="button" accessibilityState={{selected:selected()}} accessibilityLabel={"Chỉnh "+t().name}
+          accessibilityHint="Dùng mũi tên lên hoặc xuống để chọn kênh liền kề."
+          captureKeys={["up","down"]} onKeyDown={e=>step(e,"name")}
+          onPress={()=>choose("name")} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#36373d"}}
           style={{...row,flex:1,gap:7,height:33,borderRadius:4}}>
           <Text style={{...mono,fontSize:11,color:soft}}>{String(p.index+1).padStart(2,"0")}</Text>
           <Mark name={t().instrument} color={color()} size={18}/>
           <Text style={{flex:1,fontSize:14,fontWeight:640,color:selected()?color():ink,numberOfLines:1}}>{t().name}</Text>
-        </Button>
+        </View>
         <Action id={"mute-"+t().id} title="M" hint={"Tắt tiếng "+t().name} selected={t().mute}
           color="#ff947b" disabled={m.locked()} run={()=>{void m.mix(t().id,{mute:!t().mute});}}/>
         <Action id={"solo-"+t().id} title="S" hint={"Solo "+t().name} selected={t().solo}
@@ -197,8 +218,9 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
         </View>
       </If>
     </View>
-    <View testID={"region-"+t().id} role="button" accessibilityState={{selected:selected()}}
-      onPress={e=>{if(drag.canClick(e.clickCount)) choose();}} focusVisibleStyle={focus}
+    <View testID={"region-"+t().id} ref={r=>{refs.clip=r;}}
+      captureKeys={["up","down"]} onKeyDown={e=>step(e,"clip")} role="button" accessibilityState={{selected:selected()}}
+      onPress={e=>{if(drag.canClick(e.clickCount)) choose("clip");}} focusVisibleStyle={focus}
       onLayout={e=>{
         const {width,height}=e.bounds.size;
         drag.size(width,height);
@@ -207,7 +229,7 @@ function Lane(p:{m:Session;t:Track;index:number;height:number;choose:(id:string)
       onTouchStart={drag.down} onTouchMove={drag.move} onTouchEnd={drag.up} onTouchCancel={drag.cancel}
       onMouseMove={e=>drag.hover(e.position.x,e.position.y)} onMouseLeave={()=>drag.over.set(null)}
       accessibilityLabel={t().name+". "+info()+(active()?".":". Đang tắt.")}
-      accessibilityHint={drag.handles()?"Kéo tay nắm để cắt, kéo thân WAV để đổi vị trí. Có thể nhập mốc trong Cắt clip.":wav()?"Kéo ngang để đổi thời điểm vào hoặc nhấn để chỉnh kênh.":"Nhấn để chỉnh kênh."}
+      accessibilityHint={"Lên hoặc xuống để chọn kênh liền kề. "+(drag.handles()?"Kéo tay nắm để cắt, kéo thân WAV để đổi vị trí. Có thể nhập mốc trong Cắt clip.":wav()?"Kéo ngang để đổi thời điểm vào hoặc nhấn để chỉnh kênh.":"Nhấn để chỉnh kênh.")}
       style={{flex:1,cursor:drag.cursor()}}
       hoverStyle={{backgroundColor:"#ffffff09"}}>
       <Canvas style={{...fill,pointerEvents:"none",opacity:drag.frame()!==null ? .35 : active()?1:.4}} draw={(c,s)=>{
@@ -453,6 +475,7 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
   const invalidate=()=>layout.update(i=>i+1);
   const nav=navigation(m,()=>p.sourcePeaks,invalidate);
   const height=()=>Math.max(81,Math.min(148,Math.floor(viewport()/Math.max(4,m.tracks().length))));
+  const refs=new Map<string,LaneRefs>();
   const scroll=signal(0);
   const top=()=>Math.max(0,Math.min(scroll(),height()*m.tracks().length-viewport()));
   const first=computed(()=>Math.floor(top()/height()));
@@ -466,7 +489,7 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
       <Scroll testID="lane-scroll" style={{flex:1}} onLayout={e=>viewport.set(e.bounds.size.height)}
         onScroll={e=>{scroll.set(e.offset.y);invalidate();}}>
         <Each of={m.tracks()} key={t=>t.id}>{(t,i)=>
-          <Lane m={m} t={t()} index={i()} height={height()} choose={p.choose} panel={p.panel}
+          <Lane refs={refs} m={m} t={t()} index={i()} height={height()} choose={p.choose} panel={p.panel}
             inView={i()>=first() && i()<after()}
             snap={p.snap} layout={layout()} sourcePeaks={p.sourcePeaks} view={nav.view()}/>
         }</Each>
