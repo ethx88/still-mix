@@ -11,6 +11,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Nguồn thử là âm thanh tổng hợp, không chứa bản ghi người dùng. Hỗ trợ stem WAV có sẵn qua đường dẫn tương đối trong dự án khi đã xác minh. Không hứa chọn file hoặc nhập thêm định dạng nếu đường đó chưa qua kiểm thử.
 - WAV 48 kHz, 24-bit PCM cho master. Xem trước và xuất đều dùng cùng tham số phối. Track WAV có thể đặt mốc bắt đầu tuyệt đối và chỉnh mờ riêng ở đầu và cuối; việc này không cắt tệp gốc, đổi tốc độ hoặc cho thay vị trí đoạn trong nguồn. Giao diện nói rõ khi cần dựng lại, không mô tả pipeline offline là hiệu ứng trực tiếp.
 - Giao diện NSH có không gian cho danh sách dự án/tài liệu, track và master. PRD, nhật ký và công việc mở trong cùng ứng dụng; bản đầu là tài liệu đọc, nguồn Markdown đi cùng mã.
+- Sau khi dựng thử hoặc xuất, báo phần cuối clip WAV đang hoạt động nằm ngoài bản phối. Không tính phần người dùng đã chủ ý cắt, không đoán đoạn đó có âm thanh và không chặn xuất.
 - Với WAV vừa xuất trong phiên, người dùng có thể yêu cầu FFmpeg cục bộ đo LUFS tích hợp và true peak ước tính. Báo riêng đỉnh mẫu dBFS, không tự chỉnh âm thanh, không cài FFmpeg hay đưa tệp lên mạng.
 - Master có chế độ Nén nhẹ mặc định tắt. Đây là xử lý offline với mức nén dùng chung cho hai kênh, giữ cân bằng stereo. Không tự bù âm lượng và không thay giới hạn bảo vệ đỉnh.
 - Dạng sóng có tổng quan và vùng phóng 0,25/0,5 giây. Vùng phóng hiển thị trái/phải từ WAV nghe thử hiện hành, không ước lượng chi tiết từ tổng quan. Có thể tua trong vùng; đổi bản phối hoặc lỗi đọc thì quay lại tổng quan.

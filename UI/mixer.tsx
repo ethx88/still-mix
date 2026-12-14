@@ -5,6 +5,7 @@ import { Action, Capsule, Fader, Mark, accent, card, db, edge, faint, focus, gre
 import type { Session, Track } from "./session";
 
 import { seekFrame } from "./wave";
+import { ClipWarning } from "./clip-warning";
 
 function Waveform(p:{m:Session}) {
   const m=p.m, z=m.zoom;
@@ -179,6 +180,7 @@ function Transport(p:{m:Session}) {
       </View>
     </If>
     <Waveform m={m}/>
+    <ClipWarning m={m}/>
   </View>;
 }
 
