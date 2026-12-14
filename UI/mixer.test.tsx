@@ -1046,3 +1046,123 @@ test("master compression: hide invalid, absent or disabled measurements, show a 
     expect(app.shows("id:sample-reduction")).toBe(true);
   }
 });
+
+const meterId="a".repeat(32), secondId="b".repeat(32);
+const meterExport={...state(),measurementAvailable:true,exportId:meterId,exportPath:"Exports/First.wav",
+  report:{...waveReport,masterCompReductionDb:3.1},project:{...project(),masterComp:true}};
+const readingA={exportId:meterId,integratedLufs:-16.2,truePeakDbtp:.3};
+const measureJob=(status:string,message="")=>({kind:"measure",state:status,message});
+
+test("export meter: opt-in ID-only scan, busy lock, independent dBTP at compact size and re-export invalidation",async()=>{
+  let exported=0, scanning=false, finish=false;
+  const snapshot=()=>exported===0?state():exported===1?meterExport:
+    {...meterExport,exportPath:"Exports/Second.wav",exportId:secondId,measurement:null};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>({body:finish?{...meterExport,measurement:readingA,job:measureJob("done")}:
+      scanning?{...meterExport,job:measureJob("running")}:snapshot()}),
+    "POST */api/export":()=>{exported++; scanning=finish=false; return {body:snapshot()};},
+    "POST */api/measure":()=>{scanning=true; return {body:{...meterExport,job:measureJob("running")}};}
+  }});
+  const requests=()=>app.requests().filter(q=>q.url.endsWith("/api/measure"));
+  await app.press("id:nav-output");
+  expect(app.shows("id:measure")).toBe(false);
+  await app.press("id:export");
+  await app.waitFor("Đo LUFS & true peak");
+  expect(requests().length).toBe(0);
+  expect(app.shows("id:measure-lufs")).toBe(false);
+  await app.press("id:measure");
+  await app.waitFor("Đang đo LUFS và true peak của bản xuất…");
+  await app.waitUntil(()=>app.requests().filter(q=>q.url.endsWith("/api/state")).length>=2);
+  expect(app.enabled("id:measure")).toBe(false);
+  expect(app.enabled("id:export")).toBe(false);
+  expect(app.enabled("id:master-comp")).toBe(false);
+  expect(app.enabled("id:copy")).toBe(true);
+  expect(requests().length).toBe(1);
+  expect(requests()[0].method).toBe("POST");
+  expect(JSON.parse(requests()[0].body!)).toEqual({revision:7,exportId:meterId});
+  finish=true;
+  await app.waitFor("Độ lớn tích hợp: -16.2 LUFS");
+  expect(app.texts()).toContain("True peak ước tính: +0.3 dBTP");
+  expect(app.texts().some(t=>t.includes("Đỉnh mẫu WAV: -18.0 dBFS"))).toBe(true);
+  expect(app.enabled("id:measure")).toBe(true);
+  for(const id of ["measure","measure-lufs","measure-truepeak","sample-peaks","sample-compression","peak-guidance"]) {
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  }
+  await app.press("id:export");
+  await app.waitFor("Exports/Second.wav");
+  expect(app.shows("id:measure-lufs")).toBe(false);
+  expect(app.shows("id:measure-truepeak")).toBe(false);
+  expect(requests().length).toBe(1);
+});
+
+test("export meter: stale revision, wrong file, cleared measurement and independent unknown readings",async()=>{
+  let data:object={...meterExport,measurement:{...readingA,integratedLufs:null}};
+  const app=await open("./main.tsx",{...desktop,network:{"GET */api/state":()=>({body:data})}});
+  const sync=async(overrides:object)=>{
+    data={...meterExport,...overrides};
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+  };
+  await app.press("id:nav-output");
+  expect(app.texts()).toContain("Độ lớn tích hợp: Chưa xác minh");
+  expect(app.texts()).toContain("True peak ước tính: +0.3 dBTP");
+  await sync({measurement:{...readingA,truePeakDbtp:null}});
+  expect(app.texts()).toContain("Độ lớn tích hợp: -16.2 LUFS");
+  expect(app.texts()).toContain("True peak ước tính: Chưa xác minh");
+  await sync({measurement:null});
+  expect(app.shows("id:measure-lufs")).toBe(false);
+  await sync({revision:8,measurement:readingA});
+  expect(app.shows("id:measure-truepeak")).toBe(false);
+  expect(app.shows("id:measure")).toBe(false);
+  await sync({revision:8,exportId:secondId,exportPath:"Exports/Second.wav",measurement:readingA});
+  expect(app.shows("id:measure-lufs")).toBe(false);
+  expect(app.enabled("id:measure")).toBe(true);
+  await sync({revision:8,exportPath:null,exportId:null,measurement:readingA});
+  expect(app.shows("id:measure")).toBe(false);
+  expect(app.shows("id:measure-truepeak")).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
+
+test("export meter: errors keep the file, retry explicitly and never rewrite audio",async()=>{
+  let attempts=0;
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":{body:meterExport},
+    "POST */api/measure":()=>({body:++attempts===1?
+      {...meterExport,job:measureJob("error","Không đo được bản xuất."),measurement:null}:
+      {...meterExport,job:measureJob("done"),measurement:readingA}})
+  }});
+  await app.press("id:nav-output");
+  await app.press("id:measure");
+  await app.waitFor("Không đo được bản xuất.");
+  expect(app.texts()).toContain("Exports/First.wav");
+  expect(app.shows("id:measure-lufs")).toBe(false);
+  expect(app.enabled("id:copy")).toBe(true);
+  expect(app.enabled("id:measure")).toBe(true);
+  expect(attempts).toBe(1);
+  await app.press("id:measure");
+  await app.waitFor("Độ lớn tích hợp: -16.2 LUFS");
+  expect(app.shows("Không đo được bản xuất.")).toBe(false);
+  const posts=app.requests().filter(q=>q.method==="POST");
+  expect(posts.length).toBe(2);
+  expect(posts.every(q=>q.url.endsWith("/api/measure"))).toBe(true);
+  expect(app.audio().length).toBe(0);
+});
+
+test("export meter: legacy bridge, unsupported FFmpeg, missing ID or path-shaped ID never start a scan",async()=>{
+  let data:object={...state(),exportPath:meterExport.exportPath};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{"GET */api/state":()=>({body:data})}});
+  await app.press("id:nav-output");
+  expect(app.shows("id:measure")).toBe(false);
+  expect(app.shows("id:measure-unavailable")).toBe(false);
+  for(const patch of [{exportId:null},{exportId:meterExport.exportPath},{measurementAvailable:false}]) {
+    data={...meterExport,measurement:readingA,...patch};
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+    expect(app.shows("id:measure")).toBe(false);
+    expect(app.shows("id:measure-lufs")).toBe(false);
+    expect(app.enabled("id:copy")).toBe(true);
+    expect(app.enabled("id:export")).toBe(true);
+  }
+  expect(app.layout("id:measure-unavailable")?.clipped).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
