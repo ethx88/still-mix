@@ -96,3 +96,8 @@
 ## 14/12/2026 · 0.1.18, ước tính đuôi clip trước khi dựng
 - Trước khi dựng, app có thể cho biết phần đuôi clip WAV đang hoạt động sẽ nằm ngoài bản phối. Chỉ đọc header cần thiết của tệp đã thêm, giữ thông tin trong phiên và không quét mẫu âm thanh. Sau dựng chuyển sang số đo thực; nếu chưa xác minh được metadata thì không đoán. Không thêm quyền MCP hay cản trở xuất.
 - Kiểm cả đổi tệp cùng kích cỡ mà dự án không đổi và phần vượt đúng một mẫu sau đổi tần số. Đã thử luồng giao diện thật trên Linux: cảnh báo 99,98 ms trước dựng, số thực khớp sau dựng; đưa clip về đầu thì cảnh báo biến mất. WAV và engine phối âm không thay đổi. Chưa thử macOS.
+
+## 14/12/2026 · 0.1.19, bố cục dựng đa track
+- Màn mở mặc định là Dòng thời gian. Các track dùng chung thước ô nhịp và thời gian; có mute/solo, chọn kênh, tua khi bản nghe thử sẵn và bảng chỉnh có thể gập. Bàn mix, Nguồn WAV, Bản xuất và tài liệu vẫn vào được. Đổi trang không đổi dự án hay âm thanh.
+- Hàng Synth hiển thị các mốc bắt đầu nốt thật, không giả dạng sóng. WAV có độ dài theo báo cáo dùng đồng hồ 48 kHz sau đổi tần số và cắt; chưa biết độ dài thì chỉ hiện mốc vào. Cảnh báo trước khi dựng từ 0.1.18 vẫn giữ.
+- Giao diện ưu tiên xem, chọn và định vị; chưa có kéo clip hoặc cắt bằng tay nắm trên timeline, chưa có dạng sóng PCM riêng từng clip. Vẫn chỉnh vị trí, cắt và fade bằng bảng chỉnh. Qua kiểm thử NSH trên Linux với demo tổng hợp và WAV mẫu, chưa thử qua AppKit hay macOS thật.

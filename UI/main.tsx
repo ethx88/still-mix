@@ -4,20 +4,22 @@ import { Window } from "nsh/desktop";
 import { Action, Capsule, Fader, Mark, accent, card, db, edge, focus, green, ink,
   label, mono, number, row, soft } from "./controls";
 import { session, type Session } from "./session";
-import { Mixer } from "./mixer";
+import { Mixer, Inspector, Transport } from "./mixer";
+import { Arrangement, SelectionInfo } from "./arrangement";
 import { ClipWarning } from "./clip-warning";
 import { projectDocuments } from "./project-docs";
 
 const pages=[
-  {id:"mix",title:"Bàn mix"}, {id:"sources",title:"Nguồn WAV"}, {id:"output",title:"Bản xuất"}
+  {id:"arrange",title:"Dòng thời gian"},{id:"mix",title:"Bàn mix"},
+  {id:"sources",title:"Nguồn WAV"},{id:"output",title:"Bản xuất"}
 ];
-function Nav(p:{id:string;title:string;active:boolean;open:()=>void}) {
+function Nav(p:{id:string;title:string;active:boolean;open:()=>void;minor?:boolean}) {
   return <Button testID={"nav-"+p.id} selected={p.active} accessibilityLabel={p.title}
-    onPress={()=>p.open()} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#414146"}}
-    style={{...row,gap:11,height:38,paddingHorizontal:11,borderRadius:10,
-      backgroundColor:p.active?"#505056":"#252529"}}>
-    <Mark name={p.id} color={p.active?accent:"#d4d4d9"}/>
-    <Text style={{fontSize:14,color:ink,fontWeight:p.active?640:510}}>{p.title}</Text>
+    onPress={()=>p.open()} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#313238"}}
+    style={{...row,gap:6,height:p.minor?26:33,paddingHorizontal:p.minor?6:7,borderRadius:5,
+      backgroundColor:p.active?"#38393f":"transparent"}}>
+    <Mark name={p.id} color={p.active?accent:soft} size={p.minor?14:17}/>
+    <Text style={{fontSize:p.minor?12:13,color:p.active?ink:"#bcbdc7",fontWeight:p.active?620:520}}>{p.title}</Text>
   </Button>;
 }
 
@@ -32,24 +34,23 @@ function compReduction(m:Session) {
 function Master(p:{m:Session}) {
   const m=p.m;
   const enabled=()=>m.project()?.masterComp===true;
-  return <View style={{...card,padding:12,gap:8,backgroundColor:"#121215",borderColor:"#414147"}}>
+  return <View style={{paddingHorizontal:15,paddingVertical:12,gap:6,backgroundColor:"#18191e",borderTopWidth:1,borderColor:edge}}>
     <View style={{...row,justifyContent:"space-between"}}>
       <Text style={{fontSize:15,color:ink,fontWeight:660}}>Master</Text>
       <Text style={{...number,color:soft,fontSize:11}}>Stereo</Text>
     </View>
     <If when={!m.empty()}>
-    <Canvas testID="peak" accessibilityLabel="Đỉnh mẫu PCM của bản dựng, đơn vị dBFS" style={{height:18}}
+    <Canvas testID="peak" accessibilityLabel="Đỉnh mẫu PCM của bản dựng, đơn vị dBFS" style={{height:11}}
       draw={(c,s)=>{
         const n=28, stride=s.width/n, peak=m.report()?.peakDb;
         const count=peak==null?0:Math.max(0,Math.round(n*(peak+60)/60));
         for(let i=0;i<n;i++) {
           c.fillStyle=i>=count?"#303038":i>25?"#f98265":i>21?"#f1c574":green;
-          for(let j=0;j<3;j++) c.fillRect(i*stride,j*6,stride-1.5,4.5);
+          for(let j=0;j<2;j++) c.fillRect(i*stride,j*6,stride-1.5,4.5);
         }
       }}/>
     <Text testID="master-sample-peak" style={{fontSize:12,color:soft}}>{"Đỉnh mẫu "+db(m.report()?.peakDb)+" dBFS"}</Text>
     </If>
-    <View style={{height:1,backgroundColor:edge}}/>
     <Fader title="Âm lượng" id="master" min={-60} max={12} step={.5} value={m.project()?.masterDb||0}
       color={accent} format={n=>db(n)+" dB"} disabled={m.locked()} commit={masterDb=>{void m.mix("master",{masterDb});}}/>
     <Action id="master-comp" title={enabled()?"Nén nhẹ · Bật":"Nén nhẹ · Tắt"}
@@ -78,7 +79,7 @@ function EmptyWorkspace(p:{m:Session;open:()=>void}) {
   </View>;
 }
 
-function Sources(p:{m:Session;back:()=>void}) {
+function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const m=p.m;
   const multi=signal(false), chosen=signal<string[]>([]);
   const inputs=()=>m.state()?.inputs||[];
@@ -126,7 +127,7 @@ function Sources(p:{m:Session;back:()=>void}) {
           Đặt WAV PCM 44,1 / 48 / 96 kHz vào Inputs/ rồi nhấn Làm mới. Hỗ trợ mono hoặc stereo, 16/24/32-bit; bản dựng luôn ở 48 kHz.
         </Text>
         <Text style={{color:soft,fontSize:14,lineHeight:21}}>
-          Mặc định kênh vào từ đầu bản phối. Chọn kênh WAV trong Bàn mix để đổi thời điểm vào. Gỡ kênh không xoá tệp gốc.
+          Mặc định kênh vào từ đầu bản phối. Chọn kênh WAV trên dòng thời gian để chỉnh thời điểm vào, cắt clip hoặc đặt fade. Gỡ kênh không xoá tệp gốc.
         </Text>
       </View>
     </If>
@@ -141,7 +142,8 @@ function Sources(p:{m:Session;back:()=>void}) {
       <If when={!multi()}>
         <Text style={{...mono,color:slots()?soft:accent}}>{m.tracks().length+"/16 kênh"}</Text>
         <If when={m.tracks().length>0}>
-          <Action title="Về bàn mix" id="sources-mix" icon="mix" run={p.back}/>
+          <Action title="Dòng thời gian" id="sources-arrange" icon="arrange" run={p.arrange}/>
+          <Action title="Bàn mix" id="sources-mix" icon="mix" run={p.back}/>
         </If>
         <Action id="batch-start" title="Chọn nhiều" disabled={m.locked() || !slots() || !available().length}
           run={()=>multi.set(true)}/>
@@ -279,77 +281,102 @@ function Document(p:{id:string}) {
 }
 
 function App() {
-  const m=session(), page=signal("mix");
+  const m=session(), page=signal("arrange"), panel=signal(true), compact=signal(false);
+  const editing=()=>page()==="mix" || page()==="arrange";
+  const workspace=()=>editing() && m.tracks().length>0;
   function navigate(id:string) {
-    if(id!=="mix") m.stop();
+    // The arrangement and mixer are two views of the same transport.
+    if(id!=="mix" && id!=="arrange") m.stop();
     page.set(id);
   }
-  const title=()=>page()==="mix"?(m.project()?.name||"Bàn mix"):
-    [...pages,...projectDocuments].find(item=>item.id===page())?.title||"";
+  function choose(id:string) {
+    m.selected.set(id);
+    panel.set(true);
+  }
   const status=()=>m.problem() || (m.pending()?"Đang đồng bộ…":m.running()?
     (m.measuring()?"Đang đo LUFS và true peak của bản xuất…":
       m.state()?.job.kind==="export"?"Đang xuất WAV…":"Đang dựng bản nghe thử…"):
     m.empty()?"Cần ít nhất một kênh để dựng thử hoặc xuất WAV.":
-    m.state()?.exportPath?"Đã xuất WAV · "+m.state()?.exportPath:
+    m.state()?.exportPath?"Đã xuất WAV · 48 kHz / 24-bit":
     m.preview()?"Bản nghe thử khớp với thiết lập đang mở.":"Sau khi chỉnh kênh, nhấn Dựng thử rồi Phát để nghe.");
   return <Window id="main" title="Stillmix" defaultSize={{width:1192,height:776}} minSize={{width:1024,height:660}}>
-    <View style={{flex:1,flexDirection:"row",backgroundColor:"#0c0c0f",padding:10,gap:23}}>
-      <View style={{width:189,padding:10,backgroundColor:"#252529",borderRadius:20,borderWidth:1,borderColor:"#45454a",gap:5}}>
-        <View style={{...row,gap:9,paddingHorizontal:10,height:53}}>
-          <Mark name="logo" color={accent} size={27}/>
-          <Text style={{fontSize:21,fontWeight:690,color:ink,letterSpacing:-.6}}>Stillmix</Text>
+    <View style={{flex:1,backgroundColor:"#111216"}}>
+      <View style={{...row,height:55,paddingHorizontal:14,gap:10,backgroundColor:"#17181c",borderBottomWidth:1,borderColor:edge}}>
+        <View style={{...row,gap:7}}>
+          <Mark name="logo" color={accent} size={25}/>
+          <Text style={{fontSize:18,fontWeight:690,color:ink,letterSpacing:-.6}}>Stillmix</Text>
         </View>
-        <Text style={{...label,marginLeft:11,marginTop:9,marginBottom:4}}>PHÒNG THU</Text>
-        <Each of={pages}>{x=><Nav id={x().id} title={x().title} active={page()===x().id} open={()=>navigate(x().id)}/>}</Each>
-        <View style={{height:1,backgroundColor:"#434347",marginVertical:10}}/>
-        <Text style={{...label,marginLeft:11,marginBottom:4}}>TÀI LIỆU</Text>
-        <Each of={projectDocuments}>{x=><Nav id={x().id} title={x().title} active={page()===x().id} open={()=>navigate(x().id)}/>}</Each>
+        <View style={{width:1,height:26,backgroundColor:"#38393e"}}/>
+        <View style={{flex:1,minWidth:86,gap:2}} onLayout={e=>compact.set(e.bounds.size.width<139)}>
+          <Text role="header" testID="heading" style={{fontSize:15,fontWeight:620,color:ink,numberOfLines:1}}>
+            {m.project()?.name||"Dự án"}
+          </Text>
+          <Text style={{...number,color:soft,fontSize:11,numberOfLines:1}}>
+            {(compact()?"48 kHz":"48 kHz  /  24-bit")+"  ·     r"+(m.state()?.revision??"…")}
+          </Text>
+        </View>
+        <View style={{...row,gap:1}}>
+          <Each of={pages}>{x=><Nav id={x().id} title={x().title} active={page()===x().id} open={()=>navigate(x().id)}/>}</Each>
+        </View>
         <View style={{flex:1}}/>
-        <If when={!!m.project()}><Master m={m}/></If>
-      </View>
-      <View style={{flex:1,paddingRight:13,paddingTop:10}}>
-        <View style={{...row,gap:10,paddingBottom:18}}>
-          <View style={{flex:1,gap:5}}>
-            <Text role="header" testID="heading" style={{fontSize:26,fontWeight:650,color:ink,letterSpacing:-.6,numberOfLines:1}}>{title()}</Text>
-            <Text style={{...number,color:soft,fontSize:13}}>{page()==="mix"?
-              ("48 kHz   /   24-bit   /   Stereo     ·     r"+(m.state()?.revision??"…")):
-              (pages.some(x=>x.id===page())?m.project()?.name||"Stillmix":"Stillmix   /   Chỉ đọc")}</Text>
-          </View>
-          <If when={page()==="mix"}>
-            <View style={{...row,gap:5}}>
-              <Action id="undo" title="Hoàn tác" disabled={!m.canUndo()} run={()=>m.replay("undo")}/>
-              <Action id="redo" title="Làm lại" disabled={!m.canRedo()} run={()=>m.replay("redo")}/>
+        <View style={{...row,justifyContent:"flex-end",width:294,gap:9}}>
+          <If when={editing()}>
+            <View style={{...row,gap:3}}>
+              <Action id="undo" title="Hoàn tác" icon="undo" hiddenLabel disabled={!m.canUndo()} run={()=>m.replay("undo")}/>
+              <Action id="redo" title="Làm lại" icon="redo" hiddenLabel disabled={!m.canRedo()} run={()=>m.replay("redo")}/>
             </View>
-            <View style={{height:21,width:1,backgroundColor:edge}}/>
             <Action id="preview" title={m.preview()?"Dựng lại":"Dựng thử"} icon="refresh" disabled={!m.canRender()}
               run={()=>{m.stop();void m.run("preview");}}/>
           </If>
-          <If when={page()==="mix" || page()==="output"}>
+          <If when={editing() || page()==="output"}>
             <Action id="export" title="Xuất WAV" icon="output" primary disabled={!m.canRender()} run={()=>{void m.run("export");}}/>
           </If>
         </View>
-        <If when={pages.some(x=>x.id===page()) && !m.project()}>
-          <View style={{flex:1,justifyContent:"center",alignItems:"center",gap:14}}>
-            <Text style={{color:soft,fontSize:15}}>{m.pending()?"Đang mở dự án…":"Không kết nối được với dự án."}</Text>
-            <If when={!m.pending()}><Action id="retry" title="Thử lại" icon="refresh" run={()=>{void m.run("state");}}/></If>
+      </View>
+      <If when={workspace()}><Transport m={m} panel={panel()} toggle={()=>panel.set(!panel())}/></If>
+      <View style={{flexDirection:"row",flex:1}}>
+        <View style={{flex:1,padding:workspace()?0:16}}>
+          <If when={pages.some(x=>x.id===page()) && !m.project()}>
+            <View style={{flex:1,justifyContent:"center",alignItems:"center",gap:14}}>
+              <Text style={{color:soft,fontSize:15}}>{m.pending()?"Đang mở dự án…":"Không kết nối được với dự án."}</Text>
+              <If when={!m.pending()}><Action id="retry" title="Thử lại" icon="refresh" run={()=>{void m.run("state");}}/></If>
+            </View>
+          </If>
+          <If when={m.empty() && (editing() || page()==="output")}>
+            <EmptyWorkspace m={m} open={()=>navigate("sources")}/>
+          </If>
+          <If when={page()==="arrange" && m.tracks().length>0}>
+            <Arrangement m={m} choose={choose} add={()=>navigate("sources")} mixer={()=>navigate("mix")}/>
+          </If>
+          <If when={page()==="mix" && m.tracks().length>0}><Mixer m={m} choose={choose}/></If>
+          <If when={page()==="sources" && !!m.project()}>
+            <Sources m={m} back={()=>navigate("mix")} arrange={()=>navigate("arrange")}/>
+          </If>
+          <If when={page()==="output" && m.tracks().length>0}><Output m={m}/></If>
+          <Each of={projectDocuments}>{d=><If when={page()===d().id}><Document id={d().id}/></If>}</Each>
+        </View>
+        <If when={!!m.project() && (workspace()?panel():page()==="output" || m.empty())}>
+          <View testID="side-panel" style={{width:246,borderLeftWidth:1,borderColor:edge,backgroundColor:"#1b1c21"}}>
+            <If when={workspace() && !!m.current()}>
+              <Scroll testID="inspector-scroll" style={{flex:1}} contentStyle={{paddingBottom:14}}>
+                <Inspector m={m} t={m.current()!}/>
+                <If when={page()==="arrange"}><SelectionInfo m={m} t={m.current()!}/></If>
+              </Scroll>
+            </If>
+            <Master m={m}/>
           </View>
         </If>
-        <If when={m.empty() && (page()==="mix" || page()==="output")}>
-          <EmptyWorkspace m={m} open={()=>navigate("sources")}/>
+      </View>
+      <View style={{...row,gap:8,height:38,paddingHorizontal:12,borderTopWidth:1,borderColor:edge,backgroundColor:"#17181c"}}>
+        <View style={{width:7,height:7,borderRadius:4,backgroundColor:m.problem()?"#ff8172":m.locked()?accent:green}}/>
+        <Text testID="status" accessibilityLiveRegion="polite"
+          style={{color:m.problem()?"#ffab9d":soft,fontSize:12,flex:1,numberOfLines:2,userSelect:"text"}}>{status()}</Text>
+        <If when={!!m.state()?.exportPath && page()!=="output"}>
+          <Action title="Xem tệp" id="view-output" run={()=>navigate("output")}/>
         </If>
-        <If when={page()==="mix" && m.tracks().length>0}><Mixer m={m}/></If>
-        <If when={page()==="sources" && !!m.project()}><Sources m={m} back={()=>navigate("mix")}/></If>
-        <If when={page()==="output" && m.tracks().length>0}><Output m={m}/></If>
-        <Each of={projectDocuments}>{d=><If when={page()===d().id}><Document id={d().id}/></If>}</Each>
-        <View style={{...row,gap:9,minHeight:43,borderTopWidth:1,borderColor:edge}}>
-          <View style={{width:7,height:7,borderRadius:4,backgroundColor:m.problem()?"#ff8172":m.locked()?accent:green}}/>
-          <Text testID="status" accessibilityLiveRegion="polite"
-            style={{color:m.problem()?"#ffab9d":soft,fontSize:12,flex:1,numberOfLines:2,userSelect:"text"}}>{status()}</Text>
-          <If when={!!m.state()?.exportPath && page()!=="output"}>
-            <Action title="Xem tệp" id="view-output" run={()=>navigate("output")}/>
-          </If>
-          <Action title="Đồng bộ" id="refresh" icon="refresh" hiddenLabel disabled={m.pending()} run={()=>{void m.run("state");}}/>
-        </View>
+        <Action title="Đồng bộ" id="refresh" icon="refresh" hiddenLabel disabled={m.pending()} run={()=>{void m.run("state");}}/>
+        <View style={{height:16,width:1,backgroundColor:edge}}/>
+        <Each of={projectDocuments}>{x=><Nav id={x().id} title={x().title} minor active={page()===x().id} open={()=>navigate(x().id)}/>}</Each>
       </View>
     </View>
   </Window>;

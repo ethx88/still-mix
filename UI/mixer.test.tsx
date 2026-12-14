@@ -27,6 +27,7 @@ async function fixture(data=state()) {
       data.revision++;
       return {body:data};
     }}});
+  await app.press("id:nav-mix");
   await app.waitFor("id:row-guitar");
   return app;
 }
@@ -80,6 +81,7 @@ test("revision conflict reloads the project and does not retry a stale command",
     "GET */api/state":()=>({body:data}),
     "POST */api/mix":()=>{data.revision++;data.project.name="Agent edit";return {status:409};}
   }});
+  await app.waitFor("id:solo-drums");
   await app.press("id:solo-drums");
   await app.waitFor("Agent edit");
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
@@ -332,6 +334,7 @@ test("compact meters distinguish pre-protection, PCM sample peaks and uniform ga
   const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
     "GET */api/state":{body:{...state(),report,exportPath:"Exports/mix.wav"}}
   }});
+  await app.press("id:nav-mix");
   await app.waitFor("id:row-guitar");
   expect(app.texts()).toContain("Đỉnh mẫu -1.0 dBFS");
   expect(app.texts()).toContain("ĐỈNH MẪU · dBFS");
@@ -752,6 +755,7 @@ test("history: structural imports and removals are not replayable",async()=>{
     "POST */api/import":()=>{data.project.tracks.push(stem);data.revision++;return {body:data};},
     "POST */api/remove":()=>{data.project.tracks.pop();data.revision++;return {body:data};}
   }});
+  await app.waitFor("id:bpm-up");
   await app.press("id:bpm-up");
   await app.press("id:nav-sources");
   await app.press("id:import-Stem.wav");
@@ -788,20 +792,27 @@ test("history: render locks both buttons and a successful undo invalidates playi
     },
     "POST */api/preview":()=>({body:{...data,job:{state:"running",kind:"preview",message:""}}})
   }});
+  await app.waitFor("id:bpm-up");
   await app.press("id:bpm-up");
+  await app.waitFor("Chưa có bản nghe thử cho r8");
   await app.press("id:bpm-up");
+  await app.waitFor("Chưa có bản nghe thử cho r9");
   await app.press("id:undo");
+  await app.waitFor("Chưa có bản nghe thử cho r10");
   expect(app.enabled("id:undo")).toBe(true);
   expect(app.enabled("id:redo")).toBe(true);
   await app.press("id:preview");
+  await app.waitFor("Đang dựng bản nghe thử…");
   expect(app.enabled("id:undo")).toBe(false);
   expect(app.enabled("id:redo")).toBe(false);
   rendered=true;
   await app.press("id:refresh");
+  await app.waitFor("Dựng lại");
   await app.press("id:play");
   await app.waitFor("Tạm dừng");
   rendered=false;
   await app.press("id:undo");
+  await app.waitFor("Chưa có bản nghe thử cho r11");
   expect(app.audio().at(-1)?.command).toBe("close");
   expect(app.enabled("id:play")).toBe(false);
   expect(app.enabled("id:undo")).toBe(false);
@@ -956,6 +967,7 @@ test("wave zoom failure leaves the overview seekable and an external revision cl
     "GET */api/state":()=>({body:revision===7?{...state(),report:waveReport,previewUrl:waveUrl()}:{...state(),revision}}),
     "GET */media/*":{status:416,body:"not available"}
   }});
+  await app.press("id:nav-mix");
   await app.waitFor("id:wave-250");
   await app.press("id:wave-250");
   await app.waitFor("Không đọc được chi tiết. Đang hiện tổng quan.");

@@ -107,7 +107,7 @@ function Waveform(p:{m:Session}) {
       <If when={!z.area() && !z.failed()}>
         <Text style={{...mono,color:soft,flex:1}}>
           {m.preview()?"Nghe thử · r"+m.state()!.revision+"   /   Nhấn để tua":
-            m.running()?"Đang xử lý…":"Chưa có bản nghe thử cho r"+(m.state()?.revision??0)}
+            m.running()?"Đang xử lý…":m.state()?.exportPath?"Bản xuất · r"+m.state()!.revision+"   /   Dựng thử để nghe":"Chưa có bản nghe thử cho r"+(m.state()?.revision??0)}
         </Text>
         <Text testID="mix-sample-peak" style={{...mono,color:soft}}>{"Đỉnh mẫu "+db(m.report()?.peakDb)+" dBFS"}</Text>
         <Text testID="mix-reduction" style={{...mono,color:soft}}>{"Giảm đều "+(m.report()?.reductionDb.toFixed(1)??"—")+" dB"}</Text>
@@ -127,7 +127,13 @@ function Stepper(p:{title:string;id:string;value:number;low:number;high:number;d
 }
 
 const maxBars=64;
-function Transport(p:{m:Session}) {
+function barBeat(m:Session) {
+  const p=m.project();
+  if(!p) return "—";
+  const beat=Math.min(p.bars*4-1,Math.floor(m.position()*p.bpm/60));
+  return String(1+Math.floor(beat/4)).padStart(2,"0")+" : "+(1+beat%4);
+}
+export function Transport(p:{m:Session;panel:boolean;toggle:()=>void}) {
   const m=p.m;
   const draft=signal<{revision:number;text:string}|null>(null);
   const bars=()=>m.project()?.bars||4;
@@ -146,7 +152,7 @@ function Transport(p:{m:Session}) {
     const count=proposed();
     if(count===bars() || await m.mix("master",{bars:count})) draft.set(null);
   }
-  return <View style={{...card,padding:15,gap:12}}>
+  return <View style={{paddingHorizontal:14,paddingVertical:10,gap:10,backgroundColor:"#202126",borderBottomWidth:1,borderColor:edge}}>
     <View style={{...row,gap:8}}>
       <Action id="play" title={m.playing()?"Tạm dừng":"Phát"} icon={m.playing()?"pause":"play"} primary
         disabled={!m.preview() || m.starting() || (m.locked()&&!m.playing())} run={()=>{void m.toggle();}}/>
@@ -155,12 +161,19 @@ function Transport(p:{m:Session}) {
       <Text testID="clock" style={{...number,fontSize:18,letterSpacing:-.4,color:ink,marginLeft:7}}>
         {time(m.position())+" / "+time(m.duration())}
       </Text>
+      <View style={{height:23,width:1,backgroundColor:"#3e4047",marginHorizontal:9}}/>
+      <Text testID="beat" accessibilityLabel="Vị trí theo ô và phách"
+        style={{...mono,color:accent,minWidth:53,fontSize:15}}>{barBeat(m)}</Text>
+      <Text style={{...mono,color:soft}}>4 / 4</Text>
       <View style={{flex:1}}/>
       <Stepper id="bpm" title="BPM" value={m.project()?.bpm||96} low={60} high={200} disabled={m.locked()}
         apply={bpm=>{void m.mix("master",{bpm});}}/>
       <Stepper id="bars" title="ô nhịp" value={bars()} low={1} high={maxBars} disabled={m.locked() || !!draft()}
         apply={bars=>{void m.mix("master",{bars});}}/>
       <Action id="bars-edit" title="Nhập" hint="Nhập số ô nhịp" run={editBars} disabled={m.locked() || !!draft()}/>
+      <View style={{height:23,width:1,backgroundColor:"#3e4047",marginHorizontal:6}}/>
+      <Action id="inspector" title="Chỉnh kênh" icon="panel" selected={p.panel}
+        hint={p.panel?"Thu gọn bảng chỉnh kênh":"Mở bảng chỉnh kênh"} run={p.toggle}/>
     </View>
     <If when={!!draft()}>
       <View style={{...row,gap:9}}>
@@ -179,8 +192,6 @@ function Transport(p:{m:Session}) {
         <Action id="bars-cancel" title="Hủy" hint="Hủy nhập số ô nhịp" disabled={m.pending()} run={()=>draft.set(null)}/>
       </View>
     </If>
-    <Waveform m={m}/>
-    <ClipWarning m={m}/>
   </View>;
 }
 
@@ -334,7 +345,7 @@ function WavTools(p:{m:Session;t:Track}) {
   </View>;
 }
 
-function Strip(p:{m:Session;t:Track}) {
+function Strip(p:{m:Session;t:Track;choose:(id:string)=>void}) {
   const m=p.m;
   const t=()=>p.t, id=()=>t().id;
   const picked=()=>id()===m.current()?.id;
@@ -344,7 +355,7 @@ function Strip(p:{m:Session;t:Track}) {
   return <View testID={"row-"+id()} style={{...row,height:77,gap:10,paddingHorizontal:13,borderBottomWidth:1,
     borderColor:edge,backgroundColor:picked()?"#242429":"#17171b"}}>
     <Button testID={"select-"+id()} accessibilityLabel={"Chỉnh "+t().name} selected={picked()}
-      onPress={()=>m.selected.set(id())} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#303038"}}
+      onPress={()=>p.choose(id())} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#303038"}}
       style={{...row,width:143,gap:10,paddingVertical:4,borderRadius:9}}>
       <Capsule title={t().instrument} color={color()}/>
       <View style={{gap:3,flex:1}}>
@@ -367,11 +378,11 @@ function Strip(p:{m:Session;t:Track}) {
   </View>;
 }
 
-function Inspector(p:{m:Session;t:Track}) {
+export function Inspector(p:{m:Session;t:Track}) {
   const m=p.m;
   const t=()=>p.t, color=()=>tint(t().instrument);
   const edit=(key:string,v:number)=>{ void m.mix(t().id,{[key]:v}); };
-  return <View style={{...card,padding:15,gap:t().instrument==="wav"?9:13}}>
+  return <View style={{paddingHorizontal:15,paddingVertical:12,gap:8}}>
     <View style={{...row,gap:10}}>
       <Capsule title={t().instrument} color={color()}/>
       <Text testID="channel-name" style={{flex:1,fontWeight:650,fontSize:17,color:ink,numberOfLines:1}}>{t().name}</Text>
@@ -391,29 +402,19 @@ function Inspector(p:{m:Session;t:Track}) {
   </View>;
 }
 
-export function Mixer(p:{m:Session}) {
+export function Mixer(p:{m:Session;choose:(id:string)=>void}) {
   const m=p.m;
-  return <Scroll testID="mix-scroll" style={{flex:1}} contentStyle={{gap:19,paddingBottom:24}}>
-    <Transport m={m}/>
-    <View style={{flexDirection:"row",gap:15}}>
-      <View style={{flex:1,gap:11}}>
-        <View style={{...row,gap:8,height:24}}>
-          <Text style={{fontSize:17,fontWeight:620,color:ink}}>{"Kênh âm thanh · "+m.tracks().length}</Text>
-          <View style={{flex:1}}/>
-          <Text testID="strip-sample-peak" style={{...label,letterSpacing:.2,marginRight:14}}>ĐỈNH MẪU · dBFS</Text>
-        </View>
-        <View style={{...card,overflow:"hidden"}}>
-          <Each of={m.tracks()} key={t=>t.id}>{t=><Strip m={m} t={t()}/>}</Each>
-        </View>
-        <Text style={{color:soft,fontSize:12,marginLeft:4}}>Chọn tên kênh để chỉnh âm sắc.   M · Tắt tiếng     S · Solo</Text>
-      </View>
-      <View style={{width:229,gap:11}}>
-        <View style={{...row,height:24,gap:7}}>
-          <Mark name="mix" color={green} size={17}/>
-          <Text style={{fontSize:17,fontWeight:620,color:ink}}>Chỉnh kênh</Text>
-        </View>
-        <If when={!!m.current()}><Inspector m={m} t={m.current()!}/></If>
-      </View>
+  return <Scroll testID="mix-scroll" style={{flex:1}} contentStyle={{padding:16,gap:13,paddingBottom:24}}>
+    <Waveform m={m}/>
+    <ClipWarning m={m}/>
+    <View style={{...row,gap:8,height:24}}>
+      <Text style={{fontSize:17,fontWeight:620,color:ink}}>{"Kênh âm thanh · "+m.tracks().length}</Text>
+      <View style={{flex:1}}/>
+      <Text testID="strip-sample-peak" style={{...label,letterSpacing:.2,marginRight:14}}>ĐỈNH MẪU · dBFS</Text>
     </View>
+    <View style={{...card,overflow:"hidden"}}>
+      <Each of={m.tracks()} key={t=>t.id}>{t=><Strip m={m} t={t()} choose={p.choose}/>}</Each>
+    </View>
+    <Text style={{color:soft,fontSize:12,marginLeft:4}}>Chọn tên kênh để chỉnh âm sắc.   M · Tắt tiếng     S · Solo</Text>
   </Scroll>;
 }

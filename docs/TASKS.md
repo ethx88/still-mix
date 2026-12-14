@@ -29,7 +29,8 @@
 - [x] 0.1.16: đo LUFS và true peak theo yêu cầu trên WAV vừa xuất; kiểm xung mép, tệp không đổi và loại kết quả cũ.
 - [x] 0.1.17: phân biệt đuôi clip WAV vượt bản phối với cắt có chủ đích, kiểm thời lượng theo mẫu sau đổi tần số.
 - [x] 0.1.18: ước tính trước phần đuôi clip vượt bản phối từ metadata WAV, không quét âm thanh; kiểm thay nguồn cùng revision.
-- [ ] Đưa timeline đa track thành màn dựng; giữ Mixer riêng và hiển thị clip theo dữ liệu thật.
+- [x] 0.1.19: màn Dựng đa track mặc định, thước và playhead chung, giữ Bàn mix riêng, chọn và chỉnh kênh thật.
+- [ ] Tạo dạng sóng từng clip từ PCM; kéo/cắt mép với snap có thể tắt và Undo theo từng thao tác.
 - [ ] Đối chiếu bằng tai trên thiết bị thật, đo độ trễ và xem xét tùy biến ngưỡng/tỉ lệ sau khi có phản hồi.
 - [ ] Đo engine nghe trực tiếp và thêm MIDI/nhạc cụ, thu input, nén và giới hạn true-peak có kiểm thử.
 - [ ] Build Mac trên máy sạch, ký, notarize và kiểm tra thực tế trước khi gọi là bộ cài.
