@@ -3,7 +3,7 @@
 import { expect, open, test } from "nsh/test";
 import { synthetic } from "./fixture-marker";
 
-test("empty local project → one real WAV → 10 ms placement + fades → export → reset → remove → batch → trim → 64 bars → drag + replay",async()=>{
+test("empty local project → one real WAV → 10 ms placement + fades → export → reset → remove → batch → trim → 64 bars → drag + replay → both trim edges",async()=>{
   expect(synthetic).toBe(true);
   const app=await open("./main.tsx",{platform:"macos",network:"live",width:1024,height:660,colorScheme:"dark"});
   await app.waitFor("id:empty-workspace");
@@ -294,5 +294,52 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
   await app.press("id:preview");
   await app.waitFor("Dựng lại",{timeout:45000});
   expect(app.accessibility(region)?.label).toContain("Vào 0,625 s · Trong bản phối 0,1 s");
+  expect(app.enabled("id:play")).toBe(true);
+
+  // At 1024 pt this short clip is a body-only target (<32 pt). Use a
+  // wider real window, not a different audio file or a simulated report.
+  const left="id:edge-left-"+trackId, right="id:edge-right-"+trackId;
+  expect(app.shows(left)).toBe(false);
+  await app.setViewport(1440,960);
+  await app.waitFor(right);
+  await app.press("id:snap"); // Both free drags use a cumulative integer point delta.
+  expect(app.accessibility("id:snap")?.selected).toBe(false);
+  const w=app.layout(region)!.width;
+  const cut=edits().length;
+  const endFrame=6_000+Math.round(18*120_000/w);
+  const oldRange={trimInFrame:1_200,trimOutFrame:6_000};
+  const rightRange={trimInFrame:1_200,trimOutFrame:endFrame};
+  await app.dragAndHold(right,{x:18});
+  expect(app.shows("id:ghost-"+trackId)).toBe(true);
+  expect(edits().length).toBe(cut);
+  await app.drop();
+  await app.waitFor("Chưa có bản nghe thử cho r30");
+  expect(app.shows(left)).toBe(false);
+  await undo(31);
+  await app.press("id:redo");
+  await app.waitFor("Chưa có bản nghe thử cho r32");
+  expect(edits().slice(cut)).toEqual([
+    {revision:29,trackId,changes:rightRange},{revision:30,trackId,changes:oldRange},
+    {revision:31,trackId,changes:rightRange}
+  ]);
+  await app.press("id:preview");
+  await app.waitFor(left,{timeout:45000});
+  const delta=Math.round(10*120_000/w);
+  const moved={startFrame:30_000+delta,trimInFrame:1_200+delta,trimOutFrame:endFrame};
+  await app.drag(left,{x:10});
+  await app.waitFor("Chưa có bản nghe thử cho r33");
+  await undo(34);
+  await app.press("id:redo");
+  await app.waitFor("Chưa có bản nghe thử cho r35");
+  expect(edits().slice(cut+3)).toEqual([
+    {revision:32,trackId,changes:moved},{revision:33,trackId,changes:{startFrame:30_000,...rightRange}},
+    {revision:34,trackId,changes:moved}
+  ]);
+  await app.press("id:preview");
+  await app.waitFor(right,{timeout:45000});
+  const sec=(f:number)=>String(Number((f/48_000).toFixed(5))).replace(".",",")+" s";
+  expect(app.accessibility(region)?.label).toContain("Vào "+sec(moved.startFrame)+" · Trong bản phối "+
+    sec(endFrame-moved.trimInFrame));
+  expect(app.texts()).toContain(sec(30_000+endFrame-1_200)); // Left trim kept the right endpoint fixed.
   expect(app.enabled("id:play")).toBe(true);
 },90_000);
