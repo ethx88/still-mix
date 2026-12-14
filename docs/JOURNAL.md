@@ -205,3 +205,8 @@
 - Ghim số và tên kênh phía trên vùng cuộn của bảng **Chỉnh kênh** trên Dòng thời gian và Bàn mix. Không thêm nút, không đổi tiêu điểm, không cuộn thay người dùng. Số kênh theo thứ tự hiện tại; khi hai kênh trùng tên vẫn phân biệt được.
 - Kiểm NSH Web/Linux 1024 × 660 với 16 WAV tổng hợp: Air số 15 và Jazz số 16 vẫn nhận diện được dù cuộn hai vùng, nút Bỏ cắt vẫn hiện đủ và Master giữ nguyên. Tab vẫn tới các điều khiển; chỉ đọc trạng thái, dự án và WAV không thay đổi. Kiểm thêm tên dài, đổi thứ tự, gỡ kênh và dự án trống.
 - Không đổi engine, quyền MCP hay cách dựng/xuất. Tiếp theo: kiểm cuộn, tiêu điểm và đọc tên đầy đủ với VoiceOver trên macOS thật.
+
+## 15/12/2026 · 0.1.41, nhãn clip WAV ngắn dễ đọc
+- Không ép ngang hai mốc thời gian để nhét vào clip hẹp. Nếu không đủ chỗ, hiện thời lượng clip trong bản phối thay vì thời lượng phần đang thấy; nếu vẫn không vừa thì ẩn dòng giờ. Giữ chi tiết ở **Vùng đã chọn** và cung cấp biên mẫu chính xác trong nhãn trợ năng khi có báo cáo bản dựng hợp lệ.
+- NSH Web/Linux 1024 × 660: clip Piano 200 ms ở mức 1× hiện “200 ms” thay cho hai mốc bị ép còn khoảng nửa chiều ngang; ở 2× hiện đủ đầu và cuối. Kiểm mốc [30039,39639), vùng chỉ thấy một phần clip, hai tay nắm và chọn kênh bằng mũi tên. Không đổi mốc, thao tác kéo/cắt hay ghi dự án.
+- Ca 16 kênh kiểm đổi mức phóng và cuộn: 320 lượt chọn dạng nhãn, 32 phép đo chữ nhờ giữ tối đa một cặp đo trên mỗi hàng. Đây là số thao tác trên dữ liệu thử, không phải số đo FPS trên Mac. Tiếp theo: kiểm font, scaling và VoiceOver khi có macOS.
