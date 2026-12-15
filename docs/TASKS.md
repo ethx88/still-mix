@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.68. Tạm ẩn đường dẫn và thao tác trên bản WAV toàn bài khi chưa xác minh lại được.
-- **Đã kiểm:** Giao diện NSH Web và cầu nối thật, 16 stem tổng hợp: Đồng bộ phục hồi bản WAV còn hợp lệ hoặc chỉ hiện bản mới đã xác minh, không tự xuất/đo; tệp bị thay không được trình bày là bản xuất hiện tại.
+- **Hiện tại:** Stillmix 0.1.69. Đổi kênh lúc xác minh lần cắt chỉ nhắc kéo lại nếu bản dựng vẫn còn khớp.
+- **Đã kiểm:** NSH Web/Linux và cầu nối thật với WAV tổng hợp 44,1 và 96 kHz: đổi kênh không ghi nhầm, cắt mới ghi đúng mốc, thay nguồn vẫn vô hiệu hóa bản nghe thử, WAV xuất trùng bản nghe thử.
 - **Tiếp theo trên cloud:** Kiểm giới hạn đọc và nhập WAV qua bộ chọn tệp; vẫn dùng Inputs/.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 

@@ -333,3 +333,7 @@
 ## 16/12/2026 · 0.1.68, xác minh lại bản xuất toàn bài khi gián đoạn
 - Khi mất trạng thái hoặc đang kiểm tra lần xuất WAV chưa nhận phản hồi, Bản xuất tạm ẩn đường dẫn và nút sao chép/đo bản toàn bài thay vì coi kết quả cũ là hiện tại. Nút **Đồng bộ** hiện tên khi mất kết nối. Một lần đọc hợp lệ có thể khôi phục bản cũ còn khớp hoặc hiển thị bản mới đã được xác minh; không tự gửi lại lệnh xuất/đo.
 - Kiểm NSH Web/Linux qua cầu nối thật với 16 stem PCM24 tổng hợp, mất phản hồi trước và sau khi lưu, cùng trường hợp thay tệp WAV cùng kích cỡ khi đang mất trạng thái. Không thay bộ trộn, dữ liệu WAV hay quyền MCP. Chưa kiểm macOS native hoặc thiết bị thật.
+
+## 16/12/2026 · 0.1.69, hướng dẫn đúng khi đổi kênh lúc cắt
+- Khi chỉ đổi kênh trong lượt xác minh lúc thả, hủy lượt cắt và nhắc kéo lại tay nắm nếu bản dựng vẫn khớp. Nếu bản dựng hoặc nguồn thật sự đổi, giữ yêu cầu dựng lại. Không thêm yêu cầu mạng hay nới điều kiện ghi.
+- Kiểm NSH Web/Linux với hai WAV tổng hợp 44,1 và 96 kHz: chuyển kênh chỉ đọc một lần; lượt mới cắt đúng kênh. Thay WAV cùng kích cỡ vẫn loại bản nghe thử cũ. Ba cặp WAV nghe thử và xuất trùng từng byte. Chưa kiểm macOS native hoặc thiết bị phát.
