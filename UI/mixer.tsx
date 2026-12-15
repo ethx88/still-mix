@@ -360,7 +360,10 @@ function Strip(p:{index:number;reveal:ReturnType<typeof revealOnEntry>;m:Session
     borderColor:edge,backgroundColor:picked()?"#242429":"#17171b"}}>
     <Button ref={r=>{nameButton=r;}} testID={"select-"+id()} accessibilityLabel={channelLabel(p.index,t().name,"Chỉnh")} selected={picked()}
       onPress={()=>{p.choose(id()); nameButton?.focus();}} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#303038"}}
-      style={{...row,width:143,gap:10,paddingVertical:4,borderRadius:9}}>
+      style={{...row,width:164,gap:7,paddingVertical:4,borderRadius:9}}>
+      {/* Same visible order as Timeline; the button's existing label already includes the number. */}
+      <Text testID={"mix-channel-number-"+id()} accessibilityElementsHidden
+        style={{...mono,width:18,flexShrink:0,fontSize:11,color:soft}}>{String(p.index+1).padStart(2,"0")}</Text>
       <Capsule title={t().instrument} color={color()}/>
       <View style={{gap:3,flex:1}}>
         <Text style={{fontSize:15,fontWeight:620,color:picked()?color():ink,numberOfLines:1}}>{t().name}</Text>

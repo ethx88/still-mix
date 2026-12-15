@@ -319,3 +319,8 @@
 ## 15/12/2026 · 0.1.65, báo đúng lần dựng hoặc xuất bị từ chối
 - Chỉ khi không giành được lượt dựng của dự án, lệnh Dựng thử/Dựng lại và Xuất WAV toàn bài báo lần trước chưa bắt đầu, bằng tiếng Việt và đúng nút thử lại. Thông báo không nói tác vụ kia còn chạy; Đồng bộ hoặc Phát không tự dựng hay xuất.
 - Kiểm hai tiến trình NSH Web/Linux riêng với một dự án tổng hợp: hai lệnh trùng lượt bị từ chối, vẫn phát bản còn khớp. Sau đó thử lại thủ công; bản xuất cũ giữ nguyên, bản xuất mới trùng byte. Đây là thử từ chối an toàn, không xác nhận chỉnh đồng thời, macOS native hay thiết bị thật.
+
+## 16/12/2026 · 0.1.66, hiện số kênh trong Bàn mix
+- Trước đây, hai hàng cùng tên, vị trí và thông số chỉ phân biệt bằng thứ tự hoặc nhãn trợ năng. Bàn mix nay hiện 01, 02… trong nút chọn kênh như Dòng thời gian, không thêm nút hay đổi nhãn trợ năng.
+- Số lấy từ thứ tự hiện hành, không lưu vào dự án và không dùng làm đích chỉnh. Gỡ kênh làm các hàng sau dồn số; thêm lại kênh ở cuối theo thứ tự mới. Không đổi âm thanh, tệp nguồn, ID kênh hay quyền MCP.
+- Kiểm NSH Web/Linux 1024 × 660 và 1440 × 900: hai kênh Jazz cùng vào 0 giây có số riêng, tên dài vẫn rút gọn, nhãn trợ năng giữ tên kênh đầy đủ. Qua cầu nối thật, tắt tiếng Jazz số 2 chỉ sửa đúng kênh; Hoàn tác và dựng lại khôi phục WAV từng byte. Chưa kiểm native macOS hoặc VoiceOver.

@@ -46,6 +46,35 @@ test("layout: all controls fit at the default size; compact window can scroll",a
   expect(app.layout("id:row-bass")?.clipped).toBe(false);
 });
 
+test("Mixer shows channel order for duplicate names and keeps existing accessible targets",async()=>{
+  const data=state();
+  const base=data.project.tracks[0];
+  const stems=Array.from({length:10},(_,i)=>({
+    ...base,id:"wav-"+i,instrument:"wav",name:i<2?"Jazz":"Đàn tranh nền hòa âm chiều gió",file:"Inputs/Stem-"+i+".wav"
+  }));
+  const initial={...data,project:{...data.project,tracks:stems}};
+  let current=initial;
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>({body:current})
+  }});
+  await app.press("id:nav-mix");
+  await app.waitFor("id:mix-channel-number-wav-1");
+  expect(app.texts()).toContain("02");
+  expect(app.accessibility("id:select-wav-1")?.name).toBe("Chỉnh kênh 2 · Jazz");
+  expect(app.accessibility("id:mute-wav-1")?.name).toBe("Tắt tiếng kênh 2 · Jazz");
+  expect(app.layout("id:mix-channel-number-wav-1")?.clipped).toBe(false);
+  expect(app.layout("id:gain-wav-1")!.width).toBeGreaterThan(110);
+  await app.press("id:select-wav-1");
+  const removed={...initial,revision:8,project:{...initial.project,tracks:stems.slice(1)}};
+  current=removed;
+  await app.press("id:refresh");
+  await app.waitFor("label:Chỉnh kênh 1 · Jazz");
+  expect(app.accessibility("id:select-wav-1")?.name).toBe("Chỉnh kênh 1 · Jazz");
+  expect(app.accessibility("id:channel-name")?.name).toBe("Kênh 1 · Jazz");
+  expect(app.shows("id:mix-channel-number-wav-0")).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(0);
+});
+
 test("faders commit once at drop; changes target selected channel and current revision",async()=>{
   const app=await fixture();
   const mutations=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
