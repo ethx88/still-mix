@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.65. Phân biệt lần dựng và lần xuất WAV bị từ chối vì trùng tác vụ.
-- **Đã kiểm:** Web/Linux: giữ bản nghe/xuất hiện tại, chỉ thử lại theo thao tác và so WAV từng byte.
+- **Hiện tại:** Stillmix 0.1.66. Hiện số kênh trong Bàn mix để đối chiếu với Dòng thời gian.
+- **Đã kiểm:** NSH Web/Linux ở 1024 × 660 và 1440 × 900; tên tiếng Việt dài, hai WAV cùng tên và vị trí. Gỡ/thêm kênh cập nhật số; Mute rồi Hoàn tác khôi phục WAV từng byte.
 - **Tiếp theo trên cloud:** Kiểm giới hạn đọc và nhập WAV qua bộ chọn tệp; vẫn dùng Inputs/.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 

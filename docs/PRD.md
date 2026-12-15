@@ -38,6 +38,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Xuất riêng đoạn timeline đang hiển thị từ bản nghe thử còn khớp, WAV 48 kHz/24-bit stereo của bản phối mọi kênh, giữ đúng mẫu và tách khỏi bản xuất đầy đủ. Không tự dựng bù khi bản nghe thử thay đổi và không mở thêm quyền MCP.
 
 - Khi đổi giữa Dòng thời gian và Bàn mix, đưa hàng kênh đang chọn vào khung một lần nếu cần; không đổi focus, đầu phát, vùng thời gian hay dữ liệu dự án.
+- Bàn mix hiện số thứ tự hai chữ số ngay cạnh tên để đối chiếu với Dòng thời gian, kể cả khi trùng tên và vị trí. Sau khi thêm/gỡ kênh, số theo thứ tự mới; thao tác vẫn nhắm đúng ID kênh, không dùng số hiển thị làm ID.
 
 - Khi bấm Vừa clip hoặc Mốc WAV, đưa hàng đã chọn vào tầm nhìn cùng với vùng thời gian đích, kể cả khi mức phóng đã đúng. Không can thiệp lúc cuộn tay hoặc tua.
 
