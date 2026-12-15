@@ -164,6 +164,54 @@ test("freshness check refuses to resume a preview after an external edit",async(
   expect(app.audio().at(-1)?.command).toBe("close");
 });
 
+test("failed playback verification explains sync and keeps valid retry deliberate",async()=>{
+  const current={...state(),previewUrl:host+"/media/fixture.wav"};
+  let failed=false,reads=0;
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>{reads++;return failed?{error:"offline"}:{body:current};}
+  }});
+  await app.waitUntil(()=>app.enabled("id:play"));
+  failed=true;
+  await app.press("id:play");
+  await app.waitFor("Chưa xác minh được bản nghe thử. Nhấn Đồng bộ, rồi nhấn Phát nếu nút này đã bật.");
+  expect(app.shows("Đồng bộ để kiểm tra bản nghe thử.")).toBe(true);
+  expect(app.shows("Dựng thử để xem dạng sóng và nghe bản phối.")).toBe(false);
+  expect(app.texts()).toContain("Đồng bộ");
+  expect(app.enabled("id:play")).toBe(false);
+  expect(app.enabled("id:preview")).toBe(false);
+  expect(app.enabled("id:refresh")).toBe(true);
+  expect(app.audio()).toEqual([]);
+  await app.press("id:nav-mix");
+  expect(app.shows("Đồng bộ để kiểm tra bản nghe thử.")).toBe(true);
+  const after=reads;
+  await app.press("id:refresh");
+  await app.waitUntil(()=>reads===after+1 && app.enabled("id:refresh"));
+  expect(app.shows("Chưa xác minh được bản nghe thử. Nhấn Đồng bộ, rồi nhấn Phát nếu nút này đã bật.")).toBe(true);
+  failed=false;
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:play"));
+  expect(app.shows("Đồng bộ để kiểm tra bản nghe thử.")).toBe(false);
+  expect(app.audio()).toEqual([]);
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  expect(app.audio().filter(a=>a.command==="resume")).toHaveLength(1);
+  expect(app.requests().filter(q=>q.method==="POST")).toEqual([]);
+});
+
+test("an ordinary sync failure does not claim playback verification failed",async()=>{
+  let failed=false,reads=0;
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>{reads++;return failed?{error:"offline"}:{body:{...state(),previewUrl:host+"/media/fixture.wav"}};}
+  }});
+  await app.waitUntil(()=>app.enabled("id:play"));
+  failed=true;
+  await app.press("id:refresh");
+  await app.waitUntil(()=>reads===2 && app.enabled("id:refresh"));
+  expect(app.shows("Chưa xác minh được bản nghe thử. Nhấn Đồng bộ, rồi nhấn Phát nếu nút này đã bật.")).toBe(false);
+  expect(app.enabled("id:play")).toBe(false);
+  expect(app.audio()).toEqual([]);
+});
+
 test("empty workspace: no fake waveform or bounce; first WAV enables the mix and removing it blocks again",async()=>{
   const base=state();
   const empty={...base,inputs:[] as string[],project:{...base.project,name:"Untitled",tracks:[]}};

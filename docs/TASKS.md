@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.63. Giữ tiêu điểm khi chỉnh mốc vào của WAV bằng phím.
-- **Đã kiểm:** Web/Linux: hai bước 10 ms liên tiếp, không ghi thêm lúc bận.
+- **Hiện tại:** Stillmix 0.1.64. Hướng dẫn nghe lại khi trình phát hoặc bước xác minh gặp lỗi.
+- **Đã kiểm:** Web/Linux: tách lỗi media và lỗi đồng bộ, giữ WAV hợp lệ từng byte, chặn tiếp tục bản đã cũ.
 - **Tiếp theo trên cloud:** Kiểm giới hạn đọc và nhập WAV qua bộ chọn tệp; vẫn dùng Inputs/.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
