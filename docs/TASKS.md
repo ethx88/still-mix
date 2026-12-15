@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.60. Giữ tiêu điểm khi lưu bước phím trên hai thanh Fade.
-- **Đã kiểm:** Web/Linux: bước phím liên tiếp, Tab, đổi kênh, xung đột và Hoàn tác khớp PCM.
+- **Hiện tại:** Stillmix 0.1.61. Tên truy cập có số thứ tự kênh, kể cả khi trùng tên.
+- **Đã kiểm:** Web/Linux: hai kênh trùng tên, chọn đúng và chỉnh âm lượng bằng phím.
 - **Tiếp theo trên cloud:** Kiểm giới hạn đọc và nhập WAV qua bộ chọn tệp; vẫn dùng Inputs/.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 

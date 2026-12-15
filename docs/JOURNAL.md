@@ -299,3 +299,7 @@
 ## 15/12/2026 · 0.1.60, chỉnh Fade liên tiếp bằng bàn phím
 - **Fade vào** và **Fade ra** giữ tiêu điểm trên NSH Web khi chính thanh đó đang lưu bước phím. Không xếp hàng phím đang bận hoặc lấy lại tiêu điểm sau Tab/đổi kênh/màn hình. Bước, mốc mẫu cũ và quy tắc làm tròn giữ nguyên.
 - Kiểm NSH Web/Linux với hai WAV tổng hợp cùng tên: bước phím đúng kênh, xung đột không tự gửi lại, Hoàn tác trả PCM về đúng từng byte. Không đổi bộ trộn, quyền hay lời hứa về native macOS và thiết bị thật.
+
+## 15/12/2026 · 0.1.61, phân biệt hai kênh cùng tên khi điều hướng
+- Nút chọn kênh và thanh âm lượng có số thứ tự cùng tên ở Dòng thời gian và Bàn mix, theo quy ước đang dùng cho Tắt tiếng và Solo. Tên hiển thị và mã định danh kênh không đổi.
+- Kiểm bằng NSH Web/Linux ở 1024×660 với hai WAV cùng tên Jazz: đổi màn hình và chọn kênh không ghi dự án; một bước phím chỉ chỉnh kênh thứ hai. PCM bản nghe thử giữ nguyên từng byte so với 0.1.60 trên cùng fixture; chưa kiểm macOS native hay VoiceOver.

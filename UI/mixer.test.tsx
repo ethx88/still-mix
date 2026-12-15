@@ -49,7 +49,7 @@ test("layout: all controls fit at the default size; compact window can scroll",a
 test("faders commit once at drop; changes target selected channel and current revision",async()=>{
   const app=await fixture();
   const mutations=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
-  await app.dragAndHold("label:Âm lượng GUITAR",{x:-45});
+  await app.dragAndHold("label:Âm lượng kênh 1 · GUITAR",{x:-45});
   expect(mutations().length).toBe(0);
   await app.drop();
   expect(mutations().length).toBe(1);
@@ -2179,7 +2179,7 @@ test("held inspector pan is discarded on channel switch, including a switch back
 test("gain and inspector faders discard held motion across refresh or workspace change",async()=>{
   const app=await fixture();
   const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
-  await app.dragAndHold("label:Âm lượng GUITAR",{x:-51});
+  await app.dragAndHold("label:Âm lượng kênh 1 · GUITAR",{x:-51});
   await app.press("id:refresh");
   await app.waitUntil(()=>app.enabled("id:refresh"));
   await app.drop();
@@ -2189,7 +2189,7 @@ test("gain and inspector faders discard held motion across refresh or workspace 
   await app.press("id:nav-mix");
   await app.drop();
   expect(edits()).toEqual([]);
-  await app.drag("label:Âm lượng GUITAR",{x:-51});
+  await app.drag("label:Âm lượng kênh 1 · GUITAR",{x:-51});
   expect(edits().map(q=>q.trackId)).toEqual(["guitar"]);
 });
 
@@ -2213,7 +2213,7 @@ test("web: keyboard gain serializes saves and never moves focus back after Tab",
   for(let i=0;i<3;i++) await app.keyboard.press("tab");
   await app.keyboard.press("left");
   await app.waitFor("Đang đồng bộ…");
-  expect(app.accessibility("label:Âm lượng GUITAR · Đang lưu")?.name).toBe("Âm lượng GUITAR · Đang lưu");
+  expect(app.accessibility("label:Âm lượng kênh 1 · GUITAR · Đang lưu")?.name).toBe("Âm lượng kênh 1 · GUITAR · Đang lưu");
   await app.keyboard.press("left"); // no second write while pending
   await app.waitFor("-3.5 dB");
   await app.keyboard.press("left");

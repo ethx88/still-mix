@@ -14,6 +14,10 @@ export function tint(voice:string) {
 }
 export const db=(n?:number|null)=>n===undefined?"—":n===null?"−∞":(n>0?"+":"")+n.toFixed(1);
 export const panText=(n:number)=>!n?"Giữa":(n<0?"L ":"R ")+Math.round(Math.abs(n)*100);
+// Keep the same channel identity across Timeline, Mixer and the inspector.
+export function channelLabel(index:number,name:string,action?:string) {
+  return (action?action+" kênh ":"Kênh ")+(index+1)+" · "+name;
+}
 export const percent=(n:number)=>Math.round(n*100)+"%";
 export const time=(s:number)=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(Math.floor(s%60)).padStart(2,"0");
 
