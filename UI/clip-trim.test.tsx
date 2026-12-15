@@ -198,6 +198,41 @@ test("trim: changing layout during the release check or failing that check never
   }
 });
 
+test("trim: distinguish a lane switch during the final GET from actual receipt loss",async()=>{
+  const other:Track={...key,id:"piano",name:"Piano",file:"Inputs/Piano.wav"};
+  const st={...rendered,project:{...project,tracks:[key,other]},report:{...report,tracks:[row,{...row,id:"piano"}]}};
+  const cancelled="Đã hủy thao tác cắt vì đổi kênh. Kéo lại tay nắm để cắt.";
+  const stale="Bản dựng hoặc vùng chọn đã thay đổi. Dựng thử lại trước khi cắt.";
+  for(const lost of [false,true]) {
+    let count=0;
+    const app=await open("./main.tsx",{...small,network:{
+      "GET */api/state":()=>++count===1?{body:st}:
+        {body:lost?{...st,previewUrl:null,report:null}:st,delay:500},
+      "POST */api/mix":q=>{
+        const {changes}=JSON.parse(q.body!);
+        return {body:{...st,revision:8,previewUrl:null,report:null,
+          project:{...st.project,tracks:[key,{...other,...changes}]}}};
+      }
+    }});
+    await app.waitFor("id:edge-right-keys");
+    await app.drag("id:edge-right-keys",{x:-42});
+    await app.press("id:select-piano");
+    await app.waitFor(lost?stale:cancelled);
+    expect(app.shows(lost?cancelled:stale)).toBe(false);
+    expect(app.enabled("id:play")).toBe(!lost);
+    expect(app.shows("id:edge-right-piano")).toBe(!lost);
+    expect(app.enabled("id:undo")).toBe(false);
+    expect(app.requests().map(q=>q.method)).toEqual(["GET","GET"]);
+    if(!lost) {
+      await app.drag("id:edge-right-piano",{x:-36});
+      await app.waitFor("Chưa có bản nghe thử cho r8");
+      expect(app.shows(cancelled)).toBe(false);
+      expect(app.requests().map(q=>q.method)).toEqual(["GET","GET","GET","POST"]);
+      expect(JSON.parse(app.requests()[3].body!).trackId).toBe("piano");
+    }
+  }
+});
+
 test("trim: a conflict after the release check refreshes once and does not replay the edit",async()=>{
   let external=false;
   const app=await open("./main.tsx",{...small,network:{

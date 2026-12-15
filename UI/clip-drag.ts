@@ -19,11 +19,12 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
   let width=0,height=0,suppressClick=false,disposed=false;
   const held=signal<Capture|null>(null), frame=signal<number|null>(null);
   const over=signal<TrimSide|"body"|null>(null), cut=signal<TrimMove|null>(null), laneWidth=signal(0);
-  const handles=computed(()=>{
+  function laneHandles() {
     const t=track();
-    if(t.instrument!=="wav" || m.current()?.id!==t.id || !m.trimEpoch() || m.trimDraft(t.id)) return null;
+    if(t.instrument!=="wav" || !m.trimEpoch() || m.trimDraft(t.id)) return null;
     return visibleHandles(view(),laneWidth(),m.project()!,t,m.report());
-  });
+  }
+  const handles=computed(()=>m.current()?.id===track().id?laneHandles():null);
   const side=()=>held()?.edge?.side;
   const enabled=()=>!disposed && !m.locked() && !m.starting() && track().instrument==="wav";
   function gripAt(x:number) {
@@ -34,10 +35,10 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
     return enabled() && y>=5 && y<height-5 && laneHit(view(),span(),x,width) &&
       (span().start>=view().first || gripAt(x)==="right");
   }
-  function fresh(g:Capture,refreshed=false) {
+  function fresh(g:Capture,refreshed=false,requireSelection=true) {
     return enabled() && m.state()?.revision===g.revision && m.project()?.bars===g.bars &&
-      m.project()?.bpm===g.bpm && m.selected()===g.selected && (refreshed || track()===g.track) &&
-      (!g.edge || !!handles()) && view()===g.view &&
+      m.project()?.bpm===g.bpm && (!requireSelection || m.selected()===g.selected) && (refreshed || track()===g.track) &&
+      (!g.edge || !!(requireSelection?handles():laneHandles())) && view()===g.view &&
       track().id===g.id && (track().startFrame??0)===g.start && layout()===g.layout &&
       width===g.width && height===g.height && panel()===g.panel && snap()===g.snap;
   }
@@ -81,10 +82,17 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
     const before=m.state()!;
     if(!await m.run("state") || disposed) return;
     const after=m.state()!;
-    if(!fresh(g,true) || before.previewUrl!==after.previewUrl || before.exportId!==after.exportId ||
-       before.exportPath!==after.exportPath || JSON.stringify(before.project)!==JSON.stringify(after.project) ||
-       JSON.stringify(before.report)!==JSON.stringify(after.report)) {
-      if(!m.problem()) m.problem.set("Bản dựng hoặc vùng chọn đã thay đổi. Dựng thử lại trước khi cắt.");
+    const current=fresh(g,true);
+    // Ignoring selection is only for wording an already-cancelled edit.
+    const selectionOnly=!current && m.selected()!==g.selected && fresh(g,true,false);
+    const sameBounce=(current || selectionOnly) && before.previewUrl===after.previewUrl &&
+      before.exportId===after.exportId && before.exportPath===after.exportPath &&
+      JSON.stringify(before.project)===JSON.stringify(after.project) &&
+      JSON.stringify(before.report)===JSON.stringify(after.report);
+    if(!current || !sameBounce) {
+      if(!m.problem()) m.problem.set(selectionOnly && sameBounce?
+        "Đã hủy thao tác cắt vì đổi kênh. Kéo lại tay nắm để cắt.":
+        "Bản dựng hoặc vùng chọn đã thay đổi. Dựng thử lại trước khi cắt.");
       return;
     }
     const {startFrame,trimInFrame,trimOutFrame}=result;
