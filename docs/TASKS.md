@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.67. Mute/Solo trên Web giữ tiêu điểm của thao tác bàn phím đang lưu.
-- **Đã kiểm:** Hai màn hình, hai kích thước và Enter/Space qua cầu nối thật. Giữ phím, rời nút và xung đột không tự ghi thêm; Hoàn tác khôi phục WAV từng byte.
+- **Hiện tại:** Stillmix 0.1.68. Tạm ẩn đường dẫn và thao tác trên bản WAV toàn bài khi chưa xác minh lại được.
+- **Đã kiểm:** Giao diện NSH Web và cầu nối thật, 16 stem tổng hợp: Đồng bộ phục hồi bản WAV còn hợp lệ hoặc chỉ hiện bản mới đã xác minh, không tự xuất/đo; tệp bị thay không được trình bày là bản xuất hiện tại.
 - **Tiếp theo trên cloud:** Kiểm giới hạn đọc và nhập WAV qua bộ chọn tệp; vẫn dùng Inputs/.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 

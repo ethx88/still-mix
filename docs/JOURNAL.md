@@ -329,3 +329,7 @@
 - Trước đây, khóa khi lưu làm Mute/Solo mất tiêu điểm sau Enter hoặc Space; muốn bật/tắt lần hai phải Tab trở lại. Bàn mix và Dòng thời gian nay giữ tiêu điểm của nút tự lưu, nhưng chặn yêu cầu chồng, phím lặp và lượt nhấn bắt đầu khi đang bận.
 - Tab, chuyển kênh hay đổi màn hình không bị kéo về nút cũ. Khi xác nhận thay đổi, trạng thái bật/tắt có trong cây trợ năng Chromium. Không đổi logic phối, đầu ra WAV, ID kênh hay hành vi nút native.
 - Kiểm NSH Web/Linux 1024 × 660 và 1440 × 900: bấm hai lần không cần Tab lại, gỡ đích hoặc xung đột chỉ làm mới theo luồng cũ, không thử lại tự động. Hoàn tác Mute khôi phục WAV từng byte với ba lần dựng fixture. Chưa kiểm native macOS hoặc VoiceOver.
+
+## 16/12/2026 · 0.1.68, xác minh lại bản xuất toàn bài khi gián đoạn
+- Khi mất trạng thái hoặc đang kiểm tra lần xuất WAV chưa nhận phản hồi, Bản xuất tạm ẩn đường dẫn và nút sao chép/đo bản toàn bài thay vì coi kết quả cũ là hiện tại. Nút **Đồng bộ** hiện tên khi mất kết nối. Một lần đọc hợp lệ có thể khôi phục bản cũ còn khớp hoặc hiển thị bản mới đã được xác minh; không tự gửi lại lệnh xuất/đo.
+- Kiểm NSH Web/Linux qua cầu nối thật với 16 stem PCM24 tổng hợp, mất phản hồi trước và sau khi lưu, cùng trường hợp thay tệp WAV cùng kích cỡ khi đang mất trạng thái. Không thay bộ trộn, dữ liệu WAV hay quyền MCP. Chưa kiểm macOS native hoặc thiết bị thật.
