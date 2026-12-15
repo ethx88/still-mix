@@ -54,6 +54,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 4. Xác minh giới hạn dữ liệu, file ngoài dự án, đầu ra trùng và phục hồi khi tác vụ thất bại. Không phát hành GitHub, gửi nhạc ra ngoài hay xóa bản ghi trong vòng tự động.
 
 ## Các chặng tiếp theo
+- Khi nhóm chứa một WAV không đọc được, không thêm kênh nào. Chỉ báo tệp trong nhóm đang nhập; bỏ chọn hoặc hủy không xóa cảnh báo về giao dịch chưa xác nhận.
 - Chặng 1: kết nối giao diện, mixer offline, demo, WAV, tài liệu và MCP. Chốt từng mục theo bằng chứng chạy.
 - Chặng 2: xác minh UI macOS thật và nghe đối chiếu; import bằng picker gốc, waveform/trim chính xác, chuẩn hóa sample rate có kiểm thử, undo/redo. Đo latency thật riêng.
 - Chặng 3: engine nghe trực tiếp, EQ tham số, nén/limiter được đo, automation theo thời gian, thu input, MIDI và thêm nhạc cụ. Chỉ gọi là “chất lượng cao” sau khi kiểm tra méo tiếng, headroom, null test/so sánh và nghe trên thiết bị phù hợp.

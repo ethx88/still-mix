@@ -15,7 +15,7 @@ from engine.mixer import RenderCancelled
 from engine.project import require_tracks
 from . import clip_peaks, meter, range_export
 from .preflight import ClipPreflight
-from .project import Conflict, Store, _directory, _regular, check_revision, fields
+from .project import Conflict, ImportWavRejected, Store, _directory, _regular, check_revision, fields
 
 
 def byte_range(value, size):
@@ -430,6 +430,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(409, {"error": str(exc)})
         except (RecursionError, UnicodeError, json.JSONDecodeError):
             self.reply(400, {"error": "Invalid JSON"})
+        except ImportWavRejected as exc:
+            result = {"error": str(exc)}
+            if self.command == "POST" and self.path == "/api/import-batch":
+                result.update(code="invalid-import-wav", filename=exc.filename)
+            self.reply(400, result)
         except ValueError as exc:
             self.reply(400, {"error": str(exc)})
         except (ConnectionError, TimeoutError):

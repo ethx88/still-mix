@@ -397,6 +397,52 @@ test("batch: ordered single request; imported names excluded; retry preserves ch
   expect(app.texts()).toContain("Chưa có bản nghe thử cho r8");
 });
 
+test("batch: a typed WAV error is local to its checked selection",async()=>{
+  const data=withStem();
+  const names=["Good.wav","Broken.wav","Piano.wav"];
+  const message="Broken.wav: Không đọc được WAV. Bỏ chọn tệp này hoặc xuất lại dưới dạng WAV PCM.";
+  const input={...data,inputs:names};
+  const denial={status:400,body:{error:"internal WAV detail",code:"invalid-import-wav",filename:names[1]}};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":{body:input},
+    "POST */api/import-batch":denial
+  }});
+  const toggle=(name:string)=>"id:batch-toggle-"+name;
+  await app.press("id:nav-sources");
+  await app.press("id:batch-start");
+  for(const name of names) await app.press(toggle(name));
+  await app.press("id:batch-submit");
+  await app.waitFor(message);
+  expect(app.shows("internal WAV detail")).toBe(false);
+  expect(app.layout("id:batch-invalid-wav")?.clipped).toBe(false);
+  await app.press(toggle(names[0]));
+  expect(app.shows(message)).toBe(true);
+  await app.press(toggle(names[1]));
+  expect(app.shows(message)).toBe(false);
+  await app.press(toggle(names[1]));
+  expect(app.shows(message)).toBe(false);
+  await app.press("id:batch-submit");
+  await app.waitFor(message);
+  await app.press("id:batch-cancel");
+  expect(app.shows(message)).toBe(false);
+  await app.press("id:nav-arrange");
+  expect(app.shows(message)).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(2);
+  await app.press("id:nav-sources");
+  await app.press("id:batch-start");
+  expect(app.shows(message)).toBe(false);
+  expect(app.enabled("id:batch-submit")).toBe(false);
+});
+
+test("batch: typed detail cannot identify a filename outside the selection",async()=>{
+  for(const filename of ["unselected.wav","../private.wav",null]) {
+    const app=await refusedBatch({status:400,body:{error:"Raw nonlocal detail",code:"invalid-import-wav",filename}});
+    expect(app.shows("Không thể thêm nhóm WAV. Kiểm tra lại lựa chọn.")).toBe(true);
+    expect(app.shows("id:batch-invalid-wav")).toBe(false);
+    expect(app.shows("Raw nonlocal detail")).toBe(false);
+  }
+});
+
 test("batch: capacity counts synth channels; shrinking capacity never submits a partial group; cancel clears",async()=>{
   const data=state();
   data.inputs=["A.wav","B.wav","C.wav"];
@@ -563,11 +609,14 @@ test("batch: failed/unsafe refresh and uncertain POST never suggest missing stem
   const denied=await refusedBatch({status:400,body:{error:"/private/RAW_DETAIL"}});
   expect(denied.shows("Không thể thêm nhóm WAV. Kiểm tra lại lựa chọn.")).toBe(true);
   for(const post of [{error:"timeout"},{error:"offline"},{status:408},{body:{}},{body:"not JSON"},
-    {status:503,body:{error:"RAW_DETAIL"}}]) {
+    {status:500,body:{error:"RAW_WRITE_DETAIL"}},{status:503,body:{error:"RAW_DETAIL"}}]) {
     const app=await refusedBatch(post);
     expect(app.shows(neutralBatch)).toBe(false);
     expect(app.shows("Chưa xác nhận được kết quả nhập. Nhấn Làm mới để kiểm tra.")).toBe(true);
     expect(app.shows("Đã chọn 2 · Còn 12/16 chỗ")).toBe(true);
+    await app.press("id:batch-cancel");
+    await app.press("id:nav-arrange");
+    expect(app.shows("Chưa xác nhận được kết quả nhập. Nhấn Làm mới để kiểm tra.")).toBe(true);
   }
 });
 

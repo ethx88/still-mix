@@ -46,6 +46,14 @@ function errorText(error:unknown) {
 const uncertainRange="Chưa xác nhận được đoạn đã xuất hay chưa. Kiểm tra Exports/ trước khi xuất lại.";
 class RangeRejected extends Error {}
 class BatchValidation extends Error {}
+class BatchWavRejected extends Error {
+  constructor(readonly filename:string) { super(); }
+}
+function listedWavName(n:unknown):n is string {
+  return typeof n==="string" && Array.from(n).length<=180 &&
+    !n.startsWith(".") && /\.wav$/i.test(n) && !!n.slice(0,-4).trim() &&
+    !/[\/\\:\p{C}\p{Zl}\p{Zp}]/u.test(n) && !n.includes(bridgeToken);
+}
 class Conflict extends Error {
   staleRange=false;
   staleExport=false;
@@ -75,9 +83,7 @@ function batchSnapshot(s:State) {
     s.project.tracks.every(t=>t && typeof t.id==="string" && typeof t.instrument==="string" &&
       (t.instrument!=="wav" || typeof t.file==="string")) &&
     Array.isArray(s.inputs) && s.inputs.length<=256 && new Set(s.inputs).size===s.inputs.length &&
-    s.inputs.every(n=>typeof n==="string" && Array.from(n).length<=180 &&
-      !n.startsWith(".") && /\.wav$/i.test(n) && !!n.slice(0,-4).trim() &&
-      !/[\/\\:\p{C}\p{Zl}\p{Zp}]/u.test(n) && !n.includes(bridgeToken));
+    s.inputs.every(listedWavName);
 }
 async function request(path:string, body?:object):Promise<State> {
   const response = await fetch(origin+"/api/"+path,{
@@ -105,10 +111,17 @@ async function request(path:string, body?:object):Promise<State> {
   }
   if(path==="export-range" && [400,401,403,404,413].includes(response.status))
     throw new RangeRejected("Yêu cầu xuất đoạn bị từ chối. Kiểm tra lại trước khi thử.");
-  const data = await response.json() as State & {error?:string};
+  const data = await response.json() as State & {error?:string;code?:unknown;filename?:unknown};
   // Preserve ordinary local WAV validation hints, never show paths, URLs
   // or transport/server details as evidence about a chosen file.
   if(path==="import-batch" && response.status===400) {
+    if(data?.code==="invalid-import-wav") {
+      const names=(body as {names?:unknown}|undefined)?.names;
+      if(Object.keys(data).length===3 && typeof data.error==="string" &&
+         listedWavName(data.filename) && Array.isArray(names) && names.includes(data.filename))
+        throw new BatchWavRejected(data.filename);
+      throw new BatchValidation("Không thể thêm nhóm WAV. Kiểm tra lại lựa chọn.");
+    }
     const detail=typeof data?.error==="string"?data.error:"";
     throw new BatchValidation(detail && !/[\/\\\r\n]/.test(detail.replace("RIFF/WAVE",""))?
       detail:"Không thể thêm nhóm WAV. Kiểm tra lại lựa chọn.");
@@ -123,7 +136,7 @@ async function request(path:string, body?:object):Promise<State> {
 // A conflict refreshes from disk, never replays the edit over a concurrent MCP edit.
 export function session() {
   const state=signal<State|null>(null), pending=signal(false), offline=signal(false);
-  const batchSourceChanged=signal(false);
+  const batchSourceChanged=signal(false), batchInvalidWav=signal<string|null>(null);
   const problem=signal(""), note=signal(""), selected=signal("");
   // Keep only the sample boundaries and scale, never a grant to seek/export.
   // This belongs to the editor session, not a mounted Arrangement or a file.
@@ -400,7 +413,7 @@ export function session() {
     if(path==="measure" && !exportId) return false;
     ++serial;
     clearTimeout(timer);
-    pending.set(true); problem.set(""); note.set(""); batchSourceChanged.set(false);
+    pending.set(true); problem.set(""); note.set(""); batchSourceChanged.set(false); batchInvalidWav.set(null);
     try {
       const payload=slice??(exportId?{exportId}:command?{trackId:command.trackId,changes:command.changes}:params);
       const next=await request(path,path==="state"?undefined:{revision,...payload});
@@ -442,6 +455,9 @@ export function session() {
           }
         }
         catch { stop(); zoom.follow(null,0); offline.set(true); }
+      } else if(e instanceof BatchWavRejected) {
+        batchInvalidWav.set(e.filename);
+        return false;
       } else if(path==="import-batch" && !(e instanceof BatchValidation)) {
         problem.set("Chưa xác nhận được kết quả nhập. Nhấn Làm mới để kiểm tra.");
         return false;
@@ -505,6 +521,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,batchSourceChanged,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,batchSourceChanged,batchInvalidWav,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

@@ -1,5 +1,10 @@
 # Stillmix · Công việc
 
+- **Hiện tại:** Stillmix 0.1.55. Lỗi tệp khi nhập nhóm chỉ hiện trong màn nhập.
+- **Đã kiểm:** Trên Linux, bỏ tệp lỗi rồi nhập lại; bản xuất WAV khớp bản nghe thử.
+- **Tiếp theo trên cloud:** Kiểm phản hồi bị gián đoạn khi nhập và xuất WAV.
+- **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
+
 ## Đã hoàn thành trong 0.1.0
 - [x] Mixer offline, dự án demo guitar/piano/trống/bass tổng hợp, WAV stereo 48 kHz/24-bit.
 - [x] Giao diện NSH: chỉnh track và master, dựng bản nghe thử, waveform từ số đo, gửi lệnh playback, xuất file.
