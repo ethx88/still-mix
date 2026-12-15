@@ -271,3 +271,7 @@
 - Giữ Trái / phải, chuyển sang kênh khác bằng Tab/Enter rồi thả: bỏ thao tác đang kéo, không đổi kênh cũ hay mới (kể cả tên trùng). Cũng bỏ thao tác cũ khi đồng bộ, Hoàn tác, đổi màn hình hoặc bị hủy. Kéo cùng kênh vẫn lưu một lần; không tự dựng thử.
 - Kiểm NSH Web/Linux và cầu nối thật với WAV mono/stereo tổng hợp: kênh thứ hai giữ R50 thay vì bị đẩy nhầm sang R80, chênh 7,19 dB ở kênh trái. Bản nghe thử và WAV xuất trùng byte, nguồn không đổi. Không thay phép trộn; chưa chạy trên macOS thật.
 - Còn nợ: NSH Web có thể mất tiêu điểm của thanh trượt sau bước mũi tên đầu khi chờ đồng bộ. Bản này không ép trả tiêu điểm hoặc nới khóa an toàn; kiểm riêng cách giữ tiêu điểm mà không giành quyền từ điều khiển khác.
+
+## 15/12/2026 · 0.1.54, giữ tiêu điểm fader qua bước phím trên Web
+- NSH Web không bỏ tiêu điểm ở thanh gain/pan đang lưu thay đổi do chính phím của nó. Thanh đó báo “Đang lưu” và vẫn từ chối các thao tác trong lúc chờ; các khóa khác vẫn vô hiệu điều khiển như cũ. Không xếp hàng phím, không tự trả tiêu điểm và không tự dựng thử.
+- Kiểm NSH Web/Linux và cầu nối thật với hai kênh WAV cùng tên: ba lần nhấn cách nhau một lần lưu, Tab và đổi kênh khi phản hồi đang chờ, thử kéo trong khóa. Giữ kiểm thử thao tác cũ bị hủy và không sửa bộ trộn. Chưa kiểm macOS native hoặc VoiceOver.

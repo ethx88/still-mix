@@ -374,9 +374,9 @@ function Strip(p:{index:number;reveal:ReturnType<typeof revealOnEntry>;m:Session
       color="#ff947b" run={()=>{void m.mix(id(),{mute:!t().mute});}}/>
     <Action id={"solo-"+id()} title="S" hint={"Solo kênh "+(p.index+1)+" · "+t().name} selected={t().solo} disabled={m.locked()}
       color="#ffcd70" run={()=>{void m.mix(id(),{solo:!t().solo});}}/>
-    <Fader compact id={"gain-"+id()} scope={id()+":"+(m.current()?.id??"")} revision={m.state()?.revision} title={"Âm lượng "+t().name} min={-60} max={12} step={.5} value={t().gainDb}
+    <Fader compact keepKeyFocus id={"gain-"+id()} scope={id()+":"+(m.current()?.id??"")} revision={m.state()?.revision} title={"Âm lượng "+t().name} min={-60} max={12} step={.5} value={t().gainDb}
       color={active()?color():faint} format={v=>db(v)+" dB"} disabled={m.locked()}
-      commit={gainDb=>{void m.mix(id(),{gainDb});}}/>
+      commit={gainDb=>m.mix(id(),{gainDb})}/>
     <Text accessibilityLabel={"Đỉnh mẫu "+t().name+" sau EQ và pan, trước hiệu ứng vang: "+db(peak())+" dBFS"}
       style={{...mono,width:51,textAlign:"right",color:soft}}>{db(peak())}</Text>
   </View>;
@@ -403,10 +403,10 @@ export function InspectorHeading(p:{m:Session}) {
 export function Inspector(p:{m:Session;t:Track;scope:string}) {
   const m=p.m;
   const t=()=>p.t, color=()=>tint(t().instrument), scope=()=>p.scope+":"+t().id;
-  const edit=(key:string,v:number)=>{ void m.mix(t().id,{[key]:v}); };
+  const edit=(key:string,v:number)=>m.mix(t().id,{[key]:v});
   return <View style={{paddingHorizontal:15,paddingTop:8,paddingBottom:12,gap:8}}>
     <If when={t().instrument==="wav"}><WavTools m={m} t={t()} scope={scope()}/></If>
-    <Fader id="pan" scope={scope()} revision={m.state()?.revision} title="Trái / phải" min={-1} max={1} step={.01} value={t().pan}
+    <Fader keepKeyFocus id="pan" scope={scope()} revision={m.state()?.revision} title="Trái / phải" min={-1} max={1} step={.01} value={t().pan}
       color={color()} format={panText} disabled={m.locked()} commit={n=>edit("pan",n)}/>
     <Fader id="low" scope={scope()} revision={m.state()?.revision} title="Âm trầm" min={-12} max={12} step={.5} value={t().lowDb}
       color={color()} format={v=>db(v)+" dB"} disabled={m.locked()} commit={n=>edit("lowDb",n)}/>

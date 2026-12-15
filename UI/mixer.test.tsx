@@ -1939,3 +1939,38 @@ test("gain and inspector faders discard held motion across refresh or workspace 
   await app.drag("label:Âm lượng GUITAR",{x:-51});
   expect(edits().map(q=>q.trackId)).toEqual(["guitar"]);
 });
+
+test("web: keyboard gain serializes saves and never moves focus back after Tab",async()=>{
+  const data=state(), edits:{revision:number;trackId:string;changes:{gainDb:number}}[]=[];
+  data.project.tracks[1].name=data.project.tracks[0].name;
+  data.project.tracks[1].gainDb=-6;
+  const app=await open("./main.tsx",{...desktop,platform:"web",network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":q=>{
+      const command=JSON.parse(q.body!);
+      expect(command.revision).toBe(data.revision);
+      edits.push(command);
+      Object.assign(data.project.tracks.find(t=>t.id===command.trackId)!,command.changes);
+      ++data.revision;
+      return {body:data,delay:220};
+    },
+  }});
+  await app.press("id:nav-mix");
+  await app.press("id:select-guitar");
+  for(let i=0;i<3;i++) await app.keyboard.press("tab");
+  await app.keyboard.press("left");
+  await app.waitFor("Đang đồng bộ…");
+  expect(app.accessibility("label:Âm lượng GUITAR · Đang lưu")?.name).toBe("Âm lượng GUITAR · Đang lưu");
+  await app.keyboard.press("left"); // no second write while pending
+  await app.waitFor("-3.5 dB");
+  await app.keyboard.press("left");
+  await app.waitFor("-4.0 dB");
+  await app.keyboard.press("left");
+  await app.waitFor("Đang đồng bộ…");
+  await app.keyboard.press("tab");
+  await app.waitFor("-4.5 dB");
+  await app.keyboard.press("enter");
+  expect(app.texts()).toContain("Kênh 2 · GUITAR");
+  expect(edits.map(x=>[x.revision,x.trackId,x.changes.gainDb]))
+    .toEqual([[7,"guitar",-3.5],[8,"guitar",-4],[9,"guitar",-4.5]]);
+});

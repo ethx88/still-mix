@@ -52,8 +52,8 @@ function Master(p:{m:Session;scope:string}) {
       }}/>
     <Text testID="master-sample-peak" style={{fontSize:12,color:soft}}>{"Đỉnh mẫu "+db(m.report()?.peakDb)+" dBFS"}</Text>
     </If>
-    <Fader title="Âm lượng" id="master" scope={p.scope} revision={m.state()?.revision} min={-60} max={12} step={.5} value={m.project()?.masterDb||0}
-      color={accent} format={n=>db(n)+" dB"} disabled={m.locked()} commit={masterDb=>{void m.mix("master",{masterDb});}}/>
+    <Fader keepKeyFocus title="Âm lượng" id="master" scope={p.scope} revision={m.state()?.revision} min={-60} max={12} step={.5} value={m.project()?.masterDb||0}
+      color={accent} format={n=>db(n)+" dB"} disabled={m.locked()} commit={masterDb=>m.mix("master",{masterDb})}/>
     <Action id="master-comp" title={enabled()?"Nén nhẹ · Bật":"Nén nhẹ · Tắt"}
       hint={enabled()?"Tắt nén nhẹ khi dựng bản phối":"Bật nén nhẹ khi dựng bản phối"}
       selected={enabled()} disabled={m.locked()} run={()=>{void m.mix("master",{masterComp:!enabled()});}}/>
