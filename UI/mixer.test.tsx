@@ -1900,3 +1900,42 @@ test("batch: long stem suffixes fit beside toggles; Unicode names and selection 
   check();
   expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([{revision:7,names:ordered}]);
 });
+
+test("held inspector pan is discarded on channel switch, including a switch back",async()=>{
+  const data=state();
+  data.project.tracks[1].name=data.project.tracks[0].name;
+  data.project.tracks[1].pan=-.2;
+  const app=await fixture(data);
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  for(const roundTrip of [false,true]) {
+    await app.press("id:select-guitar");
+    await app.dragAndHold("label:Trái / phải",{x:51});
+    await app.press("id:select-piano");
+    expect(app.texts()).toContain("Kênh 2 · GUITAR");
+    expect(app.texts()).toContain("L 20");
+    if(roundTrip) await app.press("id:select-guitar");
+    await app.drop();
+    expect(edits()).toEqual([]);
+  }
+  await app.press("id:select-piano");
+  await app.drag("label:Trái / phải",{x:35});
+  expect(edits()).toEqual([{revision:7,trackId:"piano",changes:{pan:data.project.tracks[1].pan}}]);
+  expect(data.project.tracks[0].pan).toBe(.12);
+});
+
+test("gain and inspector faders discard held motion across refresh or workspace change",async()=>{
+  const app=await fixture();
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  await app.dragAndHold("label:Âm lượng GUITAR",{x:-51});
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:refresh"));
+  await app.drop();
+  expect(edits()).toEqual([]);
+  await app.dragAndHold("label:Trái / phải",{x:51});
+  await app.press("id:nav-arrange");
+  await app.press("id:nav-mix");
+  await app.drop();
+  expect(edits()).toEqual([]);
+  await app.drag("label:Âm lượng GUITAR",{x:-51});
+  expect(edits().map(q=>q.trackId)).toEqual(["guitar"]);
+});

@@ -1,4 +1,4 @@
-import { Canvas, Text, View, signal, type ViewRef } from "nsh";
+import { Canvas, Text, View, cleanup, effect, signal, type ViewRef } from "nsh";
 import { Button, Slider } from "nsh/base";
 
 export const ink="#f4f4f5", soft="#a8a8b3", faint="#868692", edge="#303037";
@@ -100,10 +100,40 @@ export function Action(p:{id:string; title:string; run:()=>void; icon?:string; p
 }
 
 export function Fader(p:{id:string; title:string; value:number; min:number; max:number; step:number;
-  color:string; format:(n:number)=>string; commit:(n:number)=>void; disabled:boolean; compact?:boolean}) {
+  color:string; format:(n:number)=>string; commit:(n:number)=>void; disabled:boolean; compact?:boolean;
+  revision:number|undefined; scope:string}) {
+  type Gesture={scope:string;revision:number|undefined;cancelled:boolean};
   const drag=signal<number|null>(null);
   const live=()=>drag() ?? p.value;
-  return <View style={p.compact?{...row,flex:1,gap:12}:{gap:5}}>
+  let gesture:Gesture|undefined, pointer:number|undefined, disposed=false;
+  const begin=()=>({scope:p.scope,revision:p.revision,cancelled:p.disabled});
+  const fresh=(g:Gesture)=>!disposed && !p.disabled && g.revision!==undefined &&
+    g.revision===p.revision && g.scope===p.scope;
+  function cancel() {
+    if(gesture) gesture.cancelled=true;
+    drag.set(null);
+  }
+  effect(()=>{
+    // Subscribe while idle too. A trip away and back is still a cancellation.
+    const scope=p.scope, revision=p.revision, locked=p.disabled;
+    if(gesture && (locked || gesture.scope!==scope || gesture.revision!==revision)) cancel();
+  });
+  cleanup(()=>{disposed=true;});
+  return <View style={p.compact?{...row,flex:1,gap:12}:{gap:5}}
+    onTouchStartCapture={e=>{
+      if(e.touches.length>1) {cancel(); return;}
+      // Capture before the first movement, including a press on an unchanged thumb.
+      pointer=e.identifier;
+      gesture=begin();
+    }}
+    onTouchEndCapture={e=>{if(pointer===e.identifier) pointer=undefined;}}
+    onTouchCancelCapture={e=>{if(pointer===e.identifier) {pointer=undefined; cancel();}}}
+    onKeyDown={e=>{
+      // A slider cancelled by the platform may never send onChangeEnd.
+      if(pointer===undefined && gesture?.cancelled &&
+        ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown"].includes(e.key))
+        gesture=undefined;
+    }}>
     <If when={!p.compact}>
       <View style={{...row,justifyContent:"space-between"}}>
         <Text style={{fontSize:13,color:soft}}>{p.title}</Text>
@@ -116,10 +146,20 @@ export function Fader(p:{id:string; title:string; value:number; min:number; max:
       indicatorStyle={{height:5,borderRadius:3,backgroundColor:"#35353e"}}
       rangeStyle={{borderRadius:3,backgroundColor:p.color}}
       thumbStyle={{height:13,width:13,borderRadius:7,backgroundColor:ink}}
-      onChange={e=>{if(typeof e.value==="number") drag.set(e.value);}}
+      onChange={e=>{
+        if(disposed || p.disabled || typeof e.value!=="number") return;
+        const g=gesture??=begin(); // Keyboard and assistive steps have no pointer.
+        if(!g.cancelled && fresh(g)) drag.set(e.value);
+      }}
       onChangeEnd={e=>{
+        // The SDK also emits Release for a key step. It must not close or
+        // re-arm the pointer transaction before the original contact ends.
+        if(pointer!==undefined) return;
+        const g=gesture;
+        gesture=undefined;
         drag.set(null);
-        if(typeof e.value==="number" && !p.disabled && e.value!==p.value) p.commit(Number(e.value.toFixed(3)));
+        if(g && !g.cancelled && fresh(g) && typeof e.value==="number" && e.value!==p.value)
+          p.commit(Number(e.value.toFixed(3)));
       }}/>
     <If when={!!p.compact}>
       <Text testID={p.id+"-value"} style={{...mono,width:70,textAlign:"right"}}>{p.format(live())}</Text>
