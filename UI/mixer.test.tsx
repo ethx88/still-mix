@@ -75,6 +75,41 @@ test("Mixer shows channel order for duplicate names and keeps existing accessibl
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(0);
 });
 
+test("whole-song loop exposes Web pressed state across both editors, with no project write",async()=>{
+  for(const platform of ["web","macos"] as const) {
+    const app=await open("./main.tsx",{...desktop,platform,width:1024,height:660,network:{
+      "GET */api/state":{body:state()}
+    }});
+    await app.waitFor("id:ruler");
+    const loop="id:loop";
+    const check=(on:boolean)=>{
+      const node=app.accessibility(loop)!;
+      expect(node.role).toBe("button");
+      expect(node.name).toBe("Lặp cả bài");
+      if(platform==="web") {
+        expect(node.pressed).toBe(String(on));
+        expect(node.selected).toBe(false);
+      } else {
+        expect(node.pressed==null).toBe(true);
+        expect(node.selected).toBe(on);
+      }
+    };
+    check(false);
+    await app.press(loop);
+    check(true);
+    await app.press("id:nav-mix");
+    await app.waitFor("id:row-guitar");
+    check(true);
+    await app.press(loop);
+    check(false);
+    await app.press("id:nav-arrange");
+    await app.waitFor("id:ruler");
+    check(false);
+    expect(app.audio()).toEqual([]);
+    expect(app.requests().map(q=>q.method)).toEqual(["GET"]);
+  }
+});
+
 test("Web Mute and Solo expose confirmed pressed state on the exact channel",async()=>{
   const data=state();
   const app=await open("./main.tsx",{...desktop,platform:"web",width:1024,height:660,network:{

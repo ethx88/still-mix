@@ -159,7 +159,7 @@ export function Transport(p:{m:Session;panel:boolean;toggle:()=>void}) {
       <Action id="play" title={m.playing()?"Tạm dừng":"Phát"} icon={m.playing()?"pause":"play"} primary
         disabled={!m.preview() || m.starting() || (m.locked()&&!m.playing())} run={()=>{void m.toggle();}}/>
       <Action id="stop" title="Dừng" icon="stop" hiddenLabel run={m.stop} disabled={!m.preview()}/>
-      <Action id="loop" title="Lặp cả bài" icon="loop" selected={m.loop()} run={m.repeat}/>
+      <Action id="loop" title="Lặp cả bài" icon="loop" selected={m.loop()} webToggle run={m.repeat}/>
       <Text testID="clock" style={{...number,fontSize:18,letterSpacing:-.4,color:ink,marginLeft:compact()?3:7}}>
         {time(m.position())+" / "+time(m.duration())}
       </Text>

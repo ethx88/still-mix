@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.69. Đổi kênh lúc xác minh lần cắt chỉ nhắc kéo lại nếu bản dựng vẫn còn khớp.
-- **Đã kiểm:** NSH Web/Linux và cầu nối thật với WAV tổng hợp 44,1 và 96 kHz: đổi kênh không ghi nhầm, cắt mới ghi đúng mốc, thay nguồn vẫn vô hiệu hóa bản nghe thử, WAV xuất trùng bản nghe thử.
+- **Hiện tại:** Stillmix 0.1.70. Trạng thái bật/tắt của **Lặp cả bài** có trong cây trợ năng Web ở cả Dòng thời gian và Bàn mix.
+- **Đã kiểm:** NSH Web/Linux và cầu nối thật: Enter và Space đổi đúng trạng thái; tua khi WAV đang tải, tự về đầu khi lặp và dừng ở cuối khi tắt lặp. WAV nghe thử và dự án không đổi.
 - **Tiếp theo trên cloud:** Kiểm giới hạn đọc và nhập WAV qua bộ chọn tệp; vẫn dùng Inputs/.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -81,3 +81,5 @@
 - [x] 0.1.53: hủy thao tác gain/pan cũ khi đổi kênh, màn hình, phiên bản dự án hoặc đồng bộ; đối chiếu với cầu nối và WAV thật từ dữ liệu tổng hợp.
 - [x] 0.1.54: giữ tiêu điểm khi lưu bước phím tại thanh gain/pan trên NSH Web; kiểm Tab và đổi kênh trong lúc chờ, giữ khóa chống ghi nhầm.
 - [ ] Kiểm thao tác tương tự với NSH native macOS và VoiceOver; bản Web không xác nhận hành vi native.
+
+- [x] 0.1.70: kiểm Chromium công bố trạng thái bật/tắt thực của nút Lặp cả bài trong hai màn chỉnh nhạc; không đổi nút native hay logic phát.
