@@ -146,6 +146,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   function toggle(name:string) {
     if(!multi() || m.pending() || !available().includes(name)) return;
     missing.set(null);
+    m.dismissBatchPresent();
     if(numberOf(name)) {
       chosen.set(chosen().filter(item=>item!==name));
       if(m.batchInvalidWav()===name) m.batchInvalidWav.set(null);
@@ -153,6 +154,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
     else if(!full()) chosen.set([...chosen(),name]);
   }
   function close() {
+    m.endBatchReadback();
     m.batchInvalidWav.set(null);
     missing.set(null);
     chosen.set([]);
@@ -213,6 +215,15 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
       <Text testID="batch-hint" accessibilityLiveRegion="polite" style={{color:over() || batchNotice()?accent:soft,fontSize:13}}>{over()?
         "Số chỗ trống đã thay đổi. Bỏ bớt "+(chosen().length-slots())+" tệp để tiếp tục.":
         batchNotice() || "Các kênh sẽ được thêm theo thứ tự chọn. Nhấn lại tệp đã chọn để bỏ chọn."}</Text>
+      <If when={m.batchPresent()}>
+        <View style={{...row,gap:12}}>
+          <Text testID="batch-present" accessibilityLiveRegion="polite" style={{color:ink,fontSize:13,flex:1}}>
+            Các tệp đã có trong dự án.
+          </Text>
+          <Action id="batch-present-arrange" title="Về Dòng thời gian" icon="arrange" disabled={m.pending()}
+            run={()=>{close();p.arrange();}}/>
+        </View>
+      </If>
       <If when={!!invalidWav()}>
         <Text testID="batch-invalid-wav" accessibilityLiveRegion="polite" style={{color:"#ffab9d",fontSize:13}}>
           {invalidWav()+": Không đọc được WAV. Bỏ chọn tệp này hoặc xuất lại dưới dạng WAV PCM."}
@@ -457,6 +468,7 @@ function App() {
   const editing=()=>page()==="mix" || page()==="arrange";
   const workspace=()=>editing() && m.tracks().length>0;
   function navigate(id:string) {
+    if(page()==="sources" && id!=="sources") m.endBatchReadback();
     // The arrangement and mixer are two views of the same transport.
     if(id!=="mix" && id!=="arrange") { m.stop(); m.timelineView.set(null); }
     page.set(id);

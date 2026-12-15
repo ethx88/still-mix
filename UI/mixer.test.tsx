@@ -620,6 +620,117 @@ test("batch: failed/unsafe refresh and uncertain POST never suggest missing stem
   }
 });
 
+const notConfirmedBatch="Chưa xác nhận được kết quả nhập. Nhấn Làm mới để kiểm tra.";
+const batchPresentText="Các tệp đã có trong dự án.";
+async function startUncertainBatch(reply:BatchReply={error:"offline"}) {
+  const names=["A.wav","B.wav"], data={...withStem(),inputs:["Stem.wav",...names]};
+  const tracks=data.project.tracks;
+  const [a,b]=names.map((name,i)=>({...tracks[0],name,id:"external"+i,instrument:"wav",file:"Inputs/"+name}));
+  const complete={...data,revision:8,project:{...data.project,tracks:[...tracks,a,b]}};
+  let wire:BatchReply={body:data};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,clock:{},network:{
+    "GET */api/state":()=>wire,
+    "POST */api/import-batch":reply
+  }});
+  await app.press("id:nav-sources");await app.press("id:batch-start");
+  for(const name of names) await app.press("id:batch-toggle-"+name);
+  await app.press("id:batch-submit");await app.waitFor(notConfirmedBatch);
+  const poll=async(body:BatchReply)=>{wire=body;await app.clock!.fastForward(5500);};
+  const read=async(body:BatchReply)=>{wire=body;await app.press("id:scan");};
+  const writes=()=>app.requests().filter(r=>r.method==="POST").length;
+  return {app,data,complete,a,b,tracks,poll,read,writes};
+}
+test("batch readback: all exact WAV channels present, one step to timeline without POST",async()=>{
+  const {app,complete,poll,writes}=await startUncertainBatch();
+  await poll({body:complete});
+  await app.waitFor(batchPresentText);
+  expect(app.shows(notConfirmedBatch)).toBe(false);
+  expect(app.layout("id:batch-present")?.clipped).toBe(false);
+  expect(app.enabled("id:batch-submit")).toBe(false);
+  expect(app.requests().map(r=>r.method)).toEqual(["GET","POST","GET"]);
+  await app.press("id:batch-present-arrange");
+  expect(app.shows("id:arrangement")).toBe(true);
+  expect(writes()).toBe(1);
+});
+test("batch readback: another client only adds one; absence or a synth label proves nothing",async()=>{
+  const {app,data,complete,a,b,tracks,poll,writes}=await startUncertainBatch();
+  const synth={...b,instrument:"piano",file:undefined};
+  await poll({body:{...complete,project:{...data.project,tracks:[...tracks,a,synth]}}});
+  await app.waitFor("Đã chọn 1 · Còn 9/16 chỗ");
+  expect(app.accessibility("id:batch-toggle-B.wav")?.selected).toBe(true);
+  expect(app.shows(batchPresentText)).toBe(false);
+  expect(app.shows(notConfirmedBatch)).toBe(true);
+  await poll({body:{...complete,revision:9,inputs:data.inputs.filter(n=>n!=="B.wav")}});
+  await app.waitFor("Đã chọn 0 · Còn 9/16 chỗ");
+  expect(app.shows(batchPresentText)).toBe(false);
+  expect(app.shows(notConfirmedBatch)).toBe(true);
+  await poll({body:{...complete,revision:9}});
+  await app.waitFor(batchPresentText);
+  expect(writes()).toBe(1);
+});
+test("batch readback: stale, foreign and failed reads cannot claim membership; correct project can recover",async()=>{
+  const {app,data,complete,poll,read,writes}=await startUncertainBatch();
+  await poll({body:{...complete,revision:6}});
+  expect(app.shows(batchPresentText)).toBe(false);
+  expect(app.accessibility("id:batch-toggle-A.wav")?.selected).toBe(true);
+  expect(app.enabled("id:batch-submit")).toBe(false);
+  await poll({body:{...complete,project:{...complete.project,name:"Other project"}}});
+  expect(app.shows("Other project")).toBe(false);
+  expect(app.shows(batchPresentText)).toBe(false);
+  expect(app.accessibility("id:batch-toggle-B.wav")?.selected).toBe(true);
+  await read({status:503,body:{error:"RAW_UNAVAILABLE"}});
+  expect(app.shows(notConfirmedBatch)).toBe(true);
+  expect(app.shows("RAW_UNAVAILABLE")).toBe(false);
+  await read({body:data});
+  expect(app.shows(notConfirmedBatch)).toBe(true);
+  expect(app.enabled("id:batch-submit")).toBe(true);
+  await poll({body:complete});
+  await app.waitFor(batchPresentText);
+  expect(writes()).toBe(1);
+});
+test("batch readback: every original channel removed on same project still permits editing",async()=>{
+  const {app,complete,a,b,poll,writes}=await startUncertainBatch();
+  const base={...complete,revision:10,inputs:[...complete.inputs,"C.wav"],
+    project:{...complete.project,tracks:[a,b]}};
+  await poll({body:base});
+  expect(app.shows("Đã chọn 0 · Còn 14/16 chỗ")).toBe(true);
+  expect(app.shows(batchPresentText)).toBe(false);
+  expect(app.shows(notConfirmedBatch)).toBe(true);
+  await app.press("id:batch-toggle-C.wav");
+  expect(app.enabled("id:batch-submit")).toBe(true);
+  await app.press("id:batch-cancel");
+  expect(app.shows(notConfirmedBatch)).toBe(true);
+  await app.press("id:nav-arrange");
+  expect(app.enabled("id:preview")).toBe(true);
+  expect(writes()).toBe(1);
+});
+test("batch readback: cancel after foreign read keeps warning until normal refresh",async()=>{
+  for(const leave of ["batch-cancel","nav-arrange"]) {
+    const {app,data,complete,poll,read,writes}=await startUncertainBatch();
+    await poll({body:{...complete,project:{...complete.project,name:"Other project"}}});
+    expect(app.enabled("id:batch-submit")).toBe(false);
+    await app.press("id:"+leave);
+    if(leave==="nav-arrange") await app.press("id:nav-sources");
+    expect(app.shows(notConfirmedBatch)).toBe(true);
+    expect(app.enabled("id:batch-start")).toBe(false);
+    const seen=app.requests().length;
+    await app.clock!.fastForward(5500);
+    expect(app.requests().length).toBe(seen);
+    expect(app.enabled("id:batch-start")).toBe(false);
+    await read({body:data});
+    expect(app.shows(notConfirmedBatch)).toBe(false);
+    expect(app.enabled("id:batch-start")).toBe(true);
+    expect(writes()).toBe(1);
+  }
+});
+test("batch readback: an explicit HTTP 500 stays a rejection, not a lost acknowledgement",async()=>{
+  const {app,complete,poll,writes}=await startUncertainBatch({status:500,body:"Bad write"});
+  await poll({body:complete});
+  expect(app.shows(notConfirmedBatch)).toBe(true);
+  expect(app.shows(batchPresentText)).toBe(false);
+  expect(writes()).toBe(1);
+});
+
 test("unlisted WAV: scan restores the exact name without writes, duplicated rows or stale batch actions",async()=>{
   const data=withStem();
   const original="Stem.wav", alternative="stem.wav";

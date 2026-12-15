@@ -1,8 +1,8 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.55. Lỗi tệp khi nhập nhóm chỉ hiện trong màn nhập.
-- **Đã kiểm:** Trên Linux, bỏ tệp lỗi rồi nhập lại; bản xuất WAV khớp bản nghe thử.
-- **Tiếp theo trên cloud:** Kiểm phản hồi bị gián đoạn khi nhập và xuất WAV.
+- **Hiện tại:** Stillmix 0.1.56. Khi mất phản hồi nhập, chỉ báo tệp theo trạng thái dự án đọc lại.
+- **Đã kiểm:** Nhập hai WAV trên Linux, mất phản hồi trước và sau khi ghi; không thêm trùng.
+- **Tiếp theo trên cloud:** Kiểm trường hợp phản hồi xuất WAV bị gián đoạn.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
 ## Đã hoàn thành trong 0.1.0
