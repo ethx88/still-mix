@@ -337,3 +337,7 @@
 ## 16/12/2026 · 0.1.69, hướng dẫn đúng khi đổi kênh lúc cắt
 - Khi chỉ đổi kênh trong lượt xác minh lúc thả, hủy lượt cắt và nhắc kéo lại tay nắm nếu bản dựng vẫn khớp. Nếu bản dựng hoặc nguồn thật sự đổi, giữ yêu cầu dựng lại. Không thêm yêu cầu mạng hay nới điều kiện ghi.
 - Kiểm NSH Web/Linux với hai WAV tổng hợp 44,1 và 96 kHz: chuyển kênh chỉ đọc một lần; lượt mới cắt đúng kênh. Thay WAV cùng kích cỡ vẫn loại bản nghe thử cũ. Ba cặp WAV nghe thử và xuất trùng từng byte. Chưa kiểm macOS native hoặc thiết bị phát.
+
+## 16/12/2026 · 0.1.70, trạng thái trợ năng của Lặp cả bài
+- Trên Web, **Lặp cả bài** có trạng thái nút bật/tắt, thay vì chỉ đổi màu và dùng trạng thái mục được chọn. Cùng tên, giao diện và thao tác ở Dòng thời gian và Bàn mix; giữ nguyên nhánh native.
+- Đối chiếu cây trợ năng Chromium và cầu nối thật: Enter, Space, chuyển màn hình lúc tải WAV và lặp về đầu giữ đúng cùng bản nghe thử. Không ghi dự án, dựng lại hay đổi nguồn; chưa kiểm macOS native, VoiceOver hoặc thiết bị phát.
