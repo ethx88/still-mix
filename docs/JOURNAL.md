@@ -287,3 +287,7 @@
 ## 15/12/2026 · 0.1.57, đọc lại bản xuất khi mất phản hồi
 - Khi chưa nhận được phản hồi Xuất WAV toàn bài, đọc trạng thái qua cầu nối. Chỉ báo có WAV mới trong dự án nếu lần xuất đã hoàn tất, mã và đường dẫn khác bản cũ, đúng phiên, revision và bản nghe thử. Không khẳng định đó là giao dịch trước, không tự xuất hay dựng lại.
 - Nếu vẫn bản cũ hoặc không đọc được trạng thái, giữ cảnh báo và chỉ dẫn kiểm tra trước khi thử thủ công. Kiểm NSH Web/Linux với WAV tổng hợp, mất phản hồi, lệnh chưa đến, trạng thái không khớp và mất kết nối. Không đổi logic xuất đoạn/đo LUFS, định dạng hay native đã xác minh.
+
+## 15/12/2026 · 0.1.58, chỉ đúng thư mục khi không ghi được WAV
+- Xuất WAV toàn bài báo bằng tiếng Việt khi lỗi hệ điều hành chỉ ra đích Exports/ không ghi được. Không hiện đường dẫn riêng, không gán lỗi nguồn hoặc lỗi chưa xác định thành lỗi Exports/, không đổi quyền hay tự thử lại.
+- Kiểm NSH Web/Linux với thư mục Exports/ của dự án thử bị cấm ghi thực sự. Giữ bản WAV cũ, đường dẫn và bản nghe thử. Khôi phục quyền rồi bấm xuất một lần có WAV stereo PCM24/48 kHz, 96.000 khung đúng như bản nghe thử. Mục Công việc phân biệt API chọn tệp trong NSH 0.9.0 với giới hạn đọc WAV và phần native chưa kiểm chứng; cách nhập Inputs/ không đổi.

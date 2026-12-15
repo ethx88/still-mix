@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import hmac
 import json
 import os
@@ -10,12 +11,34 @@ import secrets
 import signal
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from engine.mixer import RenderCancelled
 from engine.project import require_tracks
 from . import clip_peaks, meter, range_export
 from .preflight import ClipPreflight
 from .project import Conflict, ImportWavRejected, Store, _directory, _regular, check_revision, fields
+
+
+def _export_storage_hint(exc, folder):
+    """Name Exports/ only if the I/O error identifies this exact destination."""
+    if not isinstance(exc, OSError):
+        return None
+    destinations = set()
+    for value in (exc.filename, exc.filename2):
+        if isinstance(value, str):
+            path = Path(value)
+            if ".." not in path.parts and (path == folder or folder in path.parents):
+                destinations.add(path)
+    if not destinations:
+        return None
+    if exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return "Không ghi được vào Exports/. Kiểm tra quyền ghi của thư mục rồi thử lại."
+    if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+        return "Không đủ dung lượng để ghi WAV vào Exports/. Giải phóng chỗ trống rồi thử lại."
+    if folder in destinations and exc.errno in (errno.EEXIST, errno.ENOTDIR):
+        return "Không tạo được thư mục Exports/. Kiểm tra có tệp cùng tên rồi thử lại."
+    return None
 
 
 def byte_range(value, size):
@@ -148,6 +171,8 @@ class Session:
             message = str(exc) if isinstance(exc, ValueError) else "Unable to render. Check WAV files and output folder."
             if isinstance(exc, RenderCancelled):
                 message = "Đã dừng dựng âm thanh khi đóng phiên."
+            elif kind == "export":
+                message = _export_storage_hint(exc, self.store.root / "Exports") or message
             with self.lock:
                 self.job = {"state": "error", "kind": kind, "message": message}
 

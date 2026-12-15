@@ -1,8 +1,8 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.57. Đọc lại bản xuất khi mất phản hồi Xuất WAV, không tự gửi lại.
-- **Đã kiểm:** Mất phản hồi trước và sau khi nhận lệnh; kiểm tệp, đường dẫn và số mẫu trên Linux.
-- **Tiếp theo trên cloud:** Kiểm khôi phục thao tác khi thư mục xuất hết chỗ.
+- **Hiện tại:** Stillmix 0.1.58. Nêu rõ lỗi ghi vào Exports/ khi xuất WAV toàn bài.
+- **Đã kiểm:** Linux: từ chối ghi, giữ bản cũ và bản nghe thử, rồi xuất lại một WAV đúng mẫu.
+- **Tiếp theo trên cloud:** Kiểm giới hạn đọc và nhập WAV qua bộ chọn tệp; vẫn dùng Inputs/.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
 ## Đã hoàn thành trong 0.1.0
@@ -18,7 +18,7 @@
 - [x] 0.1.3: tạo dự án trống khi chọn rõ thư mục mới; dẫn tới thao tác thêm stem đầu tiên.
 - [x] 0.1.1: chuyển WAV 44,1/96 kHz → 48 kHz đã kiểm tra trên Linux.
 - [x] 0.1.2: tăng tốc đổi tần số tùy chọn khi Python đã có NumPy; giữ mặc định không cần cài thêm.
-- [ ] Nhập bằng file picker native. NSH 0.9.0 có hộp thoại chọn tệp ở tầng Rust, chưa có API trực tiếp cho TSX. Giữ phương án qua Inputs/ tới khi có đường native được kiểm trên Mac. Đo chi phí dựng trên thiết bị Mac và trên bản phối ngắn trước khi cân nhắc bật tăng tốc theo mặc định.
+- [ ] Nhập WAV qua bộ chọn tệp. [NSH 0.9.0 có Picker.pickFiles cho TSX](https://github.com/longbridge/nsh/blob/v0.9.0/website/modules/nsh.md#pickerpickfiles); Stillframe đã thử chọn SRT có giới hạn trên Web. Stillmix chưa xác minh giới hạn đọc WAV và hỗ trợ native macOS, nên tiếp tục dùng Inputs/; chưa bật thêm quyền. Đo chi phí dựng trên Mac và trên bản phối ngắn trước khi cân nhắc bật tăng tốc mặc định.
 - [x] 0.1.4: đặt vị trí bắt đầu cho clip WAV và kiểm cùng bản xuất.
 - [x] 0.1.5: kiểm fade đầu/cuối WAV qua NSH, dịch vụ và tệp đã giải mã.
 - [x] 0.1.6: đo đường xuất không dựng lại bản nghe thử còn khớp, kiểm sao chép độc lập và dựng mới khi đầu vào thay đổi.
