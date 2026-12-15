@@ -1,6 +1,6 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.58. Nêu rõ lỗi ghi vào Exports/ khi xuất WAV toàn bài.
+- **Hiện tại:** Stillmix 0.1.59. Giữ bản nghe và điều khiển phát khi chuyển giữa Dòng thời gian và Bàn mix sau khi tua.
 - **Đã kiểm:** Linux: từ chối ghi, giữ bản cũ và bản nghe thử, rồi xuất lại một WAV đúng mẫu.
 - **Tiếp theo trên cloud:** Kiểm giới hạn đọc và nhập WAV qua bộ chọn tệp; vẫn dùng Inputs/.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.

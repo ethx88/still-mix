@@ -285,3 +285,30 @@ test("transport clock follows one real cue or ruler seek at a rounded bar bounda
     expect(app.requests().map(q=>q.method)).toEqual(["GET","GET"]);
   }
 });
+
+test("ruler owns no audio: a pre-cued player survives Timeline and Mixer, until Stop or leaving the workspace",async()=>{
+  const app=await launch();
+  await app.waitFor("id:ruler");
+  await app.press("id:ruler");
+  await app.waitUntil(()=>app.audio().some(a=>a.command==="seek"));
+  expect(app.audio().filter(a=>a.command==="open").length).toBe(1);
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  await app.press("id:loop");
+  const before=app.audio().length;
+  await app.press("id:nav-mix");
+  await app.press("id:nav-arrange");
+  await app.press("id:zoom-in");
+  expect(app.audio().slice(before)).toEqual([]);
+  expect(app.shows("Tạm dừng")).toBe(true);
+  expect(app.accessibility("id:loop")?.selected).toBe(true);
+  await app.press("id:stop");
+  await app.waitUntil(()=>app.audio().at(-1)?.command==="close");
+  expect(app.shows("00:00 / 00:10")).toBe(true);
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  expect(app.audio().filter(a=>a.command==="open").length).toBe(2);
+  await app.press("id:nav-output");
+  await app.waitUntil(()=>app.audio().filter(a=>a.command==="close").length===2);
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+});
