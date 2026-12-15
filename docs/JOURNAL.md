@@ -283,3 +283,7 @@
 ## 15/12/2026 · 0.1.56, đọc lại tình trạng sau khi mất phản hồi nhập nhóm
 - Khi chưa biết kết quả, giữ cảnh báo. Bỏ đối chiếu bằng Hủy không gửi thêm lệnh; nếu dữ liệu khác dự án đã chặn thao tác, cần làm mới trước khi ghi tiếp. Xóa hết kênh cũ không khóa một dự án còn đọc được. Chỉ đổi sang “Các tệp đã có trong dự án” nếu đọc được trạng thái cùng dự án và đối chiếu được đủ nguồn WAV cùng các kênh riêng. Nút Về Dòng thời gian không ghi dự án; thông báo không khẳng định giao dịch trước đã thành công.
 - Kiểm NSH Web/Linux và cầu nối thật: mất phản hồi trước/sau khi ghi, chưa đủ kênh và nguồn biến mất. Không tự gửi lại hay dựng. Giữ kiểm tra lỗi WAV 400, cảnh báo lỗi lưu/mạng, Hoàn tác và vòng đời bản nghe thử; chưa kiểm macOS native.
+
+## 15/12/2026 · 0.1.57, đọc lại bản xuất khi mất phản hồi
+- Khi chưa nhận được phản hồi Xuất WAV toàn bài, đọc trạng thái qua cầu nối. Chỉ báo có WAV mới trong dự án nếu lần xuất đã hoàn tất, mã và đường dẫn khác bản cũ, đúng phiên, revision và bản nghe thử. Không khẳng định đó là giao dịch trước, không tự xuất hay dựng lại.
+- Nếu vẫn bản cũ hoặc không đọc được trạng thái, giữ cảnh báo và chỉ dẫn kiểm tra trước khi thử thủ công. Kiểm NSH Web/Linux với WAV tổng hợp, mất phản hồi, lệnh chưa đến, trạng thái không khớp và mất kết nối. Không đổi logic xuất đoạn/đo LUFS, định dạng hay native đã xác minh.
