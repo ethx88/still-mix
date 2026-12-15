@@ -43,6 +43,7 @@ function errorText(error:unknown) {
     .split(bridgeToken).join("…").replace(/https?:\/\/\S+/g,"…").slice(0,260);
 }
 
+const playbackSyncWarning="Chưa xác minh được bản nghe thử. Nhấn Đồng bộ, rồi nhấn Phát nếu nút này đã bật.";
 const uncertainRange="Chưa xác nhận được đoạn đã xuất hay chưa. Kiểm tra Exports/ trước khi xuất lại.";
 class RangeRejected extends Error {}
 const uncertainBatch="Chưa xác nhận được kết quả nhập. Nhấn Làm mới để kiểm tra.";
@@ -182,6 +183,8 @@ async function request(path:string, body?:object):Promise<State> {
 // A conflict refreshes from disk, never replays the edit over a concurrent MCP edit.
 export function session() {
   const state=signal<State|null>(null), pending=signal(false), offline=signal(false);
+  const playSyncRequired=signal(false);
+  const needsPlaybackSync=()=>offline() && playSyncRequired();
   const batchSourceChanged=signal(false), batchInvalidWav=signal<string|null>(null);
   const batchPresent=signal(false), batchReadbackBlocked=signal(false);
   let awaitingBatch:BatchReadback|null=null, batchReadbackEpoch=0;
@@ -362,7 +365,7 @@ export function session() {
   }
   function failAudio() {
     stop();
-    problem.set("Không phát được trên thiết bị này. Có thể xuất WAV để nghe bằng trình phát khác.");
+    problem.set("Chưa phát được bản nghe thử. Nhấn Phát để thử lại, hoặc xuất WAV để nghe bằng trình phát khác.");
   }
   // AudioPlayer and its callbacks belong to the NSH owner that creates
   // them. A ruler press can create the first player before Play, so own it
@@ -422,7 +425,7 @@ export function session() {
     let item:AudioPlayer|undefined;
     try {
       // Check for e.g. an MCP edit before resuming cached audio.
-      if (!(await run("state")) || epoch!==transportEpoch || url!==preview() || locked() || disposed) return;
+      if (!(await run("state",{},undefined,"verify-playback")) || epoch!==transportEpoch || url!==preview() || locked() || disposed) return;
       item=getPlayer(url);
       await item.play();
       if(player===item && epoch===transportEpoch) { playing.set(true); schedule(); }
@@ -448,6 +451,7 @@ export function session() {
     }
     state.set(next);
     offline.set(false);
+    playSyncRequired.set(false);
     zoom.follow(running() && !rangeBusy()?null:preview(),next.revision,next.report);
     if(!tracks().some(t=>t.id===selected())) selected.set(tracks()[0]?.id || "");
     if(next.job.state==="error") problem.set(errorText(next.job.message||
@@ -554,7 +558,7 @@ export function session() {
       problem.set(awaitingRange?uncertainRange:awaitingBatch?uncertainBatch:awaitingFullExport?"":errorText(e));
     } finally { if(ticket===serial) schedule(); }
   }
-  async function run(path:string, params:object={}, command?:MixCommand) {
+  async function run(path:string, params:object={}, command?:MixCommand, readFor?:"verify-playback") {
     if(pending() || disposed || (path!=="state" && locked())) return false;
     if(path==="preview" && !canRender() || path==="export" && !canExport()) return false;
     const slice=path==="export-range"?rangeTarget(params as TimeView|BarSpan):null;
@@ -637,6 +641,11 @@ export function session() {
           fullExportReadback.set("uncertain");
           return false;
         }
+        if(readFor==="verify-playback" || needsPlaybackSync()) {
+          playSyncRequired.set(true);
+          problem.set(playbackSyncWarning);
+          return false;
+        }
       }
       problem.set(errorText(e));
       return false;
@@ -692,6 +701,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

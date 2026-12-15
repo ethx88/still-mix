@@ -578,7 +578,7 @@ function App() {
         <If when={(!!m.state()?.exportPath || !!m.rangeResult()) && page()!=="output"}>
           <Action title="Xem tệp" id="view-output" run={()=>navigate("output")}/>
         </If>
-        <Action title="Đồng bộ" id="refresh" icon="refresh" hiddenLabel disabled={m.pending()} run={()=>{void m.run("state");}}/>
+        <Action title="Đồng bộ" id="refresh" icon="refresh" hiddenLabel={!m.needsPlaybackSync()} disabled={m.pending()} run={()=>{void m.run("state");}}/>
         <View style={{height:16,width:1,backgroundColor:edge}}/>
         <Each of={projectDocuments}>{x=><Nav id={x().id} title={x().title} minor active={page()===x().id} open={()=>navigate(x().id)}/>}</Each>
       </View>

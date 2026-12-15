@@ -311,3 +311,7 @@
 ## 15/12/2026 · 0.1.63, chỉnh mốc vào liên tiếp bằng bàn phím
 - Thanh Vào lúc giữ tiêu điểm trên NSH Web khi chính nó đang lưu một bước phím. Bấm lúc bận không ghi thêm, Tab hoặc đổi kênh không bị giành lại tiêu điểm. Các nút 10 ms và về đầu bài giữ nguyên.
 - Kiểm trên NSH Web/Linux với cầu nối cục bộ: hai bước 480 mẫu cho đúng kênh; Hoàn tác lần lượt về 480 rồi 0. Không thay dấu thời gian trong WAV nguồn, giới hạn đặt clip, bộ trộn hay quyền. Chưa kiểm macOS native, VoiceOver hoặc thiết bị thật.
+
+## 15/12/2026 · 0.1.64, chỉ cách nghe lại sau lỗi
+- Lỗi mở âm thanh chỉ dẫn bấm **Phát** để thử lại và giữ lựa chọn xuất WAV thủ công, không đoán lỗi ở thiết bị. Nếu yêu cầu xác minh lúc bấm Phát thất bại, nhắc **Đồng bộ** rồi nhấn Phát khi nút đã bật; thước/tổng quan không hướng dẫn tua hay dựng khi đang chờ đồng bộ.
+- Kiểm NSH Web/Linux với cầu nối cục bộ: chặn riêng media và riêng yêu cầu trạng thái; bản vẫn hợp lệ thì thử lại không dựng và xuất trùng byte. Thay thiết lập hoặc thay WAV cùng tên thì không phát tiếp bản cũ; chưa kiểm macOS native, VoiceOver hay thiết bị thật.

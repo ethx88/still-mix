@@ -84,7 +84,7 @@ export function ZoomBar(p:{nav:Navigation;m:Session;width:number}) {
       </If>
       <If when={available()} else={
         <Text style={{flex:1,color:soft,fontSize:11,numberOfLines:1}}>
-          {v().scale>1?"Nhấn tổng quan để dịch.":(m.preview()?"Nhấn thước để tua. ":"")+
+          {m.needsPlaybackSync()?"Chờ đồng bộ với dự án.":v().scale>1?"Nhấn tổng quan để dịch.":(m.preview()?"Nhấn thước để tua. ":"")+
             (m.tracks().some(t=>t.instrument==="wav")?"Kéo vạch hoặc thân WAV để di chuyển, kéo tay nắm để cắt.":"Dấu trên kênh Synth là thời điểm bắt đầu nốt.")}
         </Text>}>
         <Button testID="export-range" disabled={m.locked() || m.starting() || m.peaksBusy()}

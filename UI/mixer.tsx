@@ -76,7 +76,7 @@ function Waveform(p:{m:Session}) {
         }}/>
       <If when={!loaded()}>
         <Text style={{textAlign:"center",color:soft,fontSize:13,fontWeight:520}}>
-          {m.running()?"Đang dựng âm thanh…":"Dựng thử để xem dạng sóng và nghe bản phối."}
+          {m.needsPlaybackSync()?"Chờ đồng bộ":m.running()?"Đang dựng âm thanh…":"Dựng thử để xem dạng sóng và nghe bản phối."}
         </Text>
       </If>
     </View>
@@ -107,7 +107,7 @@ function Waveform(p:{m:Session}) {
       </If>
       <If when={!z.area() && !z.failed()}>
         <Text style={{...mono,color:soft,flex:1}}>
-          {m.preview()?"Nghe thử · r"+m.state()!.revision+"   /   Nhấn để tua":
+          {m.needsPlaybackSync()?"Đồng bộ để kiểm tra bản nghe thử.":m.preview()?"Nghe thử · r"+m.state()!.revision+"   /   Nhấn để tua":
             m.running()?"Đang xử lý…":m.state()?.exportPath?"Bản xuất · r"+m.state()!.revision+"   /   Dựng thử để nghe":"Chưa có bản nghe thử cho r"+(m.state()?.revision??0)}
         </Text>
         <Text testID="mix-sample-peak" style={{...mono,color:soft}}>{"Đỉnh mẫu "+db(m.report()?.peakDb)+" dBFS"}</Text>

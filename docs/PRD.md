@@ -74,3 +74,5 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Ở vùng đang phóng, thao tác thu rồi phóng về cùng mức phải giữ mốc mẫu nếu vùng không bị kẹp vào đầu hoặc cuối bản phối.
 
 - Dòng thời gian và Bàn mix chia sẻ một trình phát của phiên. Nếu tua trước lần phát đầu, đổi qua lại hai màn hình và phóng vùng không dừng phát hay thay bản nghe thử. Dừng hoặc hết bài (khi không lặp) đưa đầu phát về đầu và chờ lệnh Phát.
+
+- Nếu trình phát không mở được bản nghe thử, giữ bước thử lại bằng nút **Phát** khi bản vẫn khớp, không quy lỗi cho thiết bị khi chưa biết nguyên nhân. Nếu không xác minh được bản khi bấm Phát, hướng dẫn **Đồng bộ** trước. Chỉ khi trạng thái mới xác nhận bản còn khớp mới bật Phát; không tự phát lại, dựng hoặc xuất.
