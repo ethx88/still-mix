@@ -45,7 +45,11 @@ function errorText(error:unknown) {
 
 const uncertainRange="Chưa xác nhận được đoạn đã xuất hay chưa. Kiểm tra Exports/ trước khi xuất lại.";
 class RangeRejected extends Error {}
+const uncertainBatch="Chưa xác nhận được kết quả nhập. Nhấn Làm mới để kiểm tra.";
 class BatchValidation extends Error {}
+// A known HTTP rejection is not a lost acknowledgement.
+class BatchResponseFailure extends Error {}
+type BatchReadback={ revision:number; name:string; anchors:{id:string;instrument:string;file?:string}[]; names:string[] };
 class BatchWavRejected extends Error {
   constructor(readonly filename:string) { super(); }
 }
@@ -85,6 +89,15 @@ function batchSnapshot(s:State) {
     Array.isArray(s.inputs) && s.inputs.length<=256 && new Set(s.inputs).size===s.inputs.length &&
     s.inputs.every(listedWavName);
 }
+function batchReadback(before:State|null,names:unknown):BatchReadback|null {
+  if(!before || !batchSnapshot(before) || !Array.isArray(names) || !names.length || names.length>16 ||
+     new Set(names).size!==names.length || !names.every(n=>listedWavName(n) && before.inputs.includes(n) &&
+     !before.project.tracks.some(t=>t.file==="Inputs/"+n))) return null;
+  return {revision:before.revision,name:before.project.name,
+    anchors:before.project.tracks.map(({id,instrument,file})=>({id,instrument,file})),names:[...names]};
+}
+const sameChannel=(a:Pick<Track,"id"|"instrument"|"file">,b:Pick<Track,"id"|"instrument"|"file">)=>
+  a.id===b.id && a.instrument===b.instrument && a.file===b.file;
 async function request(path:string, body?:object):Promise<State> {
   const response = await fetch(origin+"/api/"+path,{
     method:body ? "POST" : "GET",
@@ -111,7 +124,13 @@ async function request(path:string, body?:object):Promise<State> {
   }
   if(path==="export-range" && [400,401,403,404,413].includes(response.status))
     throw new RangeRejected("Yêu cầu xuất đoạn bị từ chối. Kiểm tra lại trước khi thử.");
-  const data = await response.json() as State & {error?:string;code?:unknown;filename?:unknown};
+  if(path==="import-batch" && !response.ok && response.status!==400) throw new BatchResponseFailure();
+  let data:State & {error?:string;code?:unknown;filename?:unknown};
+  try { data=await response.json(); }
+  catch(e) {
+    if(path==="import-batch" && !response.ok) throw new BatchResponseFailure();
+    throw e;
+  }
   // Preserve ordinary local WAV validation hints, never show paths, URLs
   // or transport/server details as evidence about a chosen file.
   if(path==="import-batch" && response.status===400) {
@@ -137,6 +156,25 @@ async function request(path:string, body?:object):Promise<State> {
 export function session() {
   const state=signal<State|null>(null), pending=signal(false), offline=signal(false);
   const batchSourceChanged=signal(false), batchInvalidWav=signal<string|null>(null);
+  const batchPresent=signal(false), batchReadbackBlocked=signal(false);
+  let awaitingBatch:BatchReadback|null=null, batchReadbackEpoch=0;
+  function clearBatchReadback() {
+    awaitingBatch=null;
+    batchPresent.set(false);
+    batchReadbackBlocked.set(false);
+  }
+  const dismissBatchPresent=()=>{if(batchPresent()) clearBatchReadback();};
+  function endBatchReadback() {
+    // Canceling the picker stops observation, not the submitted transaction.
+    // If a read was blocked, require a normal refresh before the next write.
+    if(batchReadbackBlocked()) {
+      ++serial;
+      clearTimeout(timer);
+      offline.set(true);
+    }
+    ++batchReadbackEpoch;
+    clearBatchReadback();
+  }
   const problem=signal(""), note=signal(""), selected=signal("");
   // Keep only the sample boundaries and scale, never a grant to seek/export.
   // This belongs to the editor session, not a mounted Arrangement or a file.
@@ -164,7 +202,7 @@ export function session() {
   };
   const duration=()=>report()?.duration ?? 240*(project()?.bars || 0)/(project()?.bpm || 96);
   const running=()=>state()?.job.state==="running";
-  const locked=()=>pending() || running() || offline() || !state();
+  const locked=()=>pending() || running() || offline() || batchReadbackBlocked() || !state();
   const history=mixHistory(), zoom=waveZoom();
   const canUndo=()=>!locked() && !starting() && history.has("undo");
   const canRedo=()=>!locked() && !starting() && history.has("redo");
@@ -372,6 +410,35 @@ export function session() {
       (next.job.kind==="export-range"?"Không xuất được đoạn WAV. Hãy thử lại.":
        next.job.kind==="measure"?"Không đo được bản xuất. Hãy thử lại.":"Không dựng được âm thanh.")));
   }
+  function inspectBatchReadback(next:State) {
+    const waiting=awaitingBatch;
+    if(!waiting) return true;
+    // This authenticated loopback bridge stays bound to one opened Store.
+    // Reject stale/foreign snapshots before treating them as the current project.
+    const last=state();
+    if(!batchSnapshot(next) || next.revision<Math.max(waiting.revision,last?.revision??0) ||
+       (last && next.revision===last.revision && JSON.stringify(next.project)!==JSON.stringify(last.project)) ||
+       next.project.name!==waiting.name || new Set(next.project.tracks.map(t=>t.id)).size!==next.project.tracks.length) {
+      batchReadbackBlocked.set(true);
+      batchPresent.set(false);
+      problem.set(uncertainBatch);
+      return false;
+    }
+    batchReadbackBlocked.set(false);
+    const now=next.project.tracks;
+    // Removing original channels does not invalidate this same-Store state,
+    // but does invalidate our conservative evidence for tying it to the batch.
+    const present=next.revision>waiting.revision &&
+      waiting.anchors.every(a=>now.some(t=>sameChannel(a,t))) &&
+      waiting.names.every(n=>next.inputs.includes(n) && now.filter(t=>t.instrument==="wav" &&
+        t.file==="Inputs/"+n && !!t.id && !waiting.anchors.some(a=>a.id===t.id)).length===1);
+    batchPresent.set(present);
+    // This proves membership now, not which client added the channels.
+    if(present) {
+      if(problem()===uncertainBatch) problem.set("");
+    } else problem.set(uncertainBatch);
+    return true;
+  }
   function schedule() {
     clearTimeout(timer);
     if(disposed || !state() || offline()) return;
@@ -383,7 +450,7 @@ export function session() {
     const ticket=++serial, awaitingRange=rangeBusy();
     try {
       const next=await request("state");
-      if(ticket!==serial || disposed) return;
+      if(ticket!==serial || disposed || !inspectBatchReadback(next)) return;
       if(running() || next.revision!==state()?.revision || next.previewUrl!==preview() ||
          next.job.state!==state()?.job.state || next.job.kind!==state()?.job.kind ||
          next.exportPath!==state()?.exportPath || next.exportId!==state()?.exportId ||
@@ -400,7 +467,9 @@ export function session() {
          JSON.stringify(next.inputs)!==JSON.stringify(state()?.inputs)) apply(next);
     } catch(e) {
       if(ticket!==serial || disposed) return;
-      stop(); zoom.follow(null,0); offline.set(true); problem.set(awaitingRange?uncertainRange:errorText(e));
+      stop(); zoom.follow(null,0); offline.set(true);
+      if(awaitingBatch) batchPresent.set(false);
+      problem.set(awaitingRange?uncertainRange:awaitingBatch?uncertainBatch:errorText(e));
     } finally { if(ticket===serial) schedule(); }
   }
   async function run(path:string, params:object={}, command?:MixCommand) {
@@ -411,13 +480,16 @@ export function session() {
     const revision=state()?.revision;
     const exportId=path==="measure"?measureId():null;
     if(path==="measure" && !exportId) return false;
+    const batchReadbackTicket=batchReadbackEpoch;
+    const submittedBatch=path==="import-batch"?batchReadback(state(),(params as {names?:unknown}).names):null;
+    if(path!=="state") clearBatchReadback();
     ++serial;
     clearTimeout(timer);
     pending.set(true); problem.set(""); note.set(""); batchSourceChanged.set(false); batchInvalidWav.set(null);
     try {
       const payload=slice??(exportId?{exportId}:command?{trackId:command.trackId,changes:command.changes}:params);
       const next=await request(path,path==="state"?undefined:{revision,...payload});
-      if(disposed) return false;
+      if(disposed || path==="state" && !inspectBatchReadback(next)) return false;
       if(slice && (next.job.kind!=="export-range" || !["running","done","error"].includes(next.job.state) ||
          !Array.isArray(next.project.tracks) || !Array.isArray(next.inputs) ||
          (next.job.state!=="error" && (!samePreview(next) || next.revision!==revision))))
@@ -459,14 +531,22 @@ export function session() {
         batchInvalidWav.set(e.filename);
         return false;
       } else if(path==="import-batch" && !(e instanceof BatchValidation)) {
-        problem.set("Chưa xác nhận được kết quả nhập. Nhấn Làm mới để kiểm tra.");
+        if(!(e instanceof BatchResponseFailure) && batchReadbackTicket===batchReadbackEpoch) awaitingBatch=submittedBatch;
+        problem.set(uncertainBatch);
         return false;
       } else if(slice && !(e instanceof RangeRejected)) {
         // A lost or malformed acknowledgement cannot prove that no file
         // was written. Do not replay the POST or start another request.
         problem.set(uncertainRange);
         return false;
-      } else if(path==="state") { stop(); zoom.follow(null,0); offline.set(true); }
+      } else if(path==="state") {
+        stop(); zoom.follow(null,0); offline.set(true);
+        if(awaitingBatch) {
+          batchPresent.set(false);
+          problem.set(uncertainBatch);
+          return false;
+        }
+      }
       problem.set(errorText(e));
       return false;
     } finally {
@@ -521,6 +601,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,batchSourceChanged,batchInvalidWav,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

@@ -279,3 +279,7 @@
 ## 15/12/2026 · 0.1.55, giữ lỗi tệp WAV trong nhóm nhập
 - Với phản hồi 400 được cầu nối nhận dạng là lỗi đọc tệp đã chọn, báo tên tệp và cách bỏ chọn hoặc xuất lại WAV PCM. Bỏ tệp lỗi, hủy hoặc rời màn hình không mang theo cảnh báo này. Không thay cách hiển thị thông báo giao dịch chưa xác nhận, xung đột hay lỗi chung.
 - Kiểm NSH Web/Linux: nhóm ba tệp có một WAV bị cắt ngắn không ghi kênh. Bỏ tệp lỗi và nhập hai tệp trong một lần lưu. Bản xuất 96.000 khung stereo PCM24/48 kHz khớp bản nghe thử; nguồn, lịch sử và bản nghe cũ giữ đúng vòng đời. Mục Công việc tóm tắt phần đã kiểm và những việc còn chờ Mac.
+
+## 15/12/2026 · 0.1.56, đọc lại tình trạng sau khi mất phản hồi nhập nhóm
+- Khi chưa biết kết quả, giữ cảnh báo. Bỏ đối chiếu bằng Hủy không gửi thêm lệnh; nếu dữ liệu khác dự án đã chặn thao tác, cần làm mới trước khi ghi tiếp. Xóa hết kênh cũ không khóa một dự án còn đọc được. Chỉ đổi sang “Các tệp đã có trong dự án” nếu đọc được trạng thái cùng dự án và đối chiếu được đủ nguồn WAV cùng các kênh riêng. Nút Về Dòng thời gian không ghi dự án; thông báo không khẳng định giao dịch trước đã thành công.
+- Kiểm NSH Web/Linux và cầu nối thật: mất phản hồi trước/sau khi ghi, chưa đủ kênh và nguồn biến mất. Không tự gửi lại hay dựng. Giữ kiểm tra lỗi WAV 400, cảnh báo lỗi lưu/mạng, Hoàn tác và vòng đời bản nghe thử; chưa kiểm macOS native.
