@@ -11,9 +11,9 @@ test("NSH → local API → mixer → preview transport and master export",async
   expect(app.shows("id:arrangement")).toBe(true);
   expect(app.shows("id:region-piano")).toBe(true);
   expect(app.texts()).toContain("Chưa có bản nghe thử cho r0");
-  await app.drag("label:Âm lượng Guitar",{x:-30});
+  await app.drag("label:Âm lượng kênh 1 · Guitar",{x:-30});
   await app.waitFor("Chưa có bản nghe thử cho r1");
-  expect(Number(app.accessibility("label:Âm lượng Guitar")!.value)).toBeLessThan(-4);
+  expect(Number(app.accessibility("label:Âm lượng kênh 1 · Guitar")!.value)).toBeLessThan(-4);
   await app.press("id:select-piano");
   await app.drag("label:Trái / phải",{x:-38});
   await app.waitFor("Chưa có bản nghe thử cho r2");

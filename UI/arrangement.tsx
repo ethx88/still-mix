@@ -1,6 +1,6 @@
 import { Canvas, Scroll, Text, View, cleanup, computed, fontScale, pixelRatio, signal, type ViewRef, type KeyEvent, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
 import { Button } from "nsh/base";
-import { Action, Fader, Mark, accent, db, edge, faint, focus, green, ink, label,
+import { Action, Fader, Mark, accent, channelLabel, db, edge, faint, focus, green, ink, label,
   mono, panText, revealOnEntry, row, soft, time, tint } from "./controls";
 import { arrangeSeek, barFrame, clipSpan, score } from "./arrangement-geometry";
 import { axis, timeView, type TimeView } from "./arrangement-view";
@@ -198,7 +198,7 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
       <View style={{position:"absolute",left:0,top:0,bottom:0,width:3,backgroundColor:selected()?color():"transparent"}}/>
       <View style={{...row,gap:5}}>
         <View testID={"select-"+t().id} ref={r=>{refs.name=r;}}
-          role="button" accessibilityState={{selected:selected()}} accessibilityLabel={"Chỉnh "+t().name}
+          role="button" accessibilityState={{selected:selected()}} accessibilityLabel={channelLabel(p.index,t().name,"Chỉnh")}
           accessibilityHint="Dùng mũi tên lên hoặc xuống để chọn kênh liền kề."
           captureKeys={["up","down"]} onKeyDown={e=>step(e,"name")}
           onPress={()=>choose("name")} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#36373d"}}
@@ -207,13 +207,13 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
           <Mark name={t().instrument} color={color()} size={18}/>
           <Text style={{flex:1,fontSize:14,fontWeight:640,color:selected()?color():ink,numberOfLines:1}}>{t().name}</Text>
         </View>
-        <Action id={"mute-"+t().id} title="M" hint={"Tắt tiếng kênh "+(p.index+1)+" · "+t().name} selected={t().mute}
+        <Action id={"mute-"+t().id} title="M" hint={channelLabel(p.index,t().name,"Tắt tiếng")} selected={t().mute}
           color="#ff947b" disabled={m.locked()} run={()=>{void m.mix(t().id,{mute:!t().mute});}}/>
-        <Action id={"solo-"+t().id} title="S" hint={"Solo kênh "+(p.index+1)+" · "+t().name} selected={t().solo}
+        <Action id={"solo-"+t().id} title="S" hint={channelLabel(p.index,t().name,"Solo")} selected={t().solo}
           color="#ffcd70" disabled={m.locked()} run={()=>{void m.mix(t().id,{solo:!t().solo});}}/>
       </View>
       <View style={{...row,height:24}}>
-        <Fader keepKeyFocus id={"gain-"+t().id} scope={t().id+":"+(m.current()?.id??"")} revision={m.state()?.revision} title={"Âm lượng "+t().name} compact min={-60} max={12} step={.5}
+        <Fader keepKeyFocus id={"gain-"+t().id} scope={t().id+":"+(m.current()?.id??"")} revision={m.state()?.revision} title={channelLabel(p.index,t().name,"Âm lượng")} compact min={-60} max={12} step={.5}
           value={t().gainDb} color={active()?color():faint} format={n=>db(n)+" dB"}
           disabled={m.locked()} commit={gainDb=>m.mix(t().id,{gainDb})}/>
       </View>

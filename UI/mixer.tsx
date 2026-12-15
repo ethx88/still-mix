@@ -1,6 +1,6 @@
 import { Canvas, Scroll, Text, View, cleanup, computed, signal, type ViewRef } from "nsh";
 import { Button, Input } from "nsh/base";
-import { Action, Capsule, Fader, Mark, accent, card, db, edge, faint, focus, green,
+import { Action, Capsule, Fader, Mark, accent, card, channelLabel, db, edge, faint, focus, green,
   ink, label, mono, number, panText, percent, revealOnEntry, row, soft, time, tint } from "./controls";
 import type { Session, Track } from "./session";
 
@@ -358,7 +358,7 @@ function Strip(p:{index:number;reveal:ReturnType<typeof revealOnEntry>;m:Session
   const peak=()=>m.report()?.tracks.find(x=>x.id===id())?.peakDb;
   return <View ref={r=>p.reveal(id(),r)} testID={"row-"+id()} style={{...row,height:77,gap:10,paddingHorizontal:13,borderBottomWidth:1,
     borderColor:edge,backgroundColor:picked()?"#242429":"#17171b"}}>
-    <Button ref={r=>{nameButton=r;}} testID={"select-"+id()} accessibilityLabel={"Chỉnh "+t().name} selected={picked()}
+    <Button ref={r=>{nameButton=r;}} testID={"select-"+id()} accessibilityLabel={channelLabel(p.index,t().name,"Chỉnh")} selected={picked()}
       onPress={()=>{p.choose(id()); nameButton?.focus();}} focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#303038"}}
       style={{...row,width:143,gap:10,paddingVertical:4,borderRadius:9}}>
       <Capsule title={t().instrument} color={color()}/>
@@ -370,11 +370,11 @@ function Strip(p:{index:number;reveal:ReturnType<typeof revealOnEntry>;m:Session
         </Text>
       </View>
     </Button>
-    <Action id={"mute-"+id()} title="M" hint={"Tắt tiếng kênh "+(p.index+1)+" · "+t().name} selected={t().mute} disabled={m.locked()}
+    <Action id={"mute-"+id()} title="M" hint={channelLabel(p.index,t().name,"Tắt tiếng")} selected={t().mute} disabled={m.locked()}
       color="#ff947b" run={()=>{void m.mix(id(),{mute:!t().mute});}}/>
-    <Action id={"solo-"+id()} title="S" hint={"Solo kênh "+(p.index+1)+" · "+t().name} selected={t().solo} disabled={m.locked()}
+    <Action id={"solo-"+id()} title="S" hint={channelLabel(p.index,t().name,"Solo")} selected={t().solo} disabled={m.locked()}
       color="#ffcd70" run={()=>{void m.mix(id(),{solo:!t().solo});}}/>
-    <Fader compact keepKeyFocus id={"gain-"+id()} scope={id()+":"+(m.current()?.id??"")} revision={m.state()?.revision} title={"Âm lượng "+t().name} min={-60} max={12} step={.5} value={t().gainDb}
+    <Fader compact keepKeyFocus id={"gain-"+id()} scope={id()+":"+(m.current()?.id??"")} revision={m.state()?.revision} title={channelLabel(p.index,t().name,"Âm lượng")} min={-60} max={12} step={.5} value={t().gainDb}
       color={active()?color():faint} format={v=>db(v)+" dB"} disabled={m.locked()}
       commit={gainDb=>m.mix(id(),{gainDb})}/>
     <Text accessibilityLabel={"Đỉnh mẫu "+t().name+" sau EQ và pan, trước hiệu ứng vang: "+db(peak())+" dBFS"}
@@ -390,7 +390,7 @@ export function InspectorHeading(p:{m:Session}) {
     const t=m.current();
     if(!t) return "";
     const index=m.tracks().findIndex(row=>row.id===t.id);
-    return "Kênh "+(index+1)+" · "+t.name;
+    return channelLabel(index,t.name);
   });
   const instrument=()=>m.current()?.instrument??"wav";
   return <View style={{...row,height:36,gap:8,paddingHorizontal:15,borderBottomWidth:1,borderColor:edge}}>

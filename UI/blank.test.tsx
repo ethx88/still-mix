@@ -20,7 +20,7 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
   await app.press("id:sources-mix");
   await app.waitFor("Chưa có bản nghe thử cho r1");
   expect(app.shows("Kênh âm thanh · 1")).toBe(true);
-  expect(app.shows("label:Âm lượng Stem")).toBe(true);
+  expect(app.shows("label:Âm lượng kênh 1 · Stem")).toBe(true);
   expect(app.enabled("id:preview")).toBe(true);
   expect(app.enabled("id:export")).toBe(true);
   await app.press("id:start-later");
@@ -99,7 +99,7 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
   expect(app.enabled("id:undo")).toBe(false);
   expect(app.enabled("id:redo")).toBe(false);
   expect(app.shows("Kênh âm thanh · 2")).toBe(true);
-  expect(app.layout("label:Âm lượng Stem")!.y).toBeLessThan(app.layout("label:Âm lượng Second")!.y);
+  expect(app.layout("label:Âm lượng kênh 1 · Stem")!.y).toBeLessThan(app.layout("label:Âm lượng kênh 2 · Second")!.y);
 
   // The 200 ms fixture cannot supply a 500 ms endpoint. The service must
   // reject it without advancing r8, and the editor must retain both fields.
