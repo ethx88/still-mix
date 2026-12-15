@@ -1,4 +1,4 @@
-# Stillmix 0.1.59 · bản thử NSH
+# Stillmix 0.1.60 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -75,7 +75,7 @@ Sau **Dựng thử**, bấm **Đọc dạng sóng nguồn** cho từng clip WAV 
 
 Chọn một clip WAV đang hoạt động và bấm **Đọc dạng sóng nguồn** ở bảng bên phải. App đọc các đỉnh PCM thật của phần đang đặt trong bản phối, trước đổi tần số và các hiệu ứng. Đây không phải mức âm lượng sau mix. Không cần dựng thử để xem dạng sóng; nếu chưa dựng thì vùng này chỉ hiển thị và vạch bắt đầu vẫn là điểm kéo. Chỉ đọc một clip chọn, phần có mẫu tối đa 40 giây. Chọn hoặc tua tự nó không quét âm thanh, không đổi tệp nguồn hay bản phối.
 
-Sau khi dựng thử hoặc xuất, clip WAV được chọn có thể hiện đường **Fade clip · trước EQ/vang**. Đường này là mức nhân âm lượng thực được áp dụng khi dựng. Dạng sóng nguồn vẫn là PCM gốc. Chỉnh fade trong bảng bên, không dùng đường hiển thị làm tay nắm.
+Sau khi dựng thử hoặc xuất, clip WAV được chọn có thể hiện đường **Fade clip · trước EQ/vang**. Đường này là mức nhân âm lượng thực được áp dụng khi dựng. Dạng sóng nguồn vẫn là PCM gốc. Chỉnh fade trong bảng bên, không dùng đường hiển thị làm tay nắm. Trên Web, nhấn mũi tên trên **Fade vào** hoặc **Fade ra** và đợi lưu xong để nhấn tiếp; Tab vẫn đưa tiêu điểm sang điều khiển khác.
 
 ## Phóng dòng thời gian
 
