@@ -275,3 +275,7 @@
 ## 15/12/2026 · 0.1.54, giữ tiêu điểm fader qua bước phím trên Web
 - NSH Web không bỏ tiêu điểm ở thanh gain/pan đang lưu thay đổi do chính phím của nó. Thanh đó báo “Đang lưu” và vẫn từ chối các thao tác trong lúc chờ; các khóa khác vẫn vô hiệu điều khiển như cũ. Không xếp hàng phím, không tự trả tiêu điểm và không tự dựng thử.
 - Kiểm NSH Web/Linux và cầu nối thật với hai kênh WAV cùng tên: ba lần nhấn cách nhau một lần lưu, Tab và đổi kênh khi phản hồi đang chờ, thử kéo trong khóa. Giữ kiểm thử thao tác cũ bị hủy và không sửa bộ trộn. Chưa kiểm macOS native hoặc VoiceOver.
+
+## 15/12/2026 · 0.1.55, giữ lỗi tệp WAV trong nhóm nhập
+- Với phản hồi 400 được cầu nối nhận dạng là lỗi đọc tệp đã chọn, báo tên tệp và cách bỏ chọn hoặc xuất lại WAV PCM. Bỏ tệp lỗi, hủy hoặc rời màn hình không mang theo cảnh báo này. Không thay cách hiển thị thông báo giao dịch chưa xác nhận, xung đột hay lỗi chung.
+- Kiểm NSH Web/Linux: nhóm ba tệp có một WAV bị cắt ngắn không ghi kênh. Bỏ tệp lỗi và nhập hai tệp trong một lần lưu. Bản xuất 96.000 khung stereo PCM24/48 kHz khớp bản nghe thử; nguồn, lịch sử và bản nghe cũ giữ đúng vòng đời. Mục Công việc tóm tắt phần đã kiểm và những việc còn chờ Mac.

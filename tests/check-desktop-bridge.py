@@ -475,6 +475,13 @@ class BridgeWorkflow(unittest.TestCase):
                     with self.subTest(names=names),self.assertRaises(HTTPError) as rejected:
                         batch(names)
                     self.assertEqual(rejected.exception.code,400)
+                    with rejected.exception as error:
+                        detail=json.load(error)
+                    if names[-1]=="Broken.wav":
+                        self.assertEqual(detail.get("code"),"invalid-import-wav")
+                        self.assertEqual(detail.get("filename"),"Broken.wav")
+                    else:
+                        self.assertEqual(set(detail),{"error"})
                     unchanged=self.json_request("/api/state")
                     self.assertEqual((unchanged["revision"], unchanged["project"], unchanged["previewUrl"]),
                         (rev,before["project"],before["previewUrl"]))

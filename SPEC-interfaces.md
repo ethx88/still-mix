@@ -33,6 +33,8 @@ Tất cả endpoint `/api/` cần header `X-Stillmix` đúng token; POST cần `
 | `POST /api/preview`, `POST /api/export` | `{"revision":4}` |
 | `POST /api/measure` | `{"revision":4,"exportId":"<mã của lần xuất hiện tại>"}` |
 
+Nếu một WAV đã chọn không qua kiểm tra định dạng trước khi ghi, nhánh nhập nhóm trả 400 với {"error":"…","code":"invalid-import-wav","filename":"Take 1.wav"}. Tên là basename trực tiếp trong Inputs; giao diện đối chiếu với nhóm đã gửi, chỉ hiện gợi ý trong màn nhập và không hiển thị nội dung lỗi thô. Chưa có kênh nào được thêm. Các phản hồi khác và nhập một tệp giữ nguyên.
+
 `masterComp` bật hoặc tắt bộ nén động cho toàn bộ bản phối stereo. Cả `POST /api/mix` và `set_mix` của MCP (khi có `--allow-edits`) chỉ nhận `true` hoặc `false` với `trackId: "master"`, không nhận số 0/1 hay chuỗi. Thiếu trường này nghĩa là tắt; khi tắt không lưu trường. Đặt lại giá trị hiện tại với đúng `revision` không ghi dự án, tăng phiên bản hay làm mất bản nghe thử. Bật hoặc tắt thực sự làm hết hiệu lực bản nghe thử trước đó.
 
 Nhập nhiều dùng đúng một lần lưu và một revision mới. Tệp lỗi, bị thay đổi giữa lúc kiểm tra, lựa chọn trùng/đã liên kết hoặc vượt 16 kênh thì không có track nào được thêm; bản nghe thử còn hợp lệ được giữ. Không nhận đường dẫn ngoài `Inputs/`, không chép hoặc sửa WAV. Chỉ lệnh trong giao diện, không mở quyền nhập qua MCP.

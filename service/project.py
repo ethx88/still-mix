@@ -25,6 +25,14 @@ class Conflict(ValueError):
     """A different client has changed the project or holds the render slot."""
 
 
+class ImportWavRejected(ValueError):
+    """A selected WAV failed validation before publishing any project edits."""
+
+    def __init__(self, filename, detail):
+        super().__init__(f"{filename}: {detail}")
+        self.filename = filename
+
+
 # Used by the service validator AND the MCP tool schemas.
 TRIM_FRAMES = {"trimInFrame": (0, MAX_TRIM_FRAME), "trimOutFrame": (0, MAX_TRIM_FRAME)}
 WAV_FRAMES = {"startFrame": (0, MAX_START_FRAME), "fadeInFrames": (0, MAX_FADE_FRAMES),
@@ -361,7 +369,7 @@ class Store:
             except OSError as exc:
                 raise ValueError(f"Không đọc được tệp {name}.") from exc
             except ValueError as exc:
-                raise ValueError(f"{name}: {exc}") from exc
+                raise ImportWavRejected(name, str(exc)) from exc
             expected.append((name, *identity(info)))
             staged.append({
                 "id": "stem-" + secrets.token_hex(6), "name": name[:-4].strip()[:36],

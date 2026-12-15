@@ -123,6 +123,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const full=()=>chosen().length>=slots();
   const over=()=>chosen().length>slots();
   const canSubmit=()=>multi() && chosen().length>0 && !over() && !m.locked();
+  const invalidWav=()=>multi() && chosen().includes(m.batchInvalidWav()??"") ? m.batchInvalidWav() : null;
   const batchNotice=()=>{
     const lost=missing();
     if(!lost || !m.batchSourceChanged() || m.locked() || over()) return "";
@@ -137,15 +138,22 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   effect(()=>{
     const files=available(), current=chosen();
     const next=current.filter(name=>files.includes(name));
-    if(next.length!==current.length) chosen.set(next);
+    if(next.length!==current.length) {
+      chosen.set(next);
+      if(!next.includes(m.batchInvalidWav()??"")) m.batchInvalidWav.set(null);
+    }
   });
   function toggle(name:string) {
     if(!multi() || m.pending() || !available().includes(name)) return;
     missing.set(null);
-    if(numberOf(name)) chosen.set(chosen().filter(item=>item!==name));
+    if(numberOf(name)) {
+      chosen.set(chosen().filter(item=>item!==name));
+      if(m.batchInvalidWav()===name) m.batchInvalidWav.set(null);
+    }
     else if(!full()) chosen.set([...chosen(),name]);
   }
   function close() {
+    m.batchInvalidWav.set(null);
     missing.set(null);
     chosen.set([]);
     multi.set(false);
@@ -192,7 +200,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
           <Action title="Bàn mix" id="sources-mix" icon="mix" run={p.back}/>
         </If>
         <Action id="batch-start" title="Chọn nhiều" disabled={m.locked() || !slots() || !available().length}
-          run={()=>multi.set(true)}/>
+          run={()=>{m.batchInvalidWav.set(null);multi.set(true);}}/>
       </If>
       <Action title="Làm mới" id="scan" icon="refresh" disabled={m.pending()} run={()=>{void m.run("state");}}/>
       <If when={multi()}>
@@ -205,6 +213,11 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
       <Text testID="batch-hint" accessibilityLiveRegion="polite" style={{color:over() || batchNotice()?accent:soft,fontSize:13}}>{over()?
         "Số chỗ trống đã thay đổi. Bỏ bớt "+(chosen().length-slots())+" tệp để tiếp tục.":
         batchNotice() || "Các kênh sẽ được thêm theo thứ tự chọn. Nhấn lại tệp đã chọn để bỏ chọn."}</Text>
+      <If when={!!invalidWav()}>
+        <Text testID="batch-invalid-wav" accessibilityLiveRegion="polite" style={{color:"#ffab9d",fontSize:13}}>
+          {invalidWav()+": Không đọc được WAV. Bỏ chọn tệp này hoặc xuất lại dưới dạng WAV PCM."}
+        </Text>
+      </If>
     </If>
     <Scroll testID="sources-list" style={{flex:1}} contentStyle={{gap:10,paddingBottom:24}}>
       <If when={!multi() && unlisted().length>0}>
