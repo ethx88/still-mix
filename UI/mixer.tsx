@@ -1,6 +1,6 @@
 import { Canvas, Scroll, Text, View, cleanup, computed, signal, type ViewRef } from "nsh";
 import { Button, Input } from "nsh/base";
-import { Action, Capsule, Fader, Mark, accent, card, channelLabel, db, edge, faint, focus, green,
+import { Action, Capsule, Fader, Mark, TrackToggle, accent, card, channelLabel, db, edge, faint, focus, green,
   ink, label, mono, number, panText, percent, revealOnEntry, row, soft, time, tint } from "./controls";
 import type { Session, Track } from "./session";
 
@@ -373,10 +373,12 @@ function Strip(p:{index:number;reveal:ReturnType<typeof revealOnEntry>;m:Session
         </Text>
       </View>
     </Button>
-    <Action id={"mute-"+id()} title="M" hint={channelLabel(p.index,t().name,"Tắt tiếng")} selected={t().mute} disabled={m.locked()}
-      color="#ff947b" run={()=>{void m.mix(id(),{mute:!t().mute});}}/>
-    <Action id={"solo-"+id()} title="S" hint={channelLabel(p.index,t().name,"Solo")} selected={t().solo} disabled={m.locked()}
-      color="#ffcd70" run={()=>{void m.mix(id(),{solo:!t().solo});}}/>
+    <TrackToggle id={"mute-"+id()} title="M" hint={channelLabel(p.index,t().name,"Tắt tiếng")} selected={t().mute}
+      locked={m.locked()} scope={id()+":"+(m.current()?.id??"")} revision={m.state()?.revision}
+      color="#ff947b" commit={()=>m.mix(id(),{mute:!t().mute})}/>
+    <TrackToggle id={"solo-"+id()} title="S" hint={channelLabel(p.index,t().name,"Solo")} selected={t().solo}
+      locked={m.locked()} scope={id()+":"+(m.current()?.id??"")} revision={m.state()?.revision}
+      color="#ffcd70" commit={()=>m.mix(id(),{solo:!t().solo})}/>
     <Fader compact keepKeyFocus id={"gain-"+id()} scope={id()+":"+(m.current()?.id??"")} revision={m.state()?.revision} title={channelLabel(p.index,t().name,"Âm lượng")} min={-60} max={12} step={.5} value={t().gainDb}
       color={active()?color():faint} format={v=>db(v)+" dB"} disabled={m.locked()}
       commit={gainDb=>m.mix(id(),{gainDb})}/>

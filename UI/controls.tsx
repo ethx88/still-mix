@@ -1,4 +1,4 @@
-import { Canvas, Text, View, cleanup, effect, platform, signal, type ViewRef } from "nsh";
+import { Canvas, Text, View, cleanup, effect, platform, signal, type KeyEvent, type ViewRef } from "nsh";
 import { Button, Slider } from "nsh/base";
 
 export const ink="#f4f4f5", soft="#a8a8b3", faint="#868692", edge="#303037";
@@ -101,6 +101,62 @@ export function Action(p:{id:string; title:string; run:()=>void; icon?:string; p
     <If when={!!p.icon}><Mark name={p.icon!} color={color()} size={16}/></If>
     <If when={!p.hiddenLabel}><Text style={{fontSize:13,fontWeight:620,color:color(),numberOfLines:1}}>{p.title}</Text></If>
   </Button>;
+}
+
+// Only the channel switches need to retain their own Web keyboard stop.
+export function TrackToggle(p:{id:string; title:string; hint:string; selected:boolean; color:string;
+  locked:boolean; scope:string; revision:number|undefined; commit:()=>Promise<boolean>}) {
+  if(platform.name!=="web") return <Action id={p.id} title={p.title} hint={p.hint} selected={p.selected}
+    color={p.color} disabled={p.locked} run={()=>{void p.commit();}}/>;
+  type Epoch={scope:string;revision:number|undefined};
+  const saving=signal<Epoch|null>(null);
+  // NSH removes disabled views from Web focus. Keep just the current keyboard
+  // writer busy (not disabled); the handlers still respect the same write lock.
+  const retain=()=>p.locked && saving()?.scope===p.scope;
+  let space:Epoch|undefined, disposed=false;
+  const epoch=()=>({scope:p.scope,revision:p.revision});
+  const keyOK=(e:KeyEvent)=>e.defaultPrevented && !e.cancelled && !e.repeat &&
+    !e.modifiers.alt && !e.modifiers.control && !e.modifiers.platform && !e.modifiers.altGraph;
+  function commit(keyboard:boolean) {
+    if(disposed || p.locked || saving() || p.revision===undefined) return;
+    const own=epoch();
+    if(keyboard) saving.set(own);
+    const finish=()=>{if(!disposed && saving()===own) saving.set(null);};
+    void p.commit().then(finish,finish);
+  }
+  function leave() {
+    space=undefined;
+    saving.set(null);
+  }
+  effect(()=>{
+    const scope=p.scope, rev=p.revision, locked=p.locked;
+    if(space && (locked || scope!==space.scope || rev!==space.revision)) space=undefined;
+    if(saving() && saving()?.scope!==scope) saving.set(null);
+  });
+  cleanup(()=>{disposed=true;space=undefined;});
+  return <View testID={p.id} role="button" accessibilityLabel={p.hint}
+    accessibilityState={{pressed:p.selected,busy:retain()}}
+    disabled={p.locked && !retain()} focusable={!p.locked || retain()}
+    captureKeys={["enter","space","shift+enter","shift+space"]}
+    onKeyDown={e=>{
+      if(e.key==="Tab") {space=undefined;return;}
+      if(!keyOK(e) || p.locked || saving()) return;
+      if(e.key==="Enter") {space=undefined;commit(true);}
+      else if(e.key===" ") space=epoch();
+    }}
+    onKeyUp={e=>{
+      if(e.key!==" ") return;
+      const held=space;
+      space=undefined;
+      if(held && keyOK(e) && held.scope===p.scope && held.revision===p.revision) commit(true);
+    }}
+    onBlur={leave}
+    onPress={()=>{space=undefined;commit(false);}}
+    focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#404047"}} activeStyle={{opacity:.74}}
+    disabledStyle={{opacity:.44}} style={{...row,justifyContent:"center",height:32,borderRadius:5,paddingHorizontal:10,
+      backgroundColor:p.selected?"#40362f":"#2b2b31",...(retain()?{opacity:.55}:{})}}>
+    <Text style={{fontSize:13,fontWeight:620,color:p.selected?p.color:ink}}>{p.title}</Text>
+  </View>;
 }
 
 export function Fader(p:{id:string; title:string; value:number; min:number; max:number; step:number;
