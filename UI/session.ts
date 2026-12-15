@@ -244,6 +244,10 @@ export function session() {
   const canRedo=()=>!locked() && !starting() && history.has("redo");
   const canRender=()=>!locked() && tracks().length>0;
   const canExport=()=>canRender() && fullExportReadback()!=="checking";
+  // A cached master path is not a current receipt while the bridge is
+  // unavailable or checking whether an unacknowledged export replaced it.
+  const exportUnverified=()=>offline() || fullExportReadback()==="checking";
+  const exportPath=()=>!exportUnverified()?state()?.exportPath:null;
   const preview=()=>empty()?null:state()?.previewUrl;
   // A successful export owns a fresh opaque ID. A path alone (including a
   // legacy bridge's path) must never authorize, or be submitted for, a scan.
@@ -333,7 +337,7 @@ export function session() {
       issued=undefined;
     } else issued={...issued,path:result.path};
   }
-  const measureId=()=>!offline() && state()?.measurementAvailable===true?currentExportId():null;
+  const measureId=()=>!exportUnverified() && state()?.measurementAvailable===true?currentExportId():null;
   const measuring=()=>running() && state()?.job.kind==="measure";
   // A preview or an export can own the current report, independently of
   // FFmpeg. Legacy exports have a path but no ID field at all.
@@ -689,7 +693,7 @@ export function session() {
     if(command) void run("mix",{},command);
   }
   async function copyPath() {
-    const path=state()?.exportPath;
+    const path=exportPath();
     if (!path) return;
     try {
       const outcome=await Clipboard.writeText(path);
@@ -700,7 +704,7 @@ export function session() {
   }
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
-  return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
+  return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,exportUnverified,exportPath,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
     running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

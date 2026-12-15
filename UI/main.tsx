@@ -379,9 +379,13 @@ function Output(p:{m:Session}) {
         <BarExport m={m}/>
       </If>
       <Text style={{fontSize:14,color:soft}}>PCM stereo · 48 kHz · 24-bit · Tạo tệp mới trong Exports/</Text>
-      <If when={!!m.state()?.exportPath} else={
-        <Text style={{color:soft,fontSize:14}}>{m.rangeResult()?"Chưa xuất WAV toàn bài.":"Chưa có bản xuất khả dụng cho phiên bản này."}</Text>}>
-        <Text testID="export-path" style={{...mono,userSelect:"text"}}>{m.state()?.exportPath||""}</Text>
+      <If when={!!m.exportPath()} else={
+        <Text testID="export-status" accessibilityLiveRegion="polite" style={{color:m.exportUnverified()?accent:soft,fontSize:14}}>
+          {m.offline()?"Chưa xác minh được bản xuất. Nhấn Đồng bộ để kiểm tra.":
+            m.exportUnverified()?"Đang xác minh bản xuất WAV…":
+            m.rangeResult()?"Chưa xuất WAV toàn bài.":"Chưa có bản xuất khả dụng cho phiên bản này."}
+        </Text>}>
+        <Text testID="export-path" style={{...mono,userSelect:"text"}}>{m.exportPath()||""}</Text>
         <View style={{...row,gap:10}}>
           <Action title="Sao chép đường dẫn" id="copy" run={()=>{void m.copyPath();}}/>
           <If when={!!m.measureId()}>
@@ -477,16 +481,18 @@ function App() {
     m.selected.set(id);
     panel.set(true);
   }
-  const status=()=>m.problem() || (m.pending()?"Đang đồng bộ…":m.running()?
+  const status=()=>m.problem() || (m.pending()?"Đang đồng bộ…":
+    m.offline() && m.fullExportReadback()==="uncertain"?"Chưa xác nhận được bản WAV. Nhấn Đồng bộ để kiểm tra.":
+    m.running()?
     (m.rangeBusy()?"Đang xuất đoạn WAV từ bản nghe thử…":m.measuring()?"Đang đo LUFS và true peak của bản xuất…":
       m.state()?.job.kind==="export"?"Đang xuất WAV…":"Đang dựng bản nghe thử…"):
     m.fullExportReadback()==="found"?"Có bản WAV mới trong dự án. Mở Bản xuất để xem.":
     m.fullExportReadback()==="checking"?"Mất phản hồi. Đang kiểm tra bản xuất WAV…":
-    m.fullExportReadback()==="uncertain"?(m.offline()?"Chưa xác nhận được bản WAV. Nhấn Làm mới để kiểm tra.":"Chưa xác nhận được bản WAV. Kiểm tra Bản xuất trước khi thử lại."):
+    m.fullExportReadback()==="uncertain"?"Chưa xác nhận được bản WAV. Kiểm tra Bản xuất trước khi thử lại.":
     m.empty()?"Cần ít nhất một kênh để dựng thử hoặc xuất WAV.":
     m.state()?.job.kind==="export-range" && m.state()?.job.state==="done"?
       (m.rangeResult()?"Đã xuất đoạn · mọi kênh · "+savedRange(m):"Chưa xác minh được tệp WAV của đoạn này."):
-    m.state()?.exportPath?"Đã xuất WAV · 48 kHz / 24-bit":
+    m.exportPath()?"Đã xuất WAV · 48 kHz / 24-bit":
     m.preview()?"Bản nghe thử khớp với thiết lập đang mở.":"Sau khi chỉnh kênh, nhấn Dựng thử rồi Phát để nghe.");
   return <Window id="main" title="Stillmix" defaultSize={{width:1192,height:776}} minSize={{width:1024,height:660}}>
     <View style={{flex:1,backgroundColor:"#111216"}}>
@@ -575,10 +581,10 @@ function App() {
         <View style={{width:7,height:7,borderRadius:4,backgroundColor:m.problem()?"#ff8172":m.locked()?accent:green}}/>
         <Text testID="status" accessibilityLiveRegion="polite"
           style={{color:m.problem()?"#ffab9d":soft,fontSize:12,flex:1,numberOfLines:2,userSelect:"text"}}>{status()}</Text>
-        <If when={(!!m.state()?.exportPath || !!m.rangeResult()) && page()!=="output"}>
+        <If when={(!!m.exportPath() || !!m.rangeResult()) && page()!=="output"}>
           <Action title="Xem tệp" id="view-output" run={()=>navigate("output")}/>
         </If>
-        <Action title="Đồng bộ" id="refresh" icon="refresh" hiddenLabel={!m.needsPlaybackSync()} disabled={m.pending()} run={()=>{void m.run("state");}}/>
+        <Action title="Đồng bộ" id="refresh" icon="refresh" hiddenLabel={!m.needsPlaybackSync() && !m.offline()} disabled={m.pending()} run={()=>{void m.run("state");}}/>
         <View style={{height:16,width:1,backgroundColor:edge}}/>
         <Each of={projectDocuments}>{x=><Nav id={x().id} title={x().title} minor active={page()===x().id} open={()=>navigate(x().id)}/>}</Each>
       </View>

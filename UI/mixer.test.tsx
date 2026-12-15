@@ -907,16 +907,52 @@ test("full WAV recovery: a changed identity, grid, preview or other job cannot p
 test("full WAV recovery: status outage recovers by a manual read and does not replay",async()=>{
   const {app,done,poll,read,writes}=await fullExportCase();
   await poll({error:"offline"});
-  await app.waitFor("Chưa xác nhận được bản WAV. Nhấn Làm mới để kiểm tra.");
+  await app.waitFor("Chưa xác nhận được bản WAV. Nhấn Đồng bộ để kiểm tra.");
   expect(app.enabled("id:export")).toBe(false);
   await read({body:done});
   await app.waitFor(wavFound);
   expect(writes().length).toBe(1);
 });
+test("full WAV recovery: while disconnected, do not expose the cached master; one verified read restores it",async()=>{
+  const {app,data,oldPath,poll,read,writes}=await fullExportCase();
+  await app.press("id:nav-output");
+  await app.waitFor("Đang xác minh bản xuất WAV…");
+  for(const id of ["export-path","copy","measure"])
+    expect(app.shows("id:"+id)).toBe(false);
+  await poll({error:"offline"});
+  await app.waitFor("Chưa xác minh được bản xuất. Nhấn Đồng bộ để kiểm tra.");
+  for(const id of ["export-path","copy","measure","measure-lufs","measure-truepeak"])
+    expect(app.shows("id:"+id)).toBe(false);
+  await app.press("id:nav-mix");
+  expect(app.shows("id:view-output")).toBe(false);
+  await app.press("id:nav-output");
+  const count=app.requests().length;
+  await read({body:data});
+  await app.waitFor(oldPath);
+  expect(app.enabled("id:copy")).toBe(true);
+  expect(app.shows(wavUnknown)).toBe(true);
+  expect(app.requests().slice(count).map(r=>r.method+" "+new URL(r.url).pathname)).toEqual(["GET /api/state"]);
+  expect(writes().length).toBe(1);
+});
+test("full WAV recovery: do not revive a removed master or measurements after resync",async()=>{
+  const {app,data,poll,read,writes}=await fullExportCase();
+  await app.press("id:nav-output");
+  await poll({error:"offline"});
+  await app.waitFor("Chưa xác minh được bản xuất. Nhấn Đồng bộ để kiểm tra.");
+  const count=app.requests().length;
+  await read({body:{...data,exportPath:null,exportId:null,measurement:null,
+    job:{state:"error",kind:"export",message:"Bản xuất đã thay đổi. Hãy xuất lại trước khi đo."}}});
+  expect(app.enabled("id:export")).toBe(true);
+  expect(app.shows("Bản xuất đã thay đổi. Hãy xuất lại trước khi đo.")).toBe(true);
+  for(const id of ["export-path","copy","measure","measure-lufs","measure-truepeak"])
+    expect(app.shows("id:"+id)).toBe(false);
+  expect(app.requests().slice(count).map(r=>r.method+" "+new URL(r.url).pathname)).toEqual(["GET /api/state"]);
+  expect(writes().length).toBe(1);
+});
 test("full WAV recovery: a stale revision is not evidence and a normal read unlocks",async()=>{
   const {app,data,done,poll,read,writes}=await fullExportCase();
   await poll({body:{...done,revision:6,exportPath:"/mix/Exports/Stillmix-export-r6-222222222222.wav"}});
-  await app.waitFor("Chưa xác nhận được bản WAV. Nhấn Làm mới để kiểm tra.");
+  await app.waitFor("Chưa xác nhận được bản WAV. Nhấn Đồng bộ để kiểm tra.");
   expect(app.enabled("id:export")).toBe(false);
   await read({body:data});
   expect(app.enabled("id:export")).toBe(true);
