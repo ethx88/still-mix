@@ -49,6 +49,12 @@ const uncertainBatch="Chưa xác nhận được kết quả nhập. Nhấn Làm
 class BatchValidation extends Error {}
 // A known HTTP rejection is not a lost acknowledgement.
 class BatchResponseFailure extends Error {}
+class ExportResponseFailure extends Error {}
+type ExportArtifact={id:string;path:string};
+type ExportReadback={
+  revision:number; project:string; previewUrl:string|null; previewId:string|null;
+  previous:ExportArtifact|null; found?:ExportArtifact;
+};
 type BatchReadback={ revision:number; name:string; anchors:{id:string;instrument:string;file?:string}[]; names:string[] };
 class BatchWavRejected extends Error {
   constructor(readonly filename:string) { super(); }
@@ -98,6 +104,23 @@ function batchReadback(before:State|null,names:unknown):BatchReadback|null {
 }
 const sameChannel=(a:Pick<Track,"id"|"instrument"|"file">,b:Pick<Track,"id"|"instrument"|"file">)=>
   a.id===b.id && a.instrument===b.instrument && a.file===b.file;
+function exportArtifact(s:State):ExportArtifact|null|undefined {
+  if(s.exportId===null && s.exportPath===null) return null;
+  const path=s.exportPath, id=s.exportId;
+  if(typeof id!=="string" || !/^[a-f0-9]{32}$/.test(id) || typeof path!=="string" ||
+     !path.startsWith("/") || /[\\\p{C}]/u.test(path) || path.includes(bridgeToken) ||
+     !new RegExp("/Exports/Stillmix-export-r"+s.revision+"-[a-f0-9]{12}\\.wav$").test(path)) return undefined;
+  return {id,path};
+}
+const exportFolder=(path:string)=>path.slice(0,path.lastIndexOf("/"));
+function exportReadback(s:State|null):ExportReadback|null {
+  if(!s || !batchSnapshot(s) || s.rangeExportAvailable!==true ||
+     (s.previewUrl===null ? s.rangePreviewId!==null :
+       typeof s.previewUrl!=="string" || typeof s.rangePreviewId!=="string" || !/^[a-f0-9]{32}$/.test(s.rangePreviewId))) return null;
+  const previous=exportArtifact(s);
+  if(previous===undefined) return null;
+  return {revision:s.revision,project:JSON.stringify(s.project),previewUrl:s.previewUrl,previewId:s.rangePreviewId??null,previous};
+}
 async function request(path:string, body?:object):Promise<State> {
   const response = await fetch(origin+"/api/"+path,{
     method:body ? "POST" : "GET",
@@ -129,6 +152,7 @@ async function request(path:string, body?:object):Promise<State> {
   try { data=await response.json(); }
   catch(e) {
     if(path==="import-batch" && !response.ok) throw new BatchResponseFailure();
+    if(path==="export" && !response.ok) throw new ExportResponseFailure("Không xuất được WAV.");
     throw e;
   }
   // Preserve ordinary local WAV validation hints, never show paths, URLs
@@ -145,7 +169,10 @@ async function request(path:string, body?:object):Promise<State> {
     throw new BatchValidation(detail && !/[\/\\\r\n]/.test(detail.replace("RIFF/WAVE",""))?
       detail:"Không thể thêm nhóm WAV. Kiểm tra lại lựa chọn.");
   }
-  if (!response.ok) throw new Error(data.error || "Không thể lưu thay đổi.");
+  if (!response.ok) {
+    if(path==="export") throw new ExportResponseFailure(data?.error || "Không xuất được WAV.");
+    throw new Error(data.error || "Không thể lưu thay đổi.");
+  }
   if (!data.project || !Number.isInteger(data.revision) || !data.job) throw new Error("Dữ liệu phiên không hợp lệ.");
   if (data.previewUrl && !data.previewUrl.startsWith(origin+"/media/")) throw new Error("Nguồn nghe thử không hợp lệ.");
   return data;
@@ -158,6 +185,12 @@ export function session() {
   const batchSourceChanged=signal(false), batchInvalidWav=signal<string|null>(null);
   const batchPresent=signal(false), batchReadbackBlocked=signal(false);
   let awaitingBatch:BatchReadback|null=null, batchReadbackEpoch=0;
+  const fullExportReadback=signal<"checking"|"uncertain"|"found"|null>(null);
+  let awaitingFullExport:ExportReadback|null=null;
+  function clearFullExportReadback() {
+    awaitingFullExport=null;
+    fullExportReadback.set(null);
+  }
   function clearBatchReadback() {
     awaitingBatch=null;
     batchPresent.set(false);
@@ -207,6 +240,7 @@ export function session() {
   const canUndo=()=>!locked() && !starting() && history.has("undo");
   const canRedo=()=>!locked() && !starting() && history.has("redo");
   const canRender=()=>!locked() && tracks().length>0;
+  const canExport=()=>canRender() && fullExportReadback()!=="checking";
   const preview=()=>empty()?null:state()?.previewUrl;
   // A successful export owns a fresh opaque ID. A path alone (including a
   // legacy bridge's path) must never authorize, or be submitted for, a scan.
@@ -439,18 +473,55 @@ export function session() {
     } else problem.set(uncertainBatch);
     return true;
   }
+  function inspectFullExport(next:State) {
+    const waiting=awaitingFullExport;
+    if(!waiting) return true;
+    const snapshot=exportReadback(next);
+    if(!snapshot || next.revision<(state()?.revision??0)) {
+      // Don't apply a stale or malformed verification response. Release the
+      // observation and use the existing manual refresh after a read failure.
+      awaitingFullExport=null;
+      fullExportReadback.set("uncertain");
+      stop(); zoom.follow(null,0); offline.set(true);
+      return false;
+    }
+    const same=snapshot.revision===waiting.revision && snapshot.project===waiting.project &&
+      snapshot.previewId===waiting.previewId && snapshot.previewUrl===waiting.previewUrl;
+    if(!same) {
+      const hadEvidence=fullExportReadback()==="found";
+      clearFullExportReadback();
+      if(!hadEvidence) fullExportReadback.set("uncertain");
+      return true;
+    }
+    const now=snapshot.previous, old=waiting.previous;
+    if(waiting.found) {
+      if(!now || now.id!==waiting.found.id || now.path!==waiting.found.path) clearFullExportReadback();
+      else fullExportReadback.set("found");
+      return true;
+    }
+    if(next.job.state==="done" && next.job.kind==="export" && next.job.message==="" && now &&
+       (!old || now.id!==old.id && now.path!==old.path && exportFolder(now.path)===exportFolder(old.path))) {
+      waiting.found=now;
+      // This is a newly visible artifact of this mix, not proof of which
+      // operation produced it. Don’t replay a write on missing acknowledgement.
+      fullExportReadback.set("found");
+    } else {
+      fullExportReadback.set(next.job.state==="running" && next.job.kind==="export"?"checking":"uncertain");
+    }
+    return true;
+  }
   function schedule() {
     clearTimeout(timer);
     if(disposed || !state() || offline()) return;
     // Never overlap an edit with a stale poll. Frequent polls only during a render.
-    timer=setTimeout(()=>{ void refreshBackground(); },running()?180:playing()?1200:5500);
+    timer=setTimeout(()=>{ void refreshBackground(); },running() || fullExportReadback()==="checking"?180:playing()?1200:5500);
   }
   async function refreshBackground() {
     if(disposed || pending()) return;
     const ticket=++serial, awaitingRange=rangeBusy();
     try {
       const next=await request("state");
-      if(ticket!==serial || disposed || !inspectBatchReadback(next)) return;
+      if(ticket!==serial || disposed || !inspectBatchReadback(next) || !inspectFullExport(next)) return;
       if(running() || next.revision!==state()?.revision || next.previewUrl!==preview() ||
          next.job.state!==state()?.job.state || next.job.kind!==state()?.job.kind ||
          next.exportPath!==state()?.exportPath || next.exportId!==state()?.exportId ||
@@ -469,12 +540,13 @@ export function session() {
       if(ticket!==serial || disposed) return;
       stop(); zoom.follow(null,0); offline.set(true);
       if(awaitingBatch) batchPresent.set(false);
-      problem.set(awaitingRange?uncertainRange:awaitingBatch?uncertainBatch:errorText(e));
+      if(awaitingFullExport) fullExportReadback.set("uncertain");
+      problem.set(awaitingRange?uncertainRange:awaitingBatch?uncertainBatch:awaitingFullExport?"":errorText(e));
     } finally { if(ticket===serial) schedule(); }
   }
   async function run(path:string, params:object={}, command?:MixCommand) {
     if(pending() || disposed || (path!=="state" && locked())) return false;
-    if((path==="preview" || path==="export") && !canRender()) return false;
+    if(path==="preview" && !canRender() || path==="export" && !canExport()) return false;
     const slice=path==="export-range"?rangeTarget(params as TimeView|BarSpan):null;
     if(path==="export-range" && (!slice || starting() || peaksBusy())) return false;
     const revision=state()?.revision;
@@ -482,14 +554,15 @@ export function session() {
     if(path==="measure" && !exportId) return false;
     const batchReadbackTicket=batchReadbackEpoch;
     const submittedBatch=path==="import-batch"?batchReadback(state(),(params as {names?:unknown}).names):null;
-    if(path!=="state") clearBatchReadback();
+    const submittedExport=path==="export"?exportReadback(state()):null;
+    if(path!=="state") { clearBatchReadback(); clearFullExportReadback(); }
     ++serial;
     clearTimeout(timer);
     pending.set(true); problem.set(""); note.set(""); batchSourceChanged.set(false); batchInvalidWav.set(null);
     try {
       const payload=slice??(exportId?{exportId}:command?{trackId:command.trackId,changes:command.changes}:params);
       const next=await request(path,path==="state"?undefined:{revision,...payload});
-      if(disposed || path==="state" && !inspectBatchReadback(next)) return false;
+      if(disposed || path==="state" && (!inspectBatchReadback(next) || !inspectFullExport(next))) return false;
       if(slice && (next.job.kind!=="export-range" || !["running","done","error"].includes(next.job.state) ||
          !Array.isArray(next.project.tracks) || !Array.isArray(next.inputs) ||
          (next.job.state!=="error" && (!samePreview(next) || next.revision!==revision))))
@@ -534,6 +607,10 @@ export function session() {
         if(!(e instanceof BatchResponseFailure) && batchReadbackTicket===batchReadbackEpoch) awaitingBatch=submittedBatch;
         problem.set(uncertainBatch);
         return false;
+      } else if(path==="export" && !(e instanceof ExportResponseFailure)) {
+        awaitingFullExport=submittedExport;
+        fullExportReadback.set(submittedExport?"checking":"uncertain");
+        return false;
       } else if(slice && !(e instanceof RangeRejected)) {
         // A lost or malformed acknowledgement cannot prove that no file
         // was written. Do not replay the POST or start another request.
@@ -544,6 +621,10 @@ export function session() {
         if(awaitingBatch) {
           batchPresent.set(false);
           problem.set(uncertainBatch);
+          return false;
+        }
+        if(awaitingFullExport) {
+          fullExportReadback.set("uncertain");
           return false;
         }
       }
@@ -600,7 +681,7 @@ export function session() {
   }
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
-  return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
+  return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
     running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;

@@ -731,6 +731,99 @@ test("batch readback: an explicit HTTP 500 stays a rejection, not a lost acknowl
   expect(writes()).toBe(1);
 });
 
+const wavChecking="Mất phản hồi. Đang kiểm tra bản xuất WAV…";
+const wavFound="Có bản WAV mới trong dự án. Mở Bản xuất để xem.";
+const wavUnknown="Chưa xác nhận được bản WAV. Kiểm tra Bản xuất trước khi thử lại.";
+async function fullExportCase(reply:BatchReply={error:"offline"},withPreview=true) {
+  const oldPath="/mix/Exports/Stillmix-export-r7-111111111111.wav";
+  const newPath="/mix/Exports/Stillmix-export-r7-222222222222.wav";
+  const data={...withStem(),rangeExportAvailable:true,
+    rangePreviewId:withPreview?"a".repeat(32):null,
+    previewUrl:withPreview?host+"/media/demo.wav":null,
+    exportId:"1".repeat(32),exportPath:oldPath,job:{state:"done",kind:"export",message:""}};
+  const done={...data,exportId:"2".repeat(32),exportPath:newPath};
+  let wire:BatchReply={body:data}, posts=0;
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,clock:{},network:{
+    "GET */api/state":()=>wire,
+    "POST */api/export":()=>++posts===1?reply:{body:done}
+  }});
+  await app.waitUntil(()=>app.enabled("id:export"));
+  await app.press("id:export");
+  const poll=async(body:BatchReply,ms=180)=>{wire=body;await app.clock!.fastForward(ms);};
+  const read=async(body:BatchReply)=>{wire=body;await app.press("id:refresh");};
+  const writes=()=>app.requests().filter(r=>r.method==="POST");
+  return {app,data,done,oldPath,newPath,poll,read,writes};
+}
+test("full WAV recovery: known same mix and new receipt, no replay and only a neutral result",async()=>{
+  const {app,data,done,newPath,poll,writes}=await fullExportCase();
+  expect(app.shows(wavChecking)).toBe(true);
+  expect(app.enabled("id:export")).toBe(false);
+  await poll({body:{...data,job:{state:"running",kind:"export",message:""}}});
+  expect(app.enabled("id:export")).toBe(false);
+  await poll({body:done});
+  await app.waitFor(wavFound);
+  expect(app.shows("Đã xuất WAV · 48 kHz / 24-bit")).toBe(false);
+  expect(app.enabled("id:play")).toBe(true);
+  await app.press("id:nav-output");
+  expect(app.shows(newPath)).toBe(true);
+  expect(writes().map(q=>JSON.parse(q.body!))).toEqual([{revision:7}]);
+});
+test("full WAV recovery: an old receipt only opens a deliberate retry",async()=>{
+  const {app,data,oldPath,poll,writes}=await fullExportCase({error:"timeout"},false);
+  await poll({body:data});
+  await app.waitFor(wavUnknown);
+  expect(app.enabled("id:export")).toBe(true);
+  await app.press("id:nav-output");
+  expect(app.shows(oldPath)).toBe(true);
+  expect(writes().length).toBe(1);
+  await app.press("id:export");
+  await app.waitFor("Đã xuất WAV · 48 kHz / 24-bit");
+  expect(writes().length).toBe(2);
+});
+test("full WAV recovery: a changed identity, grid, preview or other job cannot prove the WAV",async()=>{
+  for(const variant of ["old-id","old-path","revision","epoch","other-job","other-folder"] as const) {
+    const {app,data,done,poll,writes}=await fullExportCase();
+    const cases={
+      "old-id":{exportId:data.exportId},"old-path":{exportPath:data.exportPath},
+      revision:{revision:8,exportPath:"/mix/Exports/Stillmix-export-r8-222222222222.wav"},
+      epoch:{rangePreviewId:"b".repeat(32)},
+      "other-job":{job:{state:"done",kind:"measure",message:""}},
+      "other-folder":{exportPath:"/other/Exports/Stillmix-export-r7-222222222222.wav"}
+    };
+    await poll({body:{...done,...cases[variant]}});
+    await app.waitFor(wavUnknown);
+    expect(app.shows(wavFound)).toBe(false);
+    expect(writes().length).toBe(1);
+  }
+});
+test("full WAV recovery: status outage recovers by a manual read and does not replay",async()=>{
+  const {app,done,poll,read,writes}=await fullExportCase();
+  await poll({error:"offline"});
+  await app.waitFor("Chưa xác nhận được bản WAV. Nhấn Làm mới để kiểm tra.");
+  expect(app.enabled("id:export")).toBe(false);
+  await read({body:done});
+  await app.waitFor(wavFound);
+  expect(writes().length).toBe(1);
+});
+test("full WAV recovery: a stale revision is not evidence and a normal read unlocks",async()=>{
+  const {app,data,done,poll,read,writes}=await fullExportCase();
+  await poll({body:{...done,revision:6,exportPath:"/mix/Exports/Stillmix-export-r6-222222222222.wav"}});
+  await app.waitFor("Chưa xác nhận được bản WAV. Nhấn Làm mới để kiểm tra.");
+  expect(app.enabled("id:export")).toBe(false);
+  await read({body:data});
+  expect(app.enabled("id:export")).toBe(true);
+  expect(app.shows(wavFound)).toBe(false);
+  expect(writes().length).toBe(1);
+});
+test("full WAV recovery: an explicit HTTP 500 does not trigger acknowledgement recovery",async()=>{
+  const {app,poll,done,writes}=await fullExportCase({status:500,body:{error:"Không ghi được WAV."}});
+  await app.waitFor("Không ghi được WAV.");
+  await poll({body:done},5500);
+  expect(app.shows(wavFound)).toBe(false);
+  expect(app.shows("Không ghi được WAV.")).toBe(true);
+  expect(writes().length).toBe(1);
+});
+
 test("unlisted WAV: scan restores the exact name without writes, duplicated rows or stale batch actions",async()=>{
   const data=withStem();
   const original="Stem.wav", alternative="stem.wav";

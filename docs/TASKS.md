@@ -1,8 +1,8 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.56. Khi mất phản hồi nhập, chỉ báo tệp theo trạng thái dự án đọc lại.
-- **Đã kiểm:** Nhập hai WAV trên Linux, mất phản hồi trước và sau khi ghi; không thêm trùng.
-- **Tiếp theo trên cloud:** Kiểm trường hợp phản hồi xuất WAV bị gián đoạn.
+- **Hiện tại:** Stillmix 0.1.57. Đọc lại bản xuất khi mất phản hồi Xuất WAV, không tự gửi lại.
+- **Đã kiểm:** Mất phản hồi trước và sau khi nhận lệnh; kiểm tệp, đường dẫn và số mẫu trên Linux.
+- **Tiếp theo trên cloud:** Kiểm khôi phục thao tác khi thư mục xuất hết chỗ.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
 ## Đã hoàn thành trong 0.1.0

@@ -480,6 +480,9 @@ function App() {
   const status=()=>m.problem() || (m.pending()?"Đang đồng bộ…":m.running()?
     (m.rangeBusy()?"Đang xuất đoạn WAV từ bản nghe thử…":m.measuring()?"Đang đo LUFS và true peak của bản xuất…":
       m.state()?.job.kind==="export"?"Đang xuất WAV…":"Đang dựng bản nghe thử…"):
+    m.fullExportReadback()==="found"?"Có bản WAV mới trong dự án. Mở Bản xuất để xem.":
+    m.fullExportReadback()==="checking"?"Mất phản hồi. Đang kiểm tra bản xuất WAV…":
+    m.fullExportReadback()==="uncertain"?(m.offline()?"Chưa xác nhận được bản WAV. Nhấn Làm mới để kiểm tra.":"Chưa xác nhận được bản WAV. Kiểm tra Bản xuất trước khi thử lại."):
     m.empty()?"Cần ít nhất một kênh để dựng thử hoặc xuất WAV.":
     m.state()?.job.kind==="export-range" && m.state()?.job.state==="done"?
       (m.rangeResult()?"Đã xuất đoạn · mọi kênh · "+savedRange(m):"Chưa xác minh được tệp WAV của đoạn này."):
@@ -515,7 +518,7 @@ function App() {
               run={()=>{m.stop();void m.run("preview");}}/>
           </If>
           <If when={editing() || page()==="output"}>
-            <Action id="export" title="Xuất WAV" icon="output" primary disabled={!m.canRender()} run={()=>{void m.run("export");}}/>
+            <Action id="export" title="Xuất WAV" icon="output" primary disabled={!m.canExport()} run={()=>{void m.run("export");}}/>
           </If>
         </View>
       </View>
