@@ -204,7 +204,7 @@ const lastFrame=maxBars*4*rate-1; // 12,287,999: four beats per bar at 60 BPM.
 const startText=(frame:number)=>(frame/rate).toFixed(frame%stepFrames?5:2).replace(".",",")+" s";
 const outside=(m:Session,t:Track)=>t.instrument==="wav" && (t.startFrame??0)>=Math.round(m.duration()*rate);
 
-function Placement(p:{m:Session;t:Track}) {
+function Placement(p:{m:Session;t:Track;scope:string}) {
   const m=p.m;
   const start=()=>p.t.startFrame??0;
   const end=()=>Math.round(m.duration()*rate);
@@ -215,7 +215,7 @@ function Placement(p:{m:Session;t:Track}) {
     void m.mix(p.t.id,{startFrame:frame});
   }
   return <View style={{gap:5}}>
-    <Fader id="wav-start" title="Vào lúc" min={0} max={max()} step={stepFrames} value={start()}
+    <Fader id="wav-start" scope={p.scope} revision={m.state()?.revision} title="Vào lúc" min={0} max={max()} step={stepFrames} value={start()}
       color={tint("wav")} format={startText} disabled={m.locked()} commit={place}/>
     <View style={{...row,justifyContent:"space-between"}}>
       <Action id="start-earlier" title="−10 ms" hint="Vào sớm hơn 10 mili giây" disabled={m.locked() || !start()}
@@ -306,7 +306,7 @@ function ClipTrim(p:{m:Session;t:Track}) {
   </View>;
 }
 
-function WavTools(p:{m:Session;t:Track}) {
+function WavTools(p:{m:Session;t:Track;scope:string}) {
   const m=p.m, section=signal("position");
   const incoming=()=>p.t.fadeInFrames??0;
   const outgoing=()=>p.t.fadeOutFrames??0;
@@ -334,12 +334,12 @@ function WavTools(p:{m:Session;t:Track}) {
         </Button>
       }</Each>
     </View>
-    <If when={section()==="position"}><Placement m={m} t={p.t}/></If>
+    <If when={section()==="position"}><Placement m={m} t={p.t} scope={p.scope}/></If>
     <If when={section()==="trim"}><ClipTrim m={m} t={p.t}/></If>
     <If when={section()==="fades"}>
-      <Fader id="fade-in" title="Fade vào" min={0} max={rate} step={msFrames} value={incoming()}
+      <Fader id="fade-in" scope={p.scope} revision={m.state()?.revision} title="Fade vào" min={0} max={rate} step={msFrames} value={incoming()}
         color={tint("wav")} format={fadeText} disabled={m.locked()} commit={n=>setFade("fadeInFrames",n)}/>
-      <Fader id="fade-out" title="Fade ra" min={0} max={rate} step={msFrames} value={outgoing()}
+      <Fader id="fade-out" scope={p.scope} revision={m.state()?.revision} title="Fade ra" min={0} max={rate} step={msFrames} value={outgoing()}
         color={tint("wav")} format={fadeText} disabled={m.locked()} commit={n=>setFade("fadeOutFrames",n)}/>
       <Action id="fade-reset" title="Tắt cả hai fade" disabled={m.locked() || !active()}
         run={()=>{void m.mix(p.t.id,{fadeInFrames:0,fadeOutFrames:0});}}/>
@@ -374,7 +374,7 @@ function Strip(p:{index:number;reveal:ReturnType<typeof revealOnEntry>;m:Session
       color="#ff947b" run={()=>{void m.mix(id(),{mute:!t().mute});}}/>
     <Action id={"solo-"+id()} title="S" hint={"Solo kênh "+(p.index+1)+" · "+t().name} selected={t().solo} disabled={m.locked()}
       color="#ffcd70" run={()=>{void m.mix(id(),{solo:!t().solo});}}/>
-    <Fader compact id={"gain-"+id()} title={"Âm lượng "+t().name} min={-60} max={12} step={.5} value={t().gainDb}
+    <Fader compact id={"gain-"+id()} scope={id()+":"+(m.current()?.id??"")} revision={m.state()?.revision} title={"Âm lượng "+t().name} min={-60} max={12} step={.5} value={t().gainDb}
       color={active()?color():faint} format={v=>db(v)+" dB"} disabled={m.locked()}
       commit={gainDb=>{void m.mix(id(),{gainDb});}}/>
     <Text accessibilityLabel={"Đỉnh mẫu "+t().name+" sau EQ và pan, trước hiệu ứng vang: "+db(peak())+" dBFS"}
@@ -400,19 +400,19 @@ export function InspectorHeading(p:{m:Session}) {
   </View>;
 }
 
-export function Inspector(p:{m:Session;t:Track}) {
+export function Inspector(p:{m:Session;t:Track;scope:string}) {
   const m=p.m;
-  const t=()=>p.t, color=()=>tint(t().instrument);
+  const t=()=>p.t, color=()=>tint(t().instrument), scope=()=>p.scope+":"+t().id;
   const edit=(key:string,v:number)=>{ void m.mix(t().id,{[key]:v}); };
   return <View style={{paddingHorizontal:15,paddingTop:8,paddingBottom:12,gap:8}}>
-    <If when={t().instrument==="wav"}><WavTools m={m} t={t()}/></If>
-    <Fader id="pan" title="Trái / phải" min={-1} max={1} step={.01} value={t().pan}
+    <If when={t().instrument==="wav"}><WavTools m={m} t={t()} scope={scope()}/></If>
+    <Fader id="pan" scope={scope()} revision={m.state()?.revision} title="Trái / phải" min={-1} max={1} step={.01} value={t().pan}
       color={color()} format={panText} disabled={m.locked()} commit={n=>edit("pan",n)}/>
-    <Fader id="low" title="Âm trầm" min={-12} max={12} step={.5} value={t().lowDb}
+    <Fader id="low" scope={scope()} revision={m.state()?.revision} title="Âm trầm" min={-12} max={12} step={.5} value={t().lowDb}
       color={color()} format={v=>db(v)+" dB"} disabled={m.locked()} commit={n=>edit("lowDb",n)}/>
-    <Fader id="high" title="Âm cao" min={-12} max={12} step={.5} value={t().highDb}
+    <Fader id="high" scope={scope()} revision={m.state()?.revision} title="Âm cao" min={-12} max={12} step={.5} value={t().highDb}
       color={color()} format={v=>db(v)+" dB"} disabled={m.locked()} commit={n=>edit("highDb",n)}/>
-    <Fader id="send" title="Độ vang" min={0} max={1} step={.01} value={t().send}
+    <Fader id="send" scope={scope()} revision={m.state()?.revision} title="Độ vang" min={0} max={1} step={.01} value={t().send}
       color={color()} format={percent} disabled={m.locked()} commit={n=>edit("send",n)}/>
     <Action id="flat" title="Đặt lại pan, EQ và vang" disabled={m.locked()}
       run={()=>{void m.mix(t().id,{pan:0,lowDb:0,highDb:0,send:0});}}/>

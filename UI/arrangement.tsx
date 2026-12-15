@@ -213,7 +213,7 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
           color="#ffcd70" disabled={m.locked()} run={()=>{void m.mix(t().id,{solo:!t().solo});}}/>
       </View>
       <View style={{...row,height:24}}>
-        <Fader id={"gain-"+t().id} title={"Âm lượng "+t().name} compact min={-60} max={12} step={.5}
+        <Fader id={"gain-"+t().id} scope={t().id+":"+(m.current()?.id??"")} revision={m.state()?.revision} title={"Âm lượng "+t().name} compact min={-60} max={12} step={.5}
           value={t().gainDb} color={active()?color():faint} format={n=>db(n)+" dB"}
           disabled={m.locked()} commit={gainDb=>{void m.mix(t().id,{gainDb});}}/>
       </View>

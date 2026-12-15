@@ -32,7 +32,7 @@ function compReduction(m:Session) {
     value.toFixed(1)+" dB":null;
 }
 
-function Master(p:{m:Session}) {
+function Master(p:{m:Session;scope:string}) {
   const m=p.m;
   const enabled=()=>m.project()?.masterComp===true;
   return <View style={{paddingHorizontal:15,paddingVertical:12,gap:6,backgroundColor:"#18191e",borderTopWidth:1,borderColor:edge}}>
@@ -52,7 +52,7 @@ function Master(p:{m:Session}) {
       }}/>
     <Text testID="master-sample-peak" style={{fontSize:12,color:soft}}>{"Đỉnh mẫu "+db(m.report()?.peakDb)+" dBFS"}</Text>
     </If>
-    <Fader title="Âm lượng" id="master" min={-60} max={12} step={.5} value={m.project()?.masterDb||0}
+    <Fader title="Âm lượng" id="master" scope={p.scope} revision={m.state()?.revision} min={-60} max={12} step={.5} value={m.project()?.masterDb||0}
       color={accent} format={n=>db(n)+" dB"} disabled={m.locked()} commit={masterDb=>{void m.mix("master",{masterDb});}}/>
     <Action id="master-comp" title={enabled()?"Nén nhẹ · Bật":"Nén nhẹ · Tắt"}
       hint={enabled()?"Tắt nén nhẹ khi dựng bản phối":"Bật nén nhẹ khi dựng bản phối"}
@@ -521,7 +521,7 @@ function App() {
             <If when={workspace() && !!m.current()}>
               <InspectorHeading m={m}/>
               <Scroll testID="inspector-scroll" style={{flex:1}} contentStyle={{paddingBottom:14}}>
-                <Inspector m={m} t={m.current()!}/>
+                <Inspector m={m} t={m.current()!} scope={page()}/>
                 <If when={page()==="arrange"}>
                   <SelectionInfo m={m} t={m.current()!}/>
                   <If when={m.current()?.instrument==="wav" && m.state()?.sourcePeaksAvailable===true}>
@@ -539,7 +539,7 @@ function App() {
                 </If>
               </Scroll>
             </If>
-            <Master m={m}/>
+            <Master m={m} scope={page()}/>
           </View>
         </If>
       </View>

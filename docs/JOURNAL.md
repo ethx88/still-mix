@@ -266,3 +266,8 @@
 - Khi lượt **Đo LUFS** bị từ chối và ngay lần đồng bộ sẵn có xác nhận đúng bản xuất cũ không còn hợp lệ, giữ lời khuyên “Bản xuất đã thay đổi. Hãy xuất lại trước khi đo.” Phần thông tin bản xuất mô tả hiện không có tệp khả dụng, thay vì khẳng định chưa từng xuất. Không tự suy đoán nguyên nhân hoặc tự xuất, đo hay thử lại.
 - Kiểm NSH Web/Linux với cầu nối thật và WAV tổng hợp: dời bản xuất đang chờ đo, nhận thông báo đúng ngay. Kết quả cũ và nút sao chép bị gỡ, bản nghe thử giữ nguyên. Xuất lại và đo do người dùng bấm; WAV khớp từng byte, đo −20,2 LUFS ở ca thử.
 - Kiểm đối chứng bản xuất thay thế, lỗi chung, máy bận, mất kết nối, phản hồi thiếu dữ liệu hoặc khác dự án. Số yêu cầu, quyền MCP, âm thanh và cách đo giữ nguyên. Chưa kiểm trên macOS.
+
+## 15/12/2026 · 0.1.53, hủy thanh trượt khi đổi kênh
+- Giữ Trái / phải, chuyển sang kênh khác bằng Tab/Enter rồi thả: bỏ thao tác đang kéo, không đổi kênh cũ hay mới (kể cả tên trùng). Cũng bỏ thao tác cũ khi đồng bộ, Hoàn tác, đổi màn hình hoặc bị hủy. Kéo cùng kênh vẫn lưu một lần; không tự dựng thử.
+- Kiểm NSH Web/Linux và cầu nối thật với WAV mono/stereo tổng hợp: kênh thứ hai giữ R50 thay vì bị đẩy nhầm sang R80, chênh 7,19 dB ở kênh trái. Bản nghe thử và WAV xuất trùng byte, nguồn không đổi. Không thay phép trộn; chưa chạy trên macOS thật.
+- Còn nợ: NSH Web có thể mất tiêu điểm của thanh trượt sau bước mũi tên đầu khi chờ đồng bộ. Bản này không ép trả tiêu điểm hoặc nới khóa an toàn; kiểm riêng cách giữ tiêu điểm mà không giành quyền từ điều khiển khác.
