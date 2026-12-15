@@ -303,3 +303,7 @@
 ## 15/12/2026 · 0.1.61, phân biệt hai kênh cùng tên khi điều hướng
 - Nút chọn kênh và thanh âm lượng có số thứ tự cùng tên ở Dòng thời gian và Bàn mix, theo quy ước đang dùng cho Tắt tiếng và Solo. Tên hiển thị và mã định danh kênh không đổi.
 - Kiểm bằng NSH Web/Linux ở 1024×660 với hai WAV cùng tên Jazz: đổi màn hình và chọn kênh không ghi dự án; một bước phím chỉ chỉnh kênh thứ hai. PCM bản nghe thử giữ nguyên từng byte so với 0.1.60 trên cùng fixture; chưa kiểm macOS native hay VoiceOver.
+
+## 15/12/2026 · 0.1.62, chỉnh EQ và độ vang liên tiếp bằng bàn phím
+- Âm trầm, Âm cao và Độ vang giữ tiêu điểm trên NSH Web khi chính thanh đó đang lưu bước phím. Bước phím lúc bận không ghi thêm; khi Tab hoặc chủ động đổi kênh, ứng dụng không giành lại tiêu điểm.
+- Kiểm trên NSH Web/Linux với cầu nối cục bộ và WAV tổng hợp: mỗi thanh nhận hai bước riêng cho đúng kênh; không đổi bước, bộ trộn, nội dung nguồn hay quyền. Chưa kiểm VoiceOver, macOS native hoặc thiết bị phát.

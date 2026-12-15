@@ -408,11 +408,11 @@ export function Inspector(p:{m:Session;t:Track;scope:string}) {
     <If when={t().instrument==="wav"}><WavTools m={m} t={t()} scope={scope()}/></If>
     <Fader keepKeyFocus id="pan" scope={scope()} revision={m.state()?.revision} title="Trái / phải" min={-1} max={1} step={.01} value={t().pan}
       color={color()} format={panText} disabled={m.locked()} commit={n=>edit("pan",n)}/>
-    <Fader id="low" scope={scope()} revision={m.state()?.revision} title="Âm trầm" min={-12} max={12} step={.5} value={t().lowDb}
+    <Fader keepKeyFocus id="low" scope={scope()} revision={m.state()?.revision} title="Âm trầm" min={-12} max={12} step={.5} value={t().lowDb}
       color={color()} format={v=>db(v)+" dB"} disabled={m.locked()} commit={n=>edit("lowDb",n)}/>
-    <Fader id="high" scope={scope()} revision={m.state()?.revision} title="Âm cao" min={-12} max={12} step={.5} value={t().highDb}
+    <Fader keepKeyFocus id="high" scope={scope()} revision={m.state()?.revision} title="Âm cao" min={-12} max={12} step={.5} value={t().highDb}
       color={color()} format={v=>db(v)+" dB"} disabled={m.locked()} commit={n=>edit("highDb",n)}/>
-    <Fader id="send" scope={scope()} revision={m.state()?.revision} title="Độ vang" min={0} max={1} step={.01} value={t().send}
+    <Fader keepKeyFocus id="send" scope={scope()} revision={m.state()?.revision} title="Độ vang" min={0} max={1} step={.01} value={t().send}
       color={color()} format={percent} disabled={m.locked()} commit={n=>edit("send",n)}/>
     <Action id="flat" title="Đặt lại pan, EQ và vang" disabled={m.locked()}
       run={()=>{void m.mix(t().id,{pan:0,lowDb:0,highDb:0,send:0});}}/>
