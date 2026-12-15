@@ -307,3 +307,7 @@
 ## 15/12/2026 · 0.1.62, chỉnh EQ và độ vang liên tiếp bằng bàn phím
 - Âm trầm, Âm cao và Độ vang giữ tiêu điểm trên NSH Web khi chính thanh đó đang lưu bước phím. Bước phím lúc bận không ghi thêm; khi Tab hoặc chủ động đổi kênh, ứng dụng không giành lại tiêu điểm.
 - Kiểm trên NSH Web/Linux với cầu nối cục bộ và WAV tổng hợp: mỗi thanh nhận hai bước riêng cho đúng kênh; không đổi bước, bộ trộn, nội dung nguồn hay quyền. Chưa kiểm VoiceOver, macOS native hoặc thiết bị phát.
+
+## 15/12/2026 · 0.1.63, chỉnh mốc vào liên tiếp bằng bàn phím
+- Thanh Vào lúc giữ tiêu điểm trên NSH Web khi chính nó đang lưu một bước phím. Bấm lúc bận không ghi thêm, Tab hoặc đổi kênh không bị giành lại tiêu điểm. Các nút 10 ms và về đầu bài giữ nguyên.
+- Kiểm trên NSH Web/Linux với cầu nối cục bộ: hai bước 480 mẫu cho đúng kênh; Hoàn tác lần lượt về 480 rồi 0. Không thay dấu thời gian trong WAV nguồn, giới hạn đặt clip, bộ trộn hay quyền. Chưa kiểm macOS native, VoiceOver hoặc thiết bị thật.

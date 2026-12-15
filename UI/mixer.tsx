@@ -212,18 +212,18 @@ function Placement(p:{m:Session;t:Track;scope:string}) {
   const max=()=>Math.max(start(),Math.min(lastFrame,end()-1));
   function place(frame:number) {
     if(p.t.instrument!=="wav" || !Number.isInteger(frame) || frame<0 || frame>lastFrame || frame===start()) return;
-    void m.mix(p.t.id,{startFrame:frame});
+    return m.mix(p.t.id,{startFrame:frame});
   }
   return <View style={{gap:5}}>
-    <Fader id="wav-start" scope={p.scope} revision={m.state()?.revision} title="Vào lúc" min={0} max={max()} step={stepFrames} value={start()}
+    <Fader keepKeyFocus id="wav-start" scope={p.scope} revision={m.state()?.revision} title="Vào lúc" min={0} max={max()} step={stepFrames} value={start()}
       color={tint("wav")} format={startText} disabled={m.locked()} commit={place}/>
     <View style={{...row,justifyContent:"space-between"}}>
       <Action id="start-earlier" title="−10 ms" hint="Vào sớm hơn 10 mili giây" disabled={m.locked() || !start()}
-        run={()=>place(Math.max(0,start()-stepFrames))}/>
-      <Action id="start-zero" title="0 s" hint="Về đầu bản phối" disabled={m.locked() || !start()} run={()=>place(0)}/>
+        run={()=>{void place(Math.max(0,start()-stepFrames));}}/>
+      <Action id="start-zero" title="0 s" hint="Về đầu bản phối" disabled={m.locked() || !start()} run={()=>{void place(0);}}/>
       <Action id="start-later" title="+10 ms" hint="Vào muộn hơn 10 mili giây"
         disabled={m.locked() || start()+stepFrames>=end() || start()+stepFrames>lastFrame}
-        run={()=>place(start()+stepFrames)}/>
+        run={()=>{void place(start()+stepFrames);}}/>
     </View>
     <If when={outside(m,p.t)}>
       <Text testID="start-warning" accessibilityLiveRegion="polite" style={{fontSize:12,lineHeight:17,color:accent}}>
