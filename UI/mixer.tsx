@@ -315,7 +315,7 @@ function WavTools(p:{m:Session;t:Track;scope:string}) {
   const sections=[{id:"position",name:"Vị trí"},{id:"fades",name:"Fade"},{id:"trim",name:"Cắt clip"}];
   function setFade(key:"fadeInFrames"|"fadeOutFrames",frames:number) {
     if(p.t.instrument!=="wav" || !Number.isInteger(frames) || frames<0 || frames>rate) return;
-    void m.mix(p.t.id,{[key]:frames});
+    return m.mix(p.t.id,{[key]:frames});
   }
   return <View style={{gap:8}}>
     <View style={{...row,padding:3,borderRadius:9,backgroundColor:"#101013",gap:3}}>
@@ -337,9 +337,9 @@ function WavTools(p:{m:Session;t:Track;scope:string}) {
     <If when={section()==="position"}><Placement m={m} t={p.t} scope={p.scope}/></If>
     <If when={section()==="trim"}><ClipTrim m={m} t={p.t}/></If>
     <If when={section()==="fades"}>
-      <Fader id="fade-in" scope={p.scope} revision={m.state()?.revision} title="Fade vào" min={0} max={rate} step={msFrames} value={incoming()}
+      <Fader keepKeyFocus id="fade-in" scope={p.scope} revision={m.state()?.revision} title="Fade vào" min={0} max={rate} step={msFrames} value={incoming()}
         color={tint("wav")} format={fadeText} disabled={m.locked()} commit={n=>setFade("fadeInFrames",n)}/>
-      <Fader id="fade-out" scope={p.scope} revision={m.state()?.revision} title="Fade ra" min={0} max={rate} step={msFrames} value={outgoing()}
+      <Fader keepKeyFocus id="fade-out" scope={p.scope} revision={m.state()?.revision} title="Fade ra" min={0} max={rate} step={msFrames} value={outgoing()}
         color={tint("wav")} format={fadeText} disabled={m.locked()} commit={n=>setFade("fadeOutFrames",n)}/>
       <Action id="fade-reset" title="Tắt cả hai fade" disabled={m.locked() || !active()}
         run={()=>{void m.mix(p.t.id,{fadeInFrames:0,fadeOutFrames:0});}}/>

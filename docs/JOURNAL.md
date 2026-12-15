@@ -295,3 +295,7 @@
 ## 15/12/2026 · 0.1.59, giữ bản nghe khi đổi giữa hai màn hình chỉnh
 - Tua từ thước trước lần phát đầu không còn gắn trình phát vào riêng Dòng thời gian. Đổi sang Bàn mix rồi quay lại hoặc phóng vùng giữ nguyên trình phát, vị trí và tùy chọn Lặp cả bài. Dừng, hết tệp khi tắt lặp, đổi bản nghe hoặc rời màn hình chỉnh vẫn giải phóng trình phát.
 - Kiểm NSH Web/Linux với cầu nối thật và hai WAV tổng hợp: nghe qua mốc lặp, tắt lặp rồi hết tệp, dừng ngay sau mốc lặp và bấm Phát lại. Không dựng thêm hoặc ghi dự án do thao tác phát. Chưa kiểm macOS native hoặc thiết bị phát thật.
+
+## 15/12/2026 · 0.1.60, chỉnh Fade liên tiếp bằng bàn phím
+- **Fade vào** và **Fade ra** giữ tiêu điểm trên NSH Web khi chính thanh đó đang lưu bước phím. Không xếp hàng phím đang bận hoặc lấy lại tiêu điểm sau Tab/đổi kênh/màn hình. Bước, mốc mẫu cũ và quy tắc làm tròn giữ nguyên.
+- Kiểm NSH Web/Linux với hai WAV tổng hợp cùng tên: bước phím đúng kênh, xung đột không tự gửi lại, Hoàn tác trả PCM về đúng từng byte. Không đổi bộ trộn, quyền hay lời hứa về native macOS và thiết bị thật.
