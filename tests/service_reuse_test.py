@@ -11,8 +11,32 @@ from unittest.mock import patch
 import wave
 
 from engine import render, storage
-from service.httpd import Session
+from service.httpd import Session, _export_storage_hint
 from service.project import Conflict, Store, _Preview
+
+
+class ExportStorageHint(unittest.TestCase):
+    def test_only_known_errors_in_the_bound_destination_get_local_advice(self):
+        target = Path("/project/Exports")
+        for code, filename, message in (
+            (errno.EACCES, target / ".mix-probe", "Kiểm tra quyền ghi"),
+            (errno.EROFS, target / ".mix-probe", "Kiểm tra quyền ghi"),
+            (errno.ENOSPC, target / ".mix-probe" / "copy.wav", "Giải phóng chỗ trống"),
+            (errno.EEXIST, target, "tệp cùng tên"),
+        ):
+            with self.subTest(code=code, filename=filename):
+                result = _export_storage_hint(OSError(code, "raw diagnostic", str(filename)), target)
+                self.assertIn(message, result)
+                self.assertNotIn(str(filename), result)
+        for code, filename in (
+            (errno.EACCES, "/project/Inputs/source.wav"),
+            (errno.EACCES, "/project/Exports-other/.mix-probe"),
+            (errno.EACCES, "/project/Exports/../Inputs/source.wav"),
+            (errno.EACCES, None),
+            (errno.EIO, str(target)),
+            (errno.EEXIST, str(target / "old.wav")),
+        ):
+            self.assertIsNone(_export_storage_hint(OSError(code, "raw diagnostic", filename), target))
 
 
 class PreviewReuse(unittest.TestCase):
@@ -150,11 +174,39 @@ class PreviewReuse(unittest.TestCase):
             state = self.job("export", error=True)
             dsp.assert_not_called()
         self.assertEqual(writes, [7])
+        self.assertIn("Không đủ dung lượng để ghi WAV vào Exports/", state["job"]["message"])
         self.assertNotIn(str(self.root), state["job"]["message"])
         self.assertEqual(state["previewUrl"], self.first["previewUrl"])
         self.assertIsNone(state["exportPath"])
         self.assertEqual(self.preview.read_bytes(), self.audio)
         self.assertFalse(list(self.exports.iterdir()))
+
+    @unittest.skipIf(os.name != "posix", "POSIX owner permissions")
+    def test_read_only_exports_keep_preview_and_old_export_allowing_one_retry(self):
+        ready = self.job("export")
+        older = Path(ready["exportPath"])
+        mode = self.exports.stat().st_mode & 0o777
+        self.exports.chmod(0o500)
+        try:
+            if os.access(self.exports, os.W_OK):
+                self.skipTest("Process can bypass owner write permission")
+            failed = self.job("export", error=True)
+            self.assertEqual(failed["job"]["message"],
+                             "Không ghi được vào Exports/. Kiểm tra quyền ghi của thư mục rồi thử lại.")
+            self.assertEqual(failed["previewUrl"], ready["previewUrl"])
+            self.assertEqual(failed["exportId"], ready["exportId"])
+            self.assertEqual(list(self.exports.iterdir()), [older])
+        finally:
+            self.exports.chmod(mode)
+        with patch("service.project.render", side_effect=AssertionError("unexpected DSP")) as dsp:
+            recovered = self.job("export")
+            dsp.assert_not_called()
+        later = Path(recovered["exportPath"])
+        self.assertNotEqual(later, older)
+        self.assertEqual(recovered["previewUrl"], ready["previewUrl"])
+        self.assertEqual(set(self.exports.iterdir()), {older, later})
+        self.assertEqual(older.read_bytes(), self.audio)
+        self.assertEqual(later.read_bytes(), self.audio)
 
     def check_fallback(self):
         with patch("service.project.render", wraps=render) as dsp:
