@@ -291,3 +291,7 @@
 ## 15/12/2026 · 0.1.58, chỉ đúng thư mục khi không ghi được WAV
 - Xuất WAV toàn bài báo bằng tiếng Việt khi lỗi hệ điều hành chỉ ra đích Exports/ không ghi được. Không hiện đường dẫn riêng, không gán lỗi nguồn hoặc lỗi chưa xác định thành lỗi Exports/, không đổi quyền hay tự thử lại.
 - Kiểm NSH Web/Linux với thư mục Exports/ của dự án thử bị cấm ghi thực sự. Giữ bản WAV cũ, đường dẫn và bản nghe thử. Khôi phục quyền rồi bấm xuất một lần có WAV stereo PCM24/48 kHz, 96.000 khung đúng như bản nghe thử. Mục Công việc phân biệt API chọn tệp trong NSH 0.9.0 với giới hạn đọc WAV và phần native chưa kiểm chứng; cách nhập Inputs/ không đổi.
+
+## 15/12/2026 · 0.1.59, giữ bản nghe khi đổi giữa hai màn hình chỉnh
+- Tua từ thước trước lần phát đầu không còn gắn trình phát vào riêng Dòng thời gian. Đổi sang Bàn mix rồi quay lại hoặc phóng vùng giữ nguyên trình phát, vị trí và tùy chọn Lặp cả bài. Dừng, hết tệp khi tắt lặp, đổi bản nghe hoặc rời màn hình chỉnh vẫn giải phóng trình phát.
+- Kiểm NSH Web/Linux với cầu nối thật và hai WAV tổng hợp: nghe qua mốc lặp, tắt lặp rồi hết tệp, dừng ngay sau mốc lặp và bấm Phát lại. Không dựng thêm hoặc ghi dự án do thao tác phát. Chưa kiểm macOS native hoặc thiết bị phát thật.

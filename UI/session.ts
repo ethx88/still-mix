@@ -1,4 +1,4 @@
-import { AudioPlayer, Clipboard, cleanup, signal } from "nsh";
+import { AudioPlayer, Clipboard, cleanup, computed, signal } from "nsh";
 import { bridgePort, bridgeToken } from "./connection";
 import { mixHistory, type MixCommand } from "./history";
 import { waveZoom } from "./wave";
@@ -355,6 +355,7 @@ export function session() {
     const old=player;
     player=undefined;
     old?.dispose();
+    playerRequest.set(null);
     playing.set(false);
     starting.set(false);
     position.set(0);
@@ -363,15 +364,24 @@ export function session() {
     stop();
     problem.set("Không phát được trên thiết bị này. Có thể xuất WAV để nghe bằng trình phát khác.");
   }
-  function getPlayer(url:string) {
-    if (!player) {
-      const item=new AudioPlayer(url,{loop:loop()});
-      player=item;
-      item.on("progress",e=>{ if(player===item) position.set(Math.min(duration(),e.currentTime)); });
-      item.on("end",()=>{ if(player===item) stop(); });
-      item.on("error",()=>{ if(player===item) failAudio(); });
-    }
-    return player;
+  // AudioPlayer and its callbacks belong to the NSH owner that creates
+  // them. A ruler press can create the first player before Play, so own it
+  // here in the session, not in the Timeline or Mixer view being pressed.
+  const playerRequest=signal<{url:string;loop:boolean}|null>(null);
+  const sessionPlayer=computed(()=>{
+    const request=playerRequest();
+    if(!request) return;
+    const item=new AudioPlayer(request.url,{loop:request.loop});
+    player=item;
+    item.on("progress",e=>{ if(player===item) position.set(Math.min(duration(),e.currentTime)); });
+    item.on("end",()=>{ if(player===item) stop(); });
+    item.on("error",()=>{ if(player===item) failAudio(); });
+    return item;
+  });
+  function getPlayer(url:string):AudioPlayer {
+    if(player) return player;
+    playerRequest.set({url,loop:loop()});
+    return sessionPlayer()!;
   }
   function seek(value:number) {
     const url=preview();

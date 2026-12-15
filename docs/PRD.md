@@ -72,3 +72,5 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Khi cuộn, chỉ vẽ lại vì thay đổi khả năng hiển thị ở hàng thật sự vào hoặc ra khỏi khung. Không đổi lượng dạng sóng giữ trong phiên.
 - Khi nhập nhóm bị từ chối, chỉ nêu tên tệp vắng sau lần làm mới đã xác minh, không suy nguyên nhân hoặc tự nhập lại.
 - Ở vùng đang phóng, thao tác thu rồi phóng về cùng mức phải giữ mốc mẫu nếu vùng không bị kẹp vào đầu hoặc cuối bản phối.
+
+- Dòng thời gian và Bàn mix chia sẻ một trình phát của phiên. Nếu tua trước lần phát đầu, đổi qua lại hai màn hình và phóng vùng không dừng phát hay thay bản nghe thử. Dừng hoặc hết bài (khi không lặp) đưa đầu phát về đầu và chờ lệnh Phát.
