@@ -21,7 +21,7 @@ def check(*, build_only):
         run_stage(nsh, temp / "demo", ("arrangement-geometry.test.tsx", "arrangement.test.tsx", "drag-geometry.test.tsx", "clip-drag.test.tsx",
                    "trim-geometry.test.tsx", "clip-trim.test.tsx",
                    "clip-wave.test.tsx", "clip-peaks-session.test.tsx", "wave-lane.test.tsx", "seek-window.test.tsx", "arrangement-view.test.tsx", "clip-fade.test.tsx", "export-range.test.tsx",
-                   "mixer.test.tsx", "fade-keyboard.test.tsx", "live.test.tsx"),
+                   "mixer.test.tsx", "fade-keyboard.test.tsx", "inspector-keyboard.test.tsx", "live.test.tsx"),
                   build_only=build_only)
         if not build_only:
             run_stage(nsh, temp / "empty", ("blank.test.tsx",), new_empty=True)
