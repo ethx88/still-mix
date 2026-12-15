@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.66. Hiện số kênh trong Bàn mix để đối chiếu với Dòng thời gian.
-- **Đã kiểm:** NSH Web/Linux ở 1024 × 660 và 1440 × 900; tên tiếng Việt dài, hai WAV cùng tên và vị trí. Gỡ/thêm kênh cập nhật số; Mute rồi Hoàn tác khôi phục WAV từng byte.
+- **Hiện tại:** Stillmix 0.1.67. Mute/Solo trên Web giữ tiêu điểm của thao tác bàn phím đang lưu.
+- **Đã kiểm:** Hai màn hình, hai kích thước và Enter/Space qua cầu nối thật. Giữ phím, rời nút và xung đột không tự ghi thêm; Hoàn tác khôi phục WAV từng byte.
 - **Tiếp theo trên cloud:** Kiểm giới hạn đọc và nhập WAV qua bộ chọn tệp; vẫn dùng Inputs/.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 

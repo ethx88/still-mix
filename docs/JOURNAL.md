@@ -324,3 +324,8 @@
 - Trước đây, hai hàng cùng tên, vị trí và thông số chỉ phân biệt bằng thứ tự hoặc nhãn trợ năng. Bàn mix nay hiện 01, 02… trong nút chọn kênh như Dòng thời gian, không thêm nút hay đổi nhãn trợ năng.
 - Số lấy từ thứ tự hiện hành, không lưu vào dự án và không dùng làm đích chỉnh. Gỡ kênh làm các hàng sau dồn số; thêm lại kênh ở cuối theo thứ tự mới. Không đổi âm thanh, tệp nguồn, ID kênh hay quyền MCP.
 - Kiểm NSH Web/Linux 1024 × 660 và 1440 × 900: hai kênh Jazz cùng vào 0 giây có số riêng, tên dài vẫn rút gọn, nhãn trợ năng giữ tên kênh đầy đủ. Qua cầu nối thật, tắt tiếng Jazz số 2 chỉ sửa đúng kênh; Hoàn tác và dựng lại khôi phục WAV từng byte. Chưa kiểm native macOS hoặc VoiceOver.
+
+## 16/12/2026 · 0.1.67, giữ tiêu điểm Mute/Solo trên Web
+- Trước đây, khóa khi lưu làm Mute/Solo mất tiêu điểm sau Enter hoặc Space; muốn bật/tắt lần hai phải Tab trở lại. Bàn mix và Dòng thời gian nay giữ tiêu điểm của nút tự lưu, nhưng chặn yêu cầu chồng, phím lặp và lượt nhấn bắt đầu khi đang bận.
+- Tab, chuyển kênh hay đổi màn hình không bị kéo về nút cũ. Khi xác nhận thay đổi, trạng thái bật/tắt có trong cây trợ năng Chromium. Không đổi logic phối, đầu ra WAV, ID kênh hay hành vi nút native.
+- Kiểm NSH Web/Linux 1024 × 660 và 1440 × 900: bấm hai lần không cần Tab lại, gỡ đích hoặc xung đột chỉ làm mới theo luồng cũ, không thử lại tự động. Hoàn tác Mute khôi phục WAV từng byte với ba lần dựng fixture. Chưa kiểm native macOS hoặc VoiceOver.

@@ -75,6 +75,37 @@ test("Mixer shows channel order for duplicate names and keeps existing accessibl
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(0);
 });
 
+test("Web Mute and Solo expose confirmed pressed state on the exact channel",async()=>{
+  const data=state();
+  const app=await open("./main.tsx",{...desktop,platform:"web",width:1024,height:660,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":(q:StubRequest)=>{
+      const write=JSON.parse(q.body!), t=data.project.tracks.find(k=>k.id===write.trackId)!;
+      if(write.revision!==data.revision) return {status:409};
+      Object.assign(t,write.changes);
+      data.revision++;
+      return {body:data,delay:120};
+    }
+  }});
+  const mutations=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  for(const [page,kind] of [["mix","mute"],["arrange","solo"]] as const) {
+    await app.press("id:nav-"+page);
+    await app.waitFor("id:select-piano");
+    await app.press("id:select-piano");
+    const id="id:"+kind+"-piano",rev=data.revision;
+    const before=mutations().length;
+    expect(app.accessibility(id)?.pressed).toBe("false");
+    await app.press(id);
+    await app.waitUntil(()=>app.accessibility(id)?.pressed==="true" && app.enabled("id:refresh"));
+    await app.press(id);
+    await app.waitUntil(()=>app.accessibility(id)?.pressed==="false" && app.enabled("id:refresh"));
+    expect(mutations().slice(before)).toEqual([
+      {revision:rev,trackId:"piano",changes:{[kind]:true}},
+      {revision:rev+1,trackId:"piano",changes:{[kind]:false}}
+    ]);
+  }
+});
+
 test("faders commit once at drop; changes target selected channel and current revision",async()=>{
   const app=await fixture();
   const mutations=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
