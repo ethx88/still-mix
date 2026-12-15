@@ -315,3 +315,7 @@
 ## 15/12/2026 · 0.1.64, chỉ cách nghe lại sau lỗi
 - Lỗi mở âm thanh chỉ dẫn bấm **Phát** để thử lại và giữ lựa chọn xuất WAV thủ công, không đoán lỗi ở thiết bị. Nếu yêu cầu xác minh lúc bấm Phát thất bại, nhắc **Đồng bộ** rồi nhấn Phát khi nút đã bật; thước/tổng quan không hướng dẫn tua hay dựng khi đang chờ đồng bộ.
 - Kiểm NSH Web/Linux với cầu nối cục bộ: chặn riêng media và riêng yêu cầu trạng thái; bản vẫn hợp lệ thì thử lại không dựng và xuất trùng byte. Thay thiết lập hoặc thay WAV cùng tên thì không phát tiếp bản cũ; chưa kiểm macOS native, VoiceOver hay thiết bị thật.
+
+## 15/12/2026 · 0.1.65, báo đúng lần dựng hoặc xuất bị từ chối
+- Chỉ khi không giành được lượt dựng của dự án, lệnh Dựng thử/Dựng lại và Xuất WAV toàn bài báo lần trước chưa bắt đầu, bằng tiếng Việt và đúng nút thử lại. Thông báo không nói tác vụ kia còn chạy; Đồng bộ hoặc Phát không tự dựng hay xuất.
+- Kiểm hai tiến trình NSH Web/Linux riêng với một dự án tổng hợp: hai lệnh trùng lượt bị từ chối, vẫn phát bản còn khớp. Sau đó thử lại thủ công; bản xuất cũ giữ nguyên, bản xuất mới trùng byte. Đây là thử từ chối an toàn, không xác nhận chỉnh đồng thời, macOS native hay thiết bị thật.

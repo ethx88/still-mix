@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 import wave
 
 from service.httpd import Handler, Session, ThreadingHTTPServer
-from service.project import Conflict, Store
+from service.project import Conflict, RenderSlotBusy, Store
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -182,8 +182,47 @@ class Workspace(unittest.TestCase):
         with patch("service.project.render", side_effect=OSError()), self.assertRaises(OSError):
             self.store.bounce("export", self.store.read())
         self.assertFalse(list((self.path / "Exports").iterdir()))
-        with self.store.locked(create=True, rendering=True), self.assertRaises(Conflict):
+        with self.store.locked(create=True, rendering=True), self.assertRaises(RenderSlotBusy) as busy:
             self.store.bounce("preview", self.store.read())
+        self.assertIsInstance(busy.exception, Conflict)
+        self.assertEqual(str(busy.exception), "A render is already running")
+
+    def test_async_render_slot_rejection_names_the_attempt_and_manual_retry(self):
+        session = Session(self.store, secrets.token_hex(32), 12345)
+        self.addCleanup(session.close)
+        baseline = self.store.path.read_bytes()
+        messages = {
+            "preview": ("Lần dựng trước chưa bắt đầu vì trùng lúc dự án xử lý tác vụ khác. "
+                        "Khi tác vụ đó xong, nhấn Dựng thử hoặc Dựng lại."),
+            "export": ("Lần xuất WAV trước chưa bắt đầu vì trùng lúc dự án xử lý tác vụ khác. "
+                       "Khi tác vụ đó xong, nhấn Xuất WAV để thử lại."),
+        }
+        for kind, message in messages.items():
+            with self.subTest(kind=kind), patch("service.project.render") as render:
+                with self.store.locked(create=True, rendering=True):
+                    initial = session.api(kind, {"revision": 0})
+                    self.assertEqual(initial["job"], {"kind": kind, "state": "running", "message": ""})
+                    session.worker.join(5)
+                    self.assertFalse(session.worker.is_alive())
+                done = session.api()
+                self.assertEqual(done["job"], {"kind": kind, "state": "error", "message": message})
+                self.assertIsNone(done["previewUrl"])
+                self.assertIsNone(done["exportId"])
+                render.assert_not_called()
+        self.assertEqual(self.store.path.read_bytes(), baseline)
+        for folder in ("Previews", "Exports"):
+            self.assertFalse(list((self.path / folder).glob("*.wav")))
+
+    def test_async_plain_conflicts_do_not_claim_the_render_slot_was_held(self):
+        session = Session(self.store, secrets.token_hex(32), 12345)
+        self.addCleanup(session.close)
+        for kind, message in (("preview", "A render is already running"),
+                              ("export", "Project changed before render")):
+            with self.subTest(kind=kind), patch.object(self.store, "_publish", side_effect=Conflict(message)):
+                session.api(kind, {"revision": 0})
+                session.worker.join(5)
+                self.assertEqual(session.api()["job"],
+                                 {"kind": kind, "state": "error", "message": message})
 
     def test_symlinked_output_and_duplicate_name(self):
         (self.path / "Exports").symlink_to(self.path.parent, target_is_directory=True)

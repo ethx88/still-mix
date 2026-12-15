@@ -17,7 +17,7 @@ from engine.mixer import RenderCancelled
 from engine.project import require_tracks
 from . import clip_peaks, meter, range_export
 from .preflight import ClipPreflight
-from .project import Conflict, ImportWavRejected, Store, _directory, _regular, check_revision, fields
+from .project import Conflict, ImportWavRejected, RenderSlotBusy, Store, _directory, _regular, check_revision, fields
 
 
 def _export_storage_hint(exc, folder):
@@ -171,6 +171,14 @@ class Session:
             message = str(exc) if isinstance(exc, ValueError) else "Unable to render. Check WAV files and output folder."
             if isinstance(exc, RenderCancelled):
                 message = "Đã dừng dựng âm thanh khi đóng phiên."
+            elif isinstance(exc, RenderSlotBusy):
+                # This is the previous attempt, not information about the lock now.
+                if kind == "preview":
+                    message = ("Lần dựng trước chưa bắt đầu vì trùng lúc dự án xử lý tác vụ khác. "
+                               "Khi tác vụ đó xong, nhấn Dựng thử hoặc Dựng lại.")
+                elif kind == "export":
+                    message = ("Lần xuất WAV trước chưa bắt đầu vì trùng lúc dự án xử lý tác vụ khác. "
+                               "Khi tác vụ đó xong, nhấn Xuất WAV để thử lại.")
             elif kind == "export":
                 message = _export_storage_hint(exc, self.store.root / "Exports") or message
             with self.lock:

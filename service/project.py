@@ -25,6 +25,10 @@ class Conflict(ValueError):
     """A different client has changed the project or holds the render slot."""
 
 
+class RenderSlotBusy(Conflict):
+    """Another process held the project render slot at attempted acquisition."""
+
+
 class ImportWavRejected(ValueError):
     """A selected WAV failed validation before publishing any project edits."""
 
@@ -258,7 +262,9 @@ class Store:
                     fcntl.flock(fd, fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0))
                     break
                 except BlockingIOError as exc:
-                    if rendering or cancel is None:
+                    if rendering:
+                        raise RenderSlotBusy("A render is already running") from exc
+                    if cancel is None:
                         raise Conflict("A render is already running") from exc
                     time.sleep(.01)
             _check_cancel(cancel)
