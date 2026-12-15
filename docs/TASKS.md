@@ -74,4 +74,5 @@
 - [x] 0.1.52: giữ thông báo xuất lại sau lần đồng bộ xác nhận bản WAV cũ mất hiệu lực, không tự thử lại hoặc đổi quyền đo.
 
 - [x] 0.1.53: hủy thao tác gain/pan cũ khi đổi kênh, màn hình, phiên bản dự án hoặc đồng bộ; đối chiếu với cầu nối và WAV thật từ dữ liệu tổng hợp.
-- [ ] Kiểm chỉnh liên tiếp bằng mũi tên và giữ tiêu điểm qua đồng bộ trên NSH Web/macOS, không giành lại tiêu điểm đã chuyển sang kênh khác.
+- [x] 0.1.54: giữ tiêu điểm khi lưu bước phím tại thanh gain/pan trên NSH Web; kiểm Tab và đổi kênh trong lúc chờ, giữ khóa chống ghi nhầm.
+- [ ] Kiểm thao tác tương tự với NSH native macOS và VoiceOver; bản Web không xác nhận hành vi native.

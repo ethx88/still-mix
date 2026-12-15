@@ -1,6 +1,8 @@
-# Stillmix 0.1.53 · bản thử NSH
+# Stillmix 0.1.54 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
+
+Trên NSH Web, thanh âm lượng hoặc trái/phải giữ tiêu điểm qua lần lưu do chính phím mũi tên kích hoạt. Chờ lưu xong để chỉnh bước tiếp theo; Tab vẫn chuyển đi bình thường.
 
 Nếu đổi kênh hoặc đổi màn hình khi còn giữ thanh trượt, Stillmix bỏ thao tác đang kéo thay vì áp giá trị vào kênh vừa chọn. Kéo và thả bình thường vẫn lưu một lần.
 

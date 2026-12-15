@@ -1,4 +1,4 @@
-import { Canvas, Text, View, cleanup, effect, signal, type ViewRef } from "nsh";
+import { Canvas, Text, View, cleanup, effect, platform, signal, type ViewRef } from "nsh";
 import { Button, Slider } from "nsh/base";
 
 export const ink="#f4f4f5", soft="#a8a8b3", faint="#868692", edge="#303037";
@@ -100,13 +100,24 @@ export function Action(p:{id:string; title:string; run:()=>void; icon?:string; p
 }
 
 export function Fader(p:{id:string; title:string; value:number; min:number; max:number; step:number;
-  color:string; format:(n:number)=>string; commit:(n:number)=>void; disabled:boolean; compact?:boolean;
+  color:string; format:(n:number)=>string; commit:(n:number)=>void|Promise<boolean>; disabled:boolean; compact?:boolean; keepKeyFocus?:boolean;
   revision:number|undefined; scope:string}) {
-  type Gesture={scope:string;revision:number|undefined;cancelled:boolean};
+  type Gesture={scope:string;revision:number|undefined;cancelled:boolean;pointer:boolean};
   const drag=signal<number|null>(null);
   const live=()=>drag() ?? p.value;
   let gesture:Gesture|undefined, pointer:number|undefined, disposed=false;
-  const begin=()=>({scope:p.scope,revision:p.revision,cancelled:p.disabled});
+  const begin=(pointer=false)=>({scope:p.scope,revision:p.revision,cancelled:p.disabled,pointer});
+  const keySave=signal<Gesture|null>(null);
+  const busy=()=>p.disabled && keySave()?.scope===p.scope;
+  function commit(n:number,g:Gesture) {
+    if(platform.name!=="web" || !p.keepKeyFocus || g.pointer) {void p.commit(n); return;}
+    // Keep only this thumb focusable while its own non-pointer edit is
+    // saving. We never request focus, and the revision and write locks
+    // still reject every pointer, key or accessibility step while pending.
+    keySave.set(g);
+    const finish=()=>{if(!disposed && keySave()===g) keySave.set(null);};
+    void Promise.resolve(p.commit(n)).then(finish,finish);
+  }
   const fresh=(g:Gesture)=>!disposed && !p.disabled && g.revision!==undefined &&
     g.revision===p.revision && g.scope===p.scope;
   function cancel() {
@@ -117,6 +128,8 @@ export function Fader(p:{id:string; title:string; value:number; min:number; max:
     // Subscribe while idle too. A trip away and back is still a cancellation.
     const scope=p.scope, revision=p.revision, locked=p.disabled;
     if(gesture && (locked || gesture.scope!==scope || gesture.revision!==revision)) cancel();
+    const saving=keySave();
+    if(saving && saving.scope!==scope) keySave.set(null);
   });
   cleanup(()=>{disposed=true;});
   return <View style={p.compact?{...row,flex:1,gap:12}:{gap:5}}
@@ -124,7 +137,7 @@ export function Fader(p:{id:string; title:string; value:number; min:number; max:
       if(e.touches.length>1) {cancel(); return;}
       // Capture before the first movement, including a press on an unchanged thumb.
       pointer=e.identifier;
-      gesture=begin();
+      gesture=begin(true);
     }}
     onTouchEndCapture={e=>{if(pointer===e.identifier) pointer=undefined;}}
     onTouchCancelCapture={e=>{if(pointer===e.identifier) {pointer=undefined; cancel();}}}
@@ -140,8 +153,9 @@ export function Fader(p:{id:string; title:string; value:number; min:number; max:
         <Text testID={p.id+"-value"} style={mono}>{p.format(live())}</Text>
       </View>
     </If>
-    <Slider testID={p.id} accessibilityLabel={p.title} value={live()} min={p.min} max={p.max}
-      step={p.step} disabled={p.disabled} style={p.compact?{flex:1}:{width:"100%"}}
+    <Slider testID={p.id} accessibilityLabel={p.title+(busy()?" · Đang lưu":"")} value={live()} min={p.min} max={p.max}
+      step={p.step} disabled={p.disabled && !busy()} accessibilityState={busy()?{busy:true}:undefined}
+      style={{...(p.compact?{flex:1}:{width:"100%"}),...(busy()?{pointerEvents:"none" as const,opacity:.55}:{})}}
       trackStyle={{height:24,justifyContent:"center",paddingHorizontal:5}}
       indicatorStyle={{height:5,borderRadius:3,backgroundColor:"#35353e"}}
       rangeStyle={{borderRadius:3,backgroundColor:p.color}}
@@ -159,7 +173,7 @@ export function Fader(p:{id:string; title:string; value:number; min:number; max:
         gesture=undefined;
         drag.set(null);
         if(g && !g.cancelled && fresh(g) && typeof e.value==="number" && e.value!==p.value)
-          p.commit(Number(e.value.toFixed(3)));
+          commit(Number(e.value.toFixed(3)),g);
       }}/>
     <If when={!!p.compact}>
       <Text testID={p.id+"-value"} style={{...mono,width:70,textAlign:"right"}}>{p.format(live())}</Text>
