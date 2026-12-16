@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.80. Nhấn Esc hủy lượt kéo thân hoặc mép clip ngay cả khi tiêu điểm vẫn ở thanh phát.
-- **Đã kiểm:** NSH Web/Linux với hai kênh Jazz trùng tên: hủy không lưu hoặc đổi kênh đang chọn. Giữ bản nghe thử, bản xuất và WAV gốc; vẫn cho phép lượt kéo hợp lệ kế tiếp.
+- **Hiện tại:** Stillmix 0.1.81. Kiểm tra đúng bản WAV hiện hành trước khi sao chép đường dẫn.
+- **Đã kiểm:** NSH Web/Linux: tệp WAV đã dời vẫn nguyên; không sao chép đường dẫn cũ hoặc đường dẫn khác khi bản xuất đổi. Tệp còn khớp vẫn sao chép được.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -102,3 +102,5 @@
 - [ ] Đo trực tiếp riêng kênh trái/phải khi phát; thanh Master hiện tại chỉ tóm tắt mẫu cao nhất của bản dựng hợp lệ.
 
 - [x] 0.1.80: kiểm thực trên Web phím Esc trong khi giữ thân và mép clip, cuộn, cùng lượt kéo và Hoàn tác hợp lệ sau khi hủy.
+
+- [x] 0.1.81: xác minh một lần khi sao chép đường dẫn WAV, không gửi bất kỳ lệnh ghi hoặc đo nào.

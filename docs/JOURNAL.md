@@ -382,3 +382,7 @@
 ## 16/12/2026 · 0.1.80, hủy kéo clip bằng Esc từ thanh phát
 - Trước đây Esc chỉ hủy khi tiêu điểm đang ở trong Dòng thời gian: nếu vẫn ở nút Phát, thả chuột có thể lưu lượt kéo mà người dùng vừa định hủy. Dùng phím tắt của ứng dụng nhưng chỉ áp lên lượt kéo đang giữ, không lấy tiêu điểm hoặc chặn hành vi Esc khác. Hỗ trợ thân clip và tay nắm thật, có nhắc Esc trong vị trí dự kiến.
 - Bản NSH đóng gói qua Web/Linux: kiểm với hai kênh Jazz trùng tên, nút Phát và thao tác cuộn, giữ đúng kênh và WAV gốc. Chưa kiểm phím hay âm thanh qua thiết bị macOS.
+
+## 16/12/2026 · 0.1.81, xác minh đường dẫn WAV trước khi sao chép
+- Sau khi người dùng dời WAV trong Finder hoặc trình quản lý tệp, nút Sao chép có thể còn nhìn thấy bản cũ đến lượt đọc trạng thái tiếp theo. Nay chỉ ghi vào clipboard sau một lần xác minh đúng đường dẫn, mã bản xuất và revision. Không tự sao chép tệp thay thế, đo, dựng hay xuất lại.
+- Kiểm trên NSH Web/Linux và dịch vụ thật với WAV tổng hợp: tệp đã dời còn nguyên, đường dẫn cũ không được chép; nếu bản xuất vẫn khớp thì sao chép bình thường. Việc xác minh không phải là bảo đảm tệp sẽ không bị dời tiếp. Chưa kiểm clipboard macOS native.

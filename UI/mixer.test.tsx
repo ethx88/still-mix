@@ -2634,3 +2634,30 @@ test("Master uses one explicitly combined peak and hides it while its render can
   await app.waitFor("Đỉnh mẫu -9.8 dBFS");
   expect(app.requests().map(q=>q.method)).toEqual(["GET","GET","GET"]);
 });
+
+test("Master Copy verifies the original current artifact before copying, never redirects or replays",async()=>{
+  const valid={...measured,exportPath:"/fixture/Exports/Stillmix-export-r7-aaaaaaaaaaaa.wav"};
+  const replacement={...valid,revision:8,exportId:secondId,measurement:null,
+    exportPath:"/fixture/Exports/Stillmix-export-r8-bbbbbbbbbbbb.wav"};
+  for(const [label,reply,expected] of [
+    ["same", {body:valid},valid.exportPath],
+    ["moved", {body:missingMaster},"sentinel"],
+    ["another revision", {body:replacement},"sentinel"],
+    ["unknown identity", {body:{...valid,exportId:"not-a-receipt"}},"sentinel"],
+    ["offline", {status:503,body:{error:"Connection unavailable"}},"sentinel"]
+  ] as const) {
+    let reads=0;
+    const app=await open("./main.tsx",{...desktop,clipboard:"sentinel",network:{
+      "GET */api/state":()=>++reads===1?{body:valid}:reply
+    }});
+    await app.press("id:nav-output");
+    await app.waitFor("id:copy");
+    await app.press("id:copy");
+    await app.waitUntil(()=>reads===2 && !app.shows("Đang kiểm tra…"));
+    expect(app.clipboard()).toBe(expected);
+    expect(app.requests().filter(q=>q.method==="POST")).toEqual([]);
+    expect(app.shows("Đã sao chép đường dẫn.") || app.shows("Đã gửi yêu cầu sao chép.")).toBe(label==="same");
+    if(label==="moved" || label==="offline") expect(app.shows("id:copy")).toBe(false);
+    if(label==="another revision") expect(app.shows(replacement.exportPath)).toBe(true);
+  }
+});

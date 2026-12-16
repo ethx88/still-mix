@@ -221,6 +221,7 @@ export function session() {
     clearBatchReadback();
   }
   const problem=signal(""), note=signal(""), selected=signal("");
+  const copyingPath=signal(false);
   // Keep only the sample boundaries and scale, never a grant to seek/export.
   // This belongs to the editor session, not a mounted Arrangement or a file.
   const timelineView=signal<TimeView|null>(null);
@@ -745,18 +746,43 @@ export function session() {
     if(command) void run("mix",{},command);
   }
   async function copyPath() {
-    const path=exportPath();
-    if (!path) return;
+    const before=state(), path=exportPath();
+    if(disposed || copyingPath() || pending() || !before || !path) return;
+    const artifact=exportArtifact(before);
+    note.set("");
+    if(!artifact) {
+      problem.set("Chưa xác minh được tệp WAV. Nhấn Đồng bộ trước khi sao chép.");
+      return;
+    }
+    const same=()=>{
+      const next=state(), current=next && exportArtifact(next);
+      return !disposed && next?.revision===before.revision && next.project.name===before.project.name &&
+        current?.id===artifact.id && current.path===path && exportPath()===path;
+    };
+    copyingPath.set(true);
     try {
+      // A user can move the WAV in a file manager between background polls.
+      // Recheck once, and never put a newer export in the clipboard implicitly.
+      if(!await run("state") || disposed) return;
+      if(!same()) {
+        problem.set(exportPath()?
+          "Bản xuất đã đổi. Kiểm tra tệp hiện tại rồi bấm Sao chép lại.":
+          "Tệp WAV không còn khả dụng ở vị trí cũ. Kiểm tra Exports/ trước khi sao chép.");
+        return;
+      }
       const outcome=await Clipboard.writeText(path);
+      if(!same()) return;
       if(outcome==="failed") throw Error();
       note.set(outcome==="written"?"Đã sao chép đường dẫn.":"Đã gửi yêu cầu sao chép.");
+    } catch {
+      if(same()) problem.set("Không sao chép được đường dẫn.");
+    } finally {
+      if(!disposed) copyingPath.set(false);
     }
-    catch { problem.set("Không sao chép được đường dẫn."); }
   }
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,exportUnverified,exportPath,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath,copyingPath};
 }
 export type Session=ReturnType<typeof session>;
