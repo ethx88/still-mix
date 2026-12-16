@@ -1,4 +1,4 @@
-# Stillmix 0.1.72 · bản thử NSH
+# Stillmix 0.1.73 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -7,6 +7,8 @@ Nếu thư mục **Exports/** không ghi được, Stillmix nêu rõ quyền ghi
 Nếu mất phản hồi khi xuất WAV toàn bài, Stillmix đọc lại bản xuất hiện tại. Nếu có bản WAV mới khớp đúng bản phối, giao diện chỉ báo có tệp mới để mở trong **Bản xuất**, không tự xuất lại hoặc xác nhận giao dịch trước.
 
 Nếu mất phản hồi sau khi thêm nhiều WAV, khi đọc lại thấy đủ các tệp đã có kênh, Stillmix báo tình trạng hiện tại và đưa ra nút về Dòng thời gian. Không tự gửi lại lệnh nhập.
+
+Nếu rời **Nguồn WAV** khi đang thêm một tệp, bản phối vẫn nhận tệp khi lần thêm thành công, nhưng không tự đổi kênh đang chỉnh. Nếu vẫn ở đúng màn đã gửi lệnh, kênh mới được chọn như trước.
 
 Khi nhập nhiều tệp, một WAV không đọc được sẽ chặn cả nhóm. **Nguồn WAV** nêu tên tệp để bỏ chọn hoặc xuất lại dưới dạng WAV PCM; lỗi này không theo sang Dòng thời gian.
 

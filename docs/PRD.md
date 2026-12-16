@@ -43,7 +43,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Khi bấm Vừa clip hoặc Mốc WAV, đưa hàng đã chọn vào tầm nhìn cùng với vùng thời gian đích, kể cả khi mức phóng đã đúng. Không can thiệp lúc cuộn tay hoặc tua.
 
-- Sau khi thêm nhiều WAV, chỉ chọn kênh mới đầu tiên nếu vẫn ở đúng màn Nguồn WAV đã gửi lệnh. Rời màn đó không hủy lần thêm, nhưng kết quả đến muộn không đổi kênh đang chỉnh.
+- Khi thêm WAV, chỉ tự chọn kênh mới (kênh đầu tiên nếu thêm nhóm) nếu vẫn ở đúng màn Nguồn WAV đã gửi lệnh. Rời màn đó không hủy lần thêm. Kết quả đến muộn không đổi kênh đang chỉnh, kể cả khi đã quay lại Nguồn WAV trước khi nhận kết quả.
 
 - Luôn có cách gỡ thủ công kênh WAV đang liên kết dù tên nguồn không có trong danh sách hiện tại. Không kết luận tệp đã mất chỉ vì danh sách bị giới hạn; không tự gỡ hoặc xóa tệp.
 

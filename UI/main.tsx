@@ -122,6 +122,14 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   }
   const visible=()=>multi()?available():inputs();
   const slots=()=>Math.max(0,16-m.tracks().length);
+  async function addOne(name:string) {
+    const ok=await m.run("import",{name});
+    // The session applies the confirmed import even if this view is gone.
+    // Only the view which sent it may make the new lane the active one.
+    if(!ok || !mounted) return;
+    const lane=imported(name);
+    if(lane) m.selected.set(lane.id);
+  }
   const numberOf=(name:string)=>chosen().indexOf(name)+1;
   const full=()=>chosen().length>=slots();
   const over=()=>chosen().length>slots();
@@ -267,7 +275,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
           <If when={multi()} else={
             <If when={!!imported(name())} else={
               <Action title="Thêm kênh" id={"import-"+name()} primary disabled={m.locked() || !slots()}
-                run={()=>{void m.run("import",{name:name()});}}/>}>
+                run={()=>{void addOne(name());}}/>}>
               <Action title="Gỡ kênh" id={"remove-"+name()} disabled={m.locked()}
                 run={()=>{void m.run("remove",{trackId:imported(name())?.id});}}/>
             </If>}>

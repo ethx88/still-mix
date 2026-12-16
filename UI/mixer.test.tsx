@@ -540,6 +540,37 @@ test("batch: ordered single request; imported names excluded; retry preserves ch
   expect(app.texts()).toContain("Chưa có bản nghe thử cho r8");
 });
 
+test("single WAV acknowledgement selects its lane only in the original Sources view",async()=>{
+  for(const route of ["leave","return","stay"] as const) {
+    const data=state();
+    const tracks=data.project.tracks;
+    const stem={...tracks[0],id:"stem",instrument:"wav",name:"Stem",file:"Inputs/Stem.wav"};
+    const next={...data,revision:data.revision+1,project:{...data.project,tracks:[...tracks,stem]}};
+    const app=await open("./main.tsx",{...desktop,platform:"web",width:1024,height:660,network:{
+      "GET */api/state":{body:data},
+      "POST */api/import":{body:next,delay:650}
+    }});
+    await app.press("id:nav-sources");
+    await app.press("id:import-Stem.wav");
+    if(route!=="stay") {
+      await app.press("id:nav-mix");
+      await app.press("id:select-bass");
+      expect(app.accessibility("id:channel-name")?.name).toBe("Kênh 4 · BASS");
+      if(route==="return") await app.press("id:nav-sources");
+    }
+    if(route!=="leave") {
+      await app.waitFor("id:remove-Stem.wav");
+      await app.press("id:nav-mix");
+    }
+    await app.waitFor("id:select-stem");
+    expect(app.accessibility("id:channel-name")?.name).toBe(route==="stay"?"Kênh 5 · Stem":"Kênh 4 · BASS");
+    expect(app.enabled("id:undo")).toBe(false);
+    const posts=app.requests().filter(q=>q.method==="POST");
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(posts[0].body!)).toEqual({revision:7,name:"Stem.wav"});
+  }
+});
+
 test("batch acknowledgement selects its first lane only in the original Sources view",async()=>{
   for(const leave of [true,false]) {
     const data={...state(),inputs:["First.wav","Second.wav"]};
