@@ -408,3 +408,7 @@
 - NSH 0.10 không còn ký app macOS mặc định; launcher giữ hành vi ad hoc cũ với `--sign -`. Đối chiếu lệnh và trợ giúp CLI, không tuyên bố đã ký hoặc chạy .app thật trên macOS.
 - NSH 0.10 dồn Slider ChangeEnd về lúc nhả. Trên Chromium, phiên nâng thẳng có ChangeEnd nhưng không tạo được phiên chỉnh từ Change, nên nhấn phím không ghi. Đường fader Web mới giữ một giá trị tạm theo kênh và revision từ lúc nhấn tới lúc nhả, không gửi lặp hoặc lấy lại tiêu điểm. Kiểm các ca phím nhả bằng runner Web thật của NSH thay vì mô phỏng headless. Giữ đường xử lý chuột và native.
 - Kiểm hai kích thước trên NSH Web/Linux đóng gói với cầu nối thật, WAV tổng hợp, phát/tua, điều khiển bàn phím và xuất PCM 48 kHz/24-bit. Chọn thư mục và kéo giữa các view không mở thêm chức năng nhập. Chưa kiểm VoiceOver, thiết bị phát hay tốc độ trên Mac.
+
+## 17/12/2026 · 0.1.87, thông báo đúng khi danh sách WAV trống
+- Màn hình thêm kênh và Nguồn WAV báo chưa thấy WAV phù hợp, thay vì nói Inputs/ không có tệp. Nêu giới hạn tên 180 ký tự và giữ cách Làm mới. Không thay điều kiện chọn tệp, dung lượng đọc, lỗi nhập hoặc hướng dẫn riêng cho kênh đã liên kết.
+- Kiểm đối chứng 0.1.86 và 0.1.87 trên NSH Web/Linux 1024 × 660 và 1440 × 900, với cầu nối thật và WAV PCM tổng hợp tên 181 ký tự. Tên ngắn được liệt kê sau Làm mới và chỉ thêm khi bấm; giữ thông báo riêng cho kênh có nguồn vắng. Chưa kiểm native macOS hay VoiceOver.

@@ -79,7 +79,7 @@ function EmptyWorkspace(p:{m:Session;open:()=>void}) {
     <Text role="header" style={{color:ink,fontSize:23,fontWeight:640}}>Thêm kênh đầu tiên</Text>
     <Text testID="empty-hint" style={{color:soft,fontSize:14,lineHeight:22,textAlign:"center",maxWidth:440}}>
       {count()?"Có "+count()+" tệp WAV trong Inputs/. Chọn tệp để thêm vào bản phối.":
-        "Đặt tệp WAV vào thư mục Inputs/ của dự án. Trong Nguồn WAV, nhấn Làm mới rồi chọn Thêm kênh."}
+        "Chưa thấy WAV phù hợp trong Inputs/. Kiểm tra tên tệp rồi nhấn Làm mới trong Nguồn WAV."}
     </Text>
     <Action id="empty-sources" icon="sources" title="Mở Nguồn WAV" primary run={p.open}/>
   </View>;
@@ -203,7 +203,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
       <View style={{...card,padding:18,gap:8}}>
         <Text style={{color:ink,fontSize:18,fontWeight:630}}>Nhập kênh từ Inputs/</Text>
         <Text style={{color:soft,fontSize:14,lineHeight:21}}>
-          Đặt WAV PCM 44,1 / 48 / 96 kHz vào Inputs/ rồi nhấn Làm mới. Hỗ trợ mono hoặc stereo, 16/24/32-bit; bản dựng luôn ở 48 kHz.
+          Đặt WAV PCM 44,1 / 48 / 96 kHz vào Inputs/ rồi nhấn Làm mới. Tên tệp tối đa 180 ký tự. Hỗ trợ mono hoặc stereo, 16/24/32-bit; bản dựng luôn ở 48 kHz.
         </Text>
         <Text style={{color:soft,fontSize:14,lineHeight:21}}>
           Mặc định kênh vào từ đầu bản phối. Chọn kênh WAV trên dòng thời gian để chỉnh thời điểm vào, cắt clip hoặc đặt fade. Gỡ kênh không xoá tệp gốc.
@@ -274,7 +274,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
         </View>
       </If>
       <If when={!visible().length && (multi() || !unlisted().length)}>
-        <Text style={{color:soft}}>{multi()?"Không còn tệp WAV nào chưa thêm.":"Chưa có tệp WAV trong Inputs/."}</Text>
+        <Text style={{color:soft}}>{multi()?"Không còn WAV phù hợp để thêm trong danh sách.":"Chưa thấy WAV phù hợp trong Inputs/."}</Text>
       </If>
       <Each of={visible()} key={name=>name}>{name=>
         <View style={{...card,...row,padding:12,gap:12,borderColor:numberOf(name())?"#a55d41":card.borderColor}}>
