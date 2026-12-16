@@ -1,8 +1,8 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.73. Khi thêm một WAV, chỉ đổi sang kênh mới nếu vẫn ở đúng màn gửi lệnh.
-- **Đã kiểm:** Nhập một WAV để tăng từ 15 lên 16 kênh bằng NSH Web/Linux và cầu nối thật. Khi rời Nguồn WAV, kể cả rời rồi quay lại, kết quả không đổi kênh đã chọn. Tệp nguồn, kênh cũ và kết quả xuất giữ nguyên so với bản trước.
-- **Tiếp theo trên cloud:** Kiểm giới hạn đọc và nhập WAV qua bộ chọn tệp; vẫn dùng Inputs/.
+- **Hiện tại:** Stillmix 0.1.74. Cảnh báo phần cuối clip nằm ngoài bản phối xác định đúng số kênh khi trùng tên.
+- **Đã kiểm:** Dời clip WAV 10 ms qua cuối bài ở 1024 × 660 và 1440 × 900 bằng NSH Web/Linux với cầu nối thật. Cảnh báo ước tính và sau khi dựng khớp 480 mẫu; hoàn tác đúng kênh và dựng lại khớp từng byte bản trước.
+- **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
 ## Đã hoàn thành trong 0.1.0
@@ -18,7 +18,8 @@
 - [x] 0.1.3: tạo dự án trống khi chọn rõ thư mục mới; dẫn tới thao tác thêm stem đầu tiên.
 - [x] 0.1.1: chuyển WAV 44,1/96 kHz → 48 kHz đã kiểm tra trên Linux.
 - [x] 0.1.2: tăng tốc đổi tần số tùy chọn khi Python đã có NumPy; giữ mặc định không cần cài thêm.
-- [ ] Nhập WAV qua bộ chọn tệp. [NSH 0.9.0 có Picker.pickFiles cho TSX](https://github.com/longbridge/nsh/blob/v0.9.0/website/modules/nsh.md#pickerpickfiles); Stillframe đã thử chọn SRT có giới hạn trên Web. Stillmix chưa xác minh giới hạn đọc WAV và hỗ trợ native macOS, nên tiếp tục dùng Inputs/; chưa bật thêm quyền. Đo chi phí dựng trên Mac và trên bản phối ngắn trước khi cân nhắc bật tăng tốc mặc định.
+- [x] Kiểm khả thi bộ chọn WAV trên Web với NSH 0.9.0: mỗi tệp được đọc toàn bộ trước khi ứng dụng nhận dữ liệu, kể cả khi chỉ đọc lát 44 byte; giới hạn theo từng tệp, không phải cả nhóm. Chưa bật tính năng hay thêm quyền.
+- [ ] Chỉ xem xét lại chọn WAV khi có giới hạn theo cả nhóm trước khi đọc hoặc đường sao chép theo khối, kiểm hủy và lỗi mà không thay WAV đã có. Hộp chọn native chưa được xác minh.
 - [x] 0.1.4: đặt vị trí bắt đầu cho clip WAV và kiểm cùng bản xuất.
 - [x] 0.1.5: kiểm fade đầu/cuối WAV qua NSH, dịch vụ và tệp đã giải mã.
 - [x] 0.1.6: đo đường xuất không dựng lại bản nghe thử còn khớp, kiểm sao chép độc lập và dựng mới khi đầu vào thay đổi.
@@ -87,3 +88,5 @@
 - [x] 0.1.71: kiểm phản hồi thêm nhiều WAV khi đổi màn hình và chọn kênh khác; giữ thứ tự và thiết lập cũ, chỉ ghi một lần mỗi lượt.
 - [x] 0.1.72: kiểm bàn phím và trạng thái trợ năng của Nén nhẹ trên Web, cùng WAV và phép đo đỉnh mẫu/true peak. Nhánh native không đổi.
 - [x] 0.1.73: kiểm phản hồi muộn khi thêm một WAV, kênh mới đúng tệp và không đổi kênh đã chọn sau khi rời màn nhập.
+
+- [x] 0.1.74: phân biệt các kênh trùng tên có phần cuối ngoài bản phối, giữ nguyên cách tính phần dư và cách hiển thị tên duy nhất.
