@@ -1,4 +1,4 @@
-import { Canvas, Text, View, cleanup, effect, platform, signal, type KeyEvent, type ViewRef } from "nsh";
+import { Canvas, Text, View, cleanup, effect, keymap, platform, signal, type KeyEvent, type ViewRef } from "nsh";
 import { Button, Slider } from "nsh/base";
 
 export const ink="#f4f4f5", soft="#a8a8b3", faint="#868692", edge="#303037";
@@ -162,6 +162,30 @@ export function TrackToggle(p:{id:string; title:string; hint:string; selected:bo
   </View>;
 }
 
+const faderKeys={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down",Home:"home",End:"end",PageUp:"pageup",PageDown:"pagedown"} as const;
+const captureFaderKeys=Object.values(faderKeys);
+const passFaderKeys=Object.fromEntries(captureFaderKeys.map(k=>[k,()=>{}]));
+
+// Linear NSH Slider key steps: the first step from an off-grid value
+// lands on the grid in its direction; Page moves one tenth of the range.
+export function faderKeyValue(key:string,v:number,min:number,max:number,step:number) {
+  if(key==="Home") return min;
+  if(key==="End") return max;
+  const clamp=(n:number)=>Math.max(min,Math.min(max,n));
+  const snap=(n:number)=>n>=max?max:clamp(Number((min+Math.round((n-min)/step)*step).toFixed(6)));
+  const from=clamp(v), grid=snap(from), up=key==="ArrowRight" || key==="ArrowUp" || key==="PageUp";
+  const one=()=>{
+    const at=(from-min)/step, whole=Math.abs(at-Math.round(at))<1e-9;
+    const next=whole?Math.round(at)+(up?1:-1):up?Math.ceil(at):Math.floor(at);
+    return clamp(Number((min+next*step).toFixed(6)));
+  };
+  if(key==="PageUp" || key==="PageDown") {
+    const next=snap(from+(up?1:-1)*(max-min)/10);
+    if(next!==grid) return next;
+  }
+  return one();
+}
+
 export function Fader(p:{id:string; title:string; value:number; min:number; max:number; step:number;
   color:string; format:(n:number)=>string; commit:(n:number)=>void|Promise<boolean>; disabled:boolean; compact?:boolean; keepKeyFocus?:boolean;
   revision:number|undefined; scope:string}) {
@@ -194,9 +218,54 @@ export function Fader(p:{id:string; title:string; value:number; min:number; max:
     const saving=keySave();
     if(saving && saving.scope!==scope) keySave.set(null);
   });
-  cleanup(()=>{disposed=true;});
+  const webKeys=platform.name==="web" && p.keepKeyFocus===true;
+  let key:string|undefined, unbind:(()=>void)|undefined;
+  function dropKey() {
+    if(key!==undefined) {key=undefined;gesture=undefined;drag.set(null);}
+  }
+  function blurKey() {dropKey();unbind?.();unbind=undefined;}
+  function focusKey() {
+    if(!webKeys || unbind) return;
+    // The v0.10 Slider's own arrow binding can yield ChangeEnd without
+    // Change. Pass through a higher-priority scoped binding to the raw
+    // events on this wrapper and own one controlled keyboard gesture.
+    unbind=keymap.bind(passFaderKeys,
+      {forFocus:true,overFocused:true,passThrough:true,repeat:true,when:"notEditing"});
+  }
+  function keyDown(e:KeyEvent) {
+    const adjustment=Object.hasOwn(faderKeys,e.key);
+    if(!webKeys) {
+      if(adjustment && pointer===undefined && gesture?.cancelled) gesture=undefined;
+      return;
+    }
+    if(e.key==="Tab") {dropKey();return;}
+    if(!adjustment || !e.defaultPrevented || e.cancelled || e.isComposing || e.modifiers.alt ||
+       e.modifiers.control || e.modifiers.platform || e.modifiers.altGraph || e.modifiers.shift ||
+       pointer!==undefined) return;
+    if(!e.repeat) {
+      dropKey();
+      key=e.key;
+      gesture=begin();
+      if(p.disabled || keySave()) cancel();
+    }
+    const g=gesture;
+    if(key!==e.key || !g || g.cancelled || !fresh(g)) return;
+    drag.set(faderKeyValue(e.key,live(),p.min,p.max,p.step));
+  }
+  function finish(value:unknown) {
+    if(pointer!==undefined) return;
+    const g=gesture;
+    gesture=undefined;
+    drag.set(null);
+    if(g && !g.cancelled && fresh(g) && typeof value==="number" && value!==p.value)
+      commit(Number(value.toFixed(3)),g);
+  }
+  cleanup(()=>{disposed=true;blurKey();});
   return <View style={p.compact?{...row,flex:1,gap:12}:{gap:5}}
+    onFocusIn={webKeys?focusKey:undefined} onFocusOut={webKeys?blurKey:undefined}
+    captureKeys={webKeys?captureFaderKeys:undefined}
     onTouchStartCapture={e=>{
+      dropKey();
       if(e.touches.length>1) {cancel(); return;}
       // Capture before the first movement, including a press on an unchanged thumb.
       pointer=e.identifier;
@@ -204,11 +273,12 @@ export function Fader(p:{id:string; title:string; value:number; min:number; max:
     }}
     onTouchEndCapture={e=>{if(pointer===e.identifier) pointer=undefined;}}
     onTouchCancelCapture={e=>{if(pointer===e.identifier) {pointer=undefined; cancel();}}}
-    onKeyDown={e=>{
-      // A slider cancelled by the platform may never send onChangeEnd.
-      if(pointer===undefined && gesture?.cancelled &&
-        ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown"].includes(e.key))
-        gesture=undefined;
+    onKeyDown={keyDown}
+    onKeyUp={e=>{
+      if(!webKeys || key!==e.key) return;
+      if(e.cancelled || e.isComposing) {dropKey();return;}
+      key=undefined;
+      finish(drag());
     }}>
     <If when={!p.compact}>
       <View style={{...row,justifyContent:"space-between"}}>
@@ -224,20 +294,11 @@ export function Fader(p:{id:string; title:string; value:number; min:number; max:
       rangeStyle={{borderRadius:3,backgroundColor:p.color}}
       thumbStyle={{height:13,width:13,borderRadius:7,backgroundColor:ink}}
       onChange={e=>{
-        if(disposed || p.disabled || typeof e.value!=="number") return;
+        if(disposed || key!==undefined || p.disabled || typeof e.value!=="number") return;
         const g=gesture??=begin(); // Keyboard and assistive steps have no pointer.
         if(!g.cancelled && fresh(g)) drag.set(e.value);
       }}
-      onChangeEnd={e=>{
-        // The SDK also emits Release for a key step. It must not close or
-        // re-arm the pointer transaction before the original contact ends.
-        if(pointer!==undefined) return;
-        const g=gesture;
-        gesture=undefined;
-        drag.set(null);
-        if(g && !g.cancelled && fresh(g) && typeof e.value==="number" && e.value!==p.value)
-          commit(Number(e.value.toFixed(3)),g);
-      }}/>
+      onChangeEnd={e=>{if(key===undefined) finish(e.value);}}/>
     <If when={!!p.compact}>
       <Text testID={p.id+"-value"} style={{...mono,width:70,textAlign:"right"}}>{p.format(live())}</Text>
     </If>

@@ -402,3 +402,9 @@
 ## 16/12/2026 · 0.1.85, phân biệt nút thêm và gỡ WAV trong trình đọc màn hình
 - Tên nút trợ năng ở Nguồn WAV trước đây chỉ là Thêm kênh hoặc Gỡ kênh, giống nhau giữa các hàng. Thêm tên WAV đầy đủ vào cả hai thao tác, với số kênh hiện tại cho Gỡ kênh. Giữ nguyên nhãn nhìn, ràng buộc khi đang lưu và thao tác theo đúng tham chiếu; không sửa nguồn hay bổ sung Hoàn tác cấu trúc.
 - Kiểm qua NSH Web/Linux với hai kênh trùng tên, tên WAV tiếng Việt dài và hai khổ màn hình. Rời Dòng thời gian dừng bản đang phát; gỡ take 48 kHz và thêm take 96 kHz khác độ dài không ghi đè WAV. Chỉ hoàn tác được chỉnh vị trí sau khi thêm: bản xuất và bản nghe thử khớp lại từng mẫu. Chưa kiểm VoiceOver/native macOS hoặc thiết bị phát.
+
+## 16/12/2026 · 0.1.86, Native Shell 0.10.0
+- Nâng lên NSH ổn định 0.10.x; dùng CLI và runtime Web chính thức v0.10.0, commit 138a434. Đường truyền tín hiệu qua Wasm mới nằm trong runtime Web. Không đổi DSP, quyền, mô hình dữ liệu, Undo hay cách nhập WAV từ Inputs/.
+- NSH 0.10 không còn ký app macOS mặc định; launcher giữ hành vi ad hoc cũ với `--sign -`. Đối chiếu lệnh và trợ giúp CLI, không tuyên bố đã ký hoặc chạy .app thật trên macOS.
+- NSH 0.10 dồn Slider ChangeEnd về lúc nhả. Trên Chromium, phiên nâng thẳng có ChangeEnd nhưng không tạo được phiên chỉnh từ Change, nên nhấn phím không ghi. Đường fader Web mới giữ một giá trị tạm theo kênh và revision từ lúc nhấn tới lúc nhả, không gửi lặp hoặc lấy lại tiêu điểm. Kiểm các ca phím nhả bằng runner Web thật của NSH thay vì mô phỏng headless. Giữ đường xử lý chuột và native.
+- Kiểm hai kích thước trên NSH Web/Linux đóng gói với cầu nối thật, WAV tổng hợp, phát/tua, điều khiển bàn phím và xuất PCM 48 kHz/24-bit. Chọn thư mục và kéo giữa các view không mở thêm chức năng nhập. Chưa kiểm VoiceOver, thiết bị phát hay tốc độ trên Mac.

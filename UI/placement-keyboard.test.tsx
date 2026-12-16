@@ -1,4 +1,17 @@
 import { expect, open, test } from "nsh/test";
+import { faderKeyValue } from "./controls";
+
+test("linear keyboard steps keep exact bounds and settle off-grid sources in the intended direction",()=>{
+  expect(faderKeyValue("ArrowRight",491,0,1475,480)).toBe(960);
+  expect(faderKeyValue("ArrowLeft",959,0,1475,480)).toBe(480);
+  expect(faderKeyValue("ArrowRight",1440,0,1475,480)).toBe(1475);
+  expect(faderKeyValue("ArrowLeft",1475,0,1475,480)).toBe(1440);
+  expect(faderKeyValue("Home",900,0,1475,480)).toBe(0);
+  expect(faderKeyValue("End",0,0,1475,480)).toBe(1475);
+  expect(faderKeyValue("PageUp",-6,-60,12,.5)).toBe(1);
+  expect(faderKeyValue("PageDown",.012,-1,1,.01)).toBe(-.19);
+});
+
 
 test("placement on Web: consecutive keyboard steps preserve focus through their own save",async()=>{
   const track=(id:string,file:string,startFrame:number)=>({id,name:"Jazz",instrument:"wav",file,startFrame,

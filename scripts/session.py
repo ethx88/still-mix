@@ -108,15 +108,27 @@ def interrupt(_signal, _frame):
     raise KeyboardInterrupt
 
 
+def require_nsh():
+    nsh = shutil.which("nsh")
+    if not nsh:
+        raise RuntimeError("Cần CLI Native Shell của Longbridge (NSH 0.10.x) trong PATH.")
+    version = sp.check_output([nsh, "--version"], text=True).strip()
+    if not re.fullmatch(r"nsh 0\.10\.\d+(?: \([0-9a-f]{7,40}\))?", version):
+        raise RuntimeError("Cần Native Shell 0.10.x bản ổn định.")
+    return nsh
+
+
+def macos_package_command(nsh, out):
+    # NSH 0.10 leaves the app unsigned by default. The local session
+    # keeps the ad-hoc signing that earlier NSH did automatically.
+    return [nsh, "package", ".", "--target", "macos", "--name", "Stillmix",
+            "--id", "com.stillmix.studio", "--sign", "-", "-o", str(out)]
+
+
 def launch(project, *, build_only=False, new_empty=False):
     if new_empty and (build_only or project is None):
         raise ValueError("--new-empty needs an explicit project directory and cannot build headless.")
-    nsh = shutil.which("nsh")
-    if not nsh:
-        raise RuntimeError("Cần CLI Native Shell của Longbridge (NSH 0.9.x) trong PATH.")
-    version = sp.check_output([nsh, "--version"], text=True)
-    if not re.match(r"nsh 0\.9\.\d+\b", version):
-        raise RuntimeError("Cần Native Shell 0.9.x.")
+    nsh = require_nsh()
     if not build_only:
         major = platform.mac_ver()[0].split(".")[0]
         if sys.platform != "darwin" or not major.isdigit() or int(major) < 15:
@@ -131,14 +143,13 @@ def launch(project, *, build_only=False, new_empty=False):
         try:
             service = start_service(tmp / "synthetic-build" if build_only else project, token, new_empty=new_empty)
             port = await_port(service)
-            ui = stage_ui(ROOT, tmp, port, token, tests=build_only)
+            ui = stage_ui(ROOT, tmp, port, token)
             if build_only:
                 sp.run([nsh, "build", ".", "--release", "-o", str(tmp/"built")], cwd=ui, check=True)
                 return
             out = tmp / "product"
             # Never run a hot reload server with an app session token.
-            sp.run([nsh, "package", ".", "--target", "macos", "--name", "Stillmix",
-                    "--id", "com.stillmix.studio", "-o", str(out)], cwd=ui, check=True)
+            sp.run(macos_package_command(nsh, out), cwd=ui, check=True)
             info = out/"Stillmix.app"/"Contents"/"Info.plist"
             metadata = plistlib.loads(info.read_bytes())
             binary = info.parent/"MacOS"/metadata["CFBundleExecutable"]
