@@ -398,3 +398,7 @@
 ## 16/12/2026 · 0.1.84, bỏ lời báo thiếu WAV khi nó không còn đúng
 - Khi WAV trả lại đúng thư mục, lần đồng bộ nền đã nhận trạng thái mới nhưng trước đây footer vẫn giữ lời báo thiếu nguồn. Gắn lời báo này vào đúng tác vụ đã xác nhận nó; bỏ khi tác vụ không còn lỗi đó. Không xóa lỗi khác hoặc ngầm cho là WAV mới đọc được.
 - NSH Web/Linux: kiểm hai lần đồng bộ nền khi nguồn còn vắng, khi WAV gốc trở lại, khi tệp hỏng xuất hiện ở tên cũ và khi đang có lỗi khác. Không tự dựng, phát, xuất hoặc thử lại; chỉ WAV dựng mới sau lệnh rõ ràng mới được dùng. Không đổi tệp nguồn hoặc các bản xuất cũ. Chưa kiểm macOS native.
+
+## 16/12/2026 · 0.1.85, phân biệt nút thêm và gỡ WAV trong trình đọc màn hình
+- Tên nút trợ năng ở Nguồn WAV trước đây chỉ là Thêm kênh hoặc Gỡ kênh, giống nhau giữa các hàng. Thêm tên WAV đầy đủ vào cả hai thao tác, với số kênh hiện tại cho Gỡ kênh. Giữ nguyên nhãn nhìn, ràng buộc khi đang lưu và thao tác theo đúng tham chiếu; không sửa nguồn hay bổ sung Hoàn tác cấu trúc.
+- Kiểm qua NSH Web/Linux với hai kênh trùng tên, tên WAV tiếng Việt dài và hai khổ màn hình. Rời Dòng thời gian dừng bản đang phát; gỡ take 48 kHz và thêm take 96 kHz khác độ dài không ghi đè WAV. Chỉ hoàn tác được chỉnh vị trí sau khi thêm: bản xuất và bản nghe thử khớp lại từng mẫu. Chưa kiểm VoiceOver/native macOS hoặc thiết bị phát.
