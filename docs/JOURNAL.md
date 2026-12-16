@@ -349,3 +349,7 @@
 ## 16/12/2026 · 0.1.72, dùng bàn phím với Nén nhẹ
 - Nút Nén nhẹ trên Web giữ tiêu điểm khi chính Enter hoặc Space gửi lệnh lưu, và báo trạng thái bật/tắt đã xác nhận. Nếu chuyển tiêu điểm hoặc đổi màn hình, lần lưu không kéo tiêu điểm quay lại. Phím lặp trong lúc lưu không tạo thêm lệnh.
 - Kiểm Dòng thời gian, Bàn mix và Bản xuất trên NSH Web/Linux, với cầu nối thật và WAV tổng hợp 44,1 / 48 / 96 kHz. Không đổi cách nén, bảo vệ đỉnh, xuất WAV hoặc đo LUFS/true peak. Nhánh native giữ nguyên; chưa kiểm qua thiết bị Mac.
+
+## 16/12/2026 · 0.1.73, giữ kênh đang chỉnh khi thêm một WAV
+- Thêm một tệp vẫn cập nhật dự án khi thành công, ngay cả khi người dùng đã rời Nguồn WAV. Chỉ chọn kênh mới nếu vẫn ở đúng màn đã gửi yêu cầu. Quay lại một màn Nguồn WAV mới không đổi lựa chọn gần nhất. Không đổi luồng thêm nhóm.
+- Kiểm NSH Web/Linux với cầu nối thật, từ 15 lên 16 kênh WAV tổng hợp. Kênh mới đúng nguồn, một yêu cầu nhập, thiết lập kênh cũ và tệp nguồn không đổi. WAV xuất khớp từng byte bản nghe thử và bản trước với cùng nguồn/cấu hình. Chưa kiểm macOS native hay thiết bị phát.

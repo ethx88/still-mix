@@ -587,7 +587,6 @@ export function session() {
         throw new Error(uncertainRange);
       apply(next,command,slice??undefined);
       if(slice && next.job.state==="done" && !rangeResult()) problem.set(uncertainRange);
-      if(path==="import") selected.set(tracks().at(-1)?.id || "");
       return true;
     } catch(e) {
       if(disposed) return false;
