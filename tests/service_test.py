@@ -236,7 +236,7 @@ class Workspace(unittest.TestCase):
             with self.subTest(kind=kind):
                 result = wait_for(kind)
                 self.assertEqual(result["job"], {"kind": kind, "state": "error",
-                    "message": ("Không tìm thấy WAV của kênh 2. "
+                    "code": "missing-wav-source", "message": ("Không tìm thấy WAV của kênh 2. "
                                 "Khôi phục tệp trong Inputs/ hoặc gỡ kênh ở Nguồn WAV.")})
                 self.assertIsNone(result["previewUrl"])
                 self.assertIsNone(result["exportId"])
@@ -251,9 +251,14 @@ class Workspace(unittest.TestCase):
                 state = wait_for("preview")
                 self.assertEqual(state["job"]["state"], "error")
                 self.assertNotIn("Không tìm thấy WAV", state["job"]["message"])
+                self.assertNotIn("code", state["job"])
                 self.assertNotIn(str(store.root), state["job"]["message"])
 
         archived.rename(second)
+        passive = session.api()
+        self.assertEqual(passive["job"], {"kind": None, "state": "idle", "message": ""})
+        self.assertIsNone(passive["report"])
+        self.assertIsNone(passive["previewUrl"])
         self.assertEqual(wait_for("preview")["job"]["state"], "done")
         self.assertEqual(second.read_bytes(), source)
         self.assertFalse(list((store.root / "Exports").glob("*.wav")))

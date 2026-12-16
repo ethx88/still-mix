@@ -26,7 +26,8 @@ export type BarSpan={fromBar:number;throughBar:number;revision:number;previewId:
 type RangeRequest={previewId:string;startFrame:number;endFrame:number};
 type State = {
   revision:number; project:Project; inputs:string[];
-  job:{state:"idle"|"running"|"done"|"error"; kind:"preview"|"export"|"measure"|"export-range"|null; message:string};
+  job:{state:"idle"|"running"|"done"|"error"; kind:"preview"|"export"|"measure"|"export-range"|null; message:string;
+    code?:"missing-wav-source"};
   previewUrl:string|null; exportPath:string|null; report:Report|null;
   rangeExportAvailable?:boolean; rangePreviewId?:string|null;
   rangeExport?:(RangeRequest & {path:string})|null;
@@ -41,6 +42,10 @@ const origin = "http://127.0.0.1:" + bridgePort;
 function errorText(error:unknown) {
   return String(error instanceof Error ? error.message : error)
     .split(bridgeToken).join("…").replace(/https?:\/\/\S+/g,"…").slice(0,260);
+}
+
+function missingStemJob(job:State["job"]|undefined) {
+  return job?.state==="error" && (job.kind==="preview" || job.kind==="export") && job.code==="missing-wav-source";
 }
 
 const playbackSyncWarning="Chưa xác minh được bản nghe thử. Nhấn Đồng bộ, rồi nhấn Phát nếu nút này đã bật.";
@@ -244,6 +249,12 @@ export function session() {
     drafts.set(next);
   }
   const project=()=>state()?.project;
+  // This message belongs to a bridge job, not to a local action or to the
+  // app's history of errors. Polling an idle job does not validate WAV bytes.
+  const missingStemProblem=()=>{
+    const job=state()?.job;
+    return !pending() && !offline() && missingStemJob(job) ? errorText(job?.message??"") : "";
+  };
   const tracks=()=>project()?.tracks ?? [];
   const empty=()=>!!project() && tracks().length===0;
   const current=()=>tracks().find(t=>t.id===selected()) ?? tracks()[0];
@@ -480,7 +491,7 @@ export function session() {
     playSyncRequired.set(false);
     zoom.follow(running() && !rangeBusy()?null:preview(),next.revision,next.report);
     if(!tracks().some(t=>t.id===selected())) selected.set(tracks()[0]?.id || "");
-    if(next.job.state==="error") problem.set(errorText(next.job.message||
+    if(next.job.state==="error" && !missingStemJob(next.job)) problem.set(errorText(next.job.message||
       (next.job.kind==="export-range"?"Không xuất được đoạn WAV. Hãy thử lại.":
        next.job.kind==="measure"?"Không đo được bản xuất. Hãy thử lại.":"Không dựng được âm thanh.")));
   }
@@ -564,6 +575,8 @@ export function session() {
       if(ticket!==serial || disposed || !inspectBatchReadback(next) || !inspectFullExport(next)) return;
       if(running() || next.revision!==state()?.revision || next.previewUrl!==preview() ||
          next.job.state!==state()?.job.state || next.job.kind!==state()?.job.kind ||
+         next.job.code!==state()?.job.code ||
+         (missingStemJob(next.job) && next.job.message!==state()?.job.message) ||
          next.exportPath!==state()?.exportPath || next.exportId!==state()?.exportId ||
          next.rangeExportAvailable!==state()?.rangeExportAvailable ||
          next.rangePreviewId!==state()?.rangePreviewId ||
@@ -805,6 +818,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,exportUnverified,exportPath,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath,copyingPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,missingStemProblem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath,copyingPath};
 }
 export type Session=ReturnType<typeof session>;

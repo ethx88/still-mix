@@ -2687,3 +2687,41 @@ test("Master Copy feedback belongs to the exact output receipt and visit, never 
   expect(app.clipboard()).toBe(a);
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
 });
+
+test("only the confirmed missing-source job warning retires when a same-revision poll replaces the job",async()=>{
+  const start=state();
+  const missing="Không tìm thấy WAV của kênh 2. Khôi phục tệp trong Inputs/ hoặc gỡ kênh ở Nguồn WAV.";
+  const unrelated="invalid or truncated RIFF/WAVE";
+  const waiting="Sau khi chỉnh kênh, nhấn Dựng thử rồi Phát để nghe.";
+  const absent={...start,job:{kind:"preview",state:"error",code:"missing-wav-source",message:missing}};
+  const malformed={...start,job:{kind:"preview",state:"error",message:unrelated}};
+  let data:object=start;
+  const app=await open("./main.tsx",{...desktop,clock:{},network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/preview":()=>({body:(data=absent)})
+  }});
+  await app.waitFor("id:preview");
+  await app.press("id:preview");
+  await app.waitFor(missing);
+  await app.clock!.fastForward(5500);
+  expect(app.shows(missing)).toBe(true);
+  data=start;
+  await app.clock!.fastForward(5500);
+  await app.waitFor(waiting);
+  expect(app.shows(missing)).toBe(false);
+  expect(app.enabled("id:play")).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
+
+  await app.press("id:preview");
+  await app.waitFor(missing);
+  // A new failure can have the same kind and state without the missing-source code.
+  data=malformed;
+  await app.clock!.fastForward(5500);
+  await app.waitFor(unrelated);
+  expect(app.shows(missing)).toBe(false);
+  data=start;
+  await app.clock!.fastForward(5500);
+  expect(app.shows(unrelated)).toBe(true);
+  expect(app.enabled("id:play")).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(2);
+});

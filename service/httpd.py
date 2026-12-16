@@ -183,6 +183,7 @@ class Session:
                 self.job = {"state": "done", "kind": kind, "message": ""}
         except Exception as exc:
             message = str(exc) if isinstance(exc, ValueError) else "Unable to render. Check WAV files and output folder."
+            code = None
             if isinstance(exc, RenderCancelled):
                 message = "Đã dừng dựng âm thanh khi đóng phiên."
             elif isinstance(exc, RenderSlotBusy):
@@ -197,10 +198,13 @@ class Session:
                 missing = _missing_stem_hint(exc, snap)
                 if missing:
                     message = missing
+                    code = "missing-wav-source"
                 elif kind == "export":
                     message = _export_storage_hint(exc, self.store.root / "Exports") or message
             with self.lock:
                 self.job = {"state": "error", "kind": kind, "message": message}
+                if code:
+                    self.job["code"] = code
 
     def run_range(self, receipt, preview_id, start, end):
         # Never acquire self.lock inside the copy/publication locks.
