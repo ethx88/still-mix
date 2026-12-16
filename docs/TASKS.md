@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.75. Bản xuất có true peak trên 0 dBTP chỉ cách chỉnh Master và đo lại.
-- **Đã kiểm:** Tách đỉnh mẫu và true peak trên NSH Web/Linux; 0,0 dBTP, số đo chưa xác minh và số đo bản cũ không hiện lời nhắc vượt ngưỡng.
+- **Hiện tại:** Stillmix 0.1.76. Mất phản hồi lưu mix không để lại bản nghe thử hoặc đường dẫn bản xuất cũ như bản hiện hành.
+- **Đã kiểm:** Một lượt đọc sau lỗi lưu; phân biệt lỗi trước khi ghi và mất phản hồi sau khi đã ghi. Nếu lượt đọc thất bại, chờ Đồng bộ; không lặp lệnh và không thay WAV cũ.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -92,3 +92,5 @@
 - [x] 0.1.74: phân biệt các kênh trùng tên có phần cuối ngoài bản phối, giữ nguyên cách tính phần dư và cách hiển thị tên duy nhất.
 
 - [x] 0.1.75: nhắc hạ âm lượng Master, xuất lại và đo nếu true peak của đúng bản xuất vượt 0 dBTP. Không đổi âm thanh hoặc phép đo.
+
+- [x] 0.1.76: xác minh lại trạng thái khi mất phản hồi lưu mix, giữ đếm revision, tệp nguồn và các bản xuất cũ.

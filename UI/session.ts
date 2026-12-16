@@ -44,6 +44,11 @@ function errorText(error:unknown) {
 }
 
 const playbackSyncWarning="Chưa xác minh được bản nghe thử. Nhấn Đồng bộ, rồi nhấn Phát nếu nút này đã bật.";
+const checkingMix="Chưa xác nhận được lần lưu. Đang đồng bộ dự án…";
+const unverifiedMix="Chưa xác nhận được lần lưu. Nhấn Đồng bộ trước khi chỉnh tiếp.";
+const checkedMix="Đã đồng bộ. Kiểm tra thiết lập hiện tại trước khi chỉnh tiếp.";
+const unchangedMix="Đã đồng bộ. Thiết lập chưa thay đổi.";
+class MixRejected extends Error {}
 const uncertainRange="Chưa xác nhận được đoạn đã xuất hay chưa. Kiểm tra Exports/ trước khi xuất lại.";
 class RangeRejected extends Error {}
 const uncertainBatch="Chưa xác nhận được kết quả nhập. Nhấn Làm mới để kiểm tra.";
@@ -172,6 +177,8 @@ async function request(path:string, body?:object):Promise<State> {
   }
   if (!response.ok) {
     if(path==="export") throw new ExportResponseFailure(data?.error || "Không xuất được WAV.");
+    if(path==="mix" && [400,401,403,404,413].includes(response.status))
+      throw new MixRejected(data?.error || "Không thể lưu thay đổi.");
     throw new Error(data.error || "Không thể lưu thay đổi.");
   }
   if (!data.project || !Number.isInteger(data.revision) || !data.job) throw new Error("Dữ liệu phiên không hợp lệ.");
@@ -183,6 +190,8 @@ async function request(path:string, body?:object):Promise<State> {
 // A conflict refreshes from disk, never replays the edit over a concurrent MCP edit.
 export function session() {
   const state=signal<State|null>(null), pending=signal(false), offline=signal(false);
+  // The last confirmed state is not a current receipt while a mix reply is unverified.
+  const mixReadback=signal<State|null>(null);
   const playSyncRequired=signal(false);
   const needsPlaybackSync=()=>offline() && playSyncRequired();
   const batchSourceChanged=signal(false), batchInvalidWav=signal<string|null>(null);
@@ -231,7 +240,7 @@ export function session() {
   const tracks=()=>project()?.tracks ?? [];
   const empty=()=>!!project() && tracks().length===0;
   const current=()=>tracks().find(t=>t.id===selected()) ?? tracks()[0];
-  const report=()=>state()?.report;
+  const report=()=>mixReadback()?null:state()?.report;
   const sourcePeaksNote=()=>{
     const error=peaksError();
     return error && error.id===current()?.id && error.revision===state()?.revision?error.message:"";
@@ -248,7 +257,7 @@ export function session() {
   // unavailable or checking whether an unacknowledged export replaced it.
   const exportUnverified=()=>offline() || fullExportReadback()==="checking";
   const exportPath=()=>!exportUnverified()?state()?.exportPath:null;
-  const preview=()=>empty()?null:state()?.previewUrl;
+  const preview=()=>empty() || mixReadback()?null:state()?.previewUrl;
   // A successful export owns a fresh opaque ID. A path alone (including a
   // legacy bridge's path) must never authorize, or be submitted for, a scan.
   let exportOwner:{id:string;revision:number;path:string}|undefined;
@@ -562,6 +571,29 @@ export function session() {
       problem.set(awaitingRange?uncertainRange:awaitingBatch?uncertainBatch:awaitingFullExport?"":errorText(e));
     } finally { if(ticket===serial) schedule(); }
   }
+  function restoreMix(before:State,next:State) {
+    // The authenticated read may be newer than our write (e.g. an MCP edit).
+    // It establishes current settings, not ownership of any revision or Undo entry.
+    const snap=exportReadback(next);
+    if(!snap || next.project.name!==before.project.name || next.revision<before.revision ||
+       !["idle","running","done","error"].includes(next.job.state) ||
+       next.revision===before.revision && snap.project!==JSON.stringify(before.project))
+      throw new Error(unverifiedMix);
+    mixReadback.set(null);
+    apply(next);
+    if(next.job.state!=="error") problem.set(next.revision===before.revision?unchangedMix:checkedMix);
+  }
+  async function reconcileMix(before:State) {
+    mixReadback.set(before);
+    stop(); zoom.follow(null,0); offline.set(true); playSyncRequired.set(true);
+    problem.set(checkingMix);
+    try {
+      const next=await request("state");
+      if(!disposed) restoreMix(before,next);
+    } catch {
+      if(!disposed) problem.set(unverifiedMix);
+    }
+  }
   async function run(path:string, params:object={}, command?:MixCommand, readFor?:"verify-playback") {
     if(pending() || disposed || (path!=="state" && locked())) return false;
     if(path==="preview" && !canRender() || path==="export" && !canExport()) return false;
@@ -585,11 +617,20 @@ export function session() {
          !Array.isArray(next.project.tracks) || !Array.isArray(next.inputs) ||
          (next.job.state!=="error" && (!samePreview(next) || next.revision!==revision))))
         throw new Error(uncertainRange);
-      apply(next,command,slice??undefined);
+      if(path==="mix" && (!Array.isArray(next.project.tracks) ||
+         !["idle","running","done","error"].includes(next.job.state)))
+        throw new Error(unverifiedMix);
+      const unconfirmed=mixReadback();
+      if(path==="state" && unconfirmed) restoreMix(unconfirmed,next);
+      else apply(next,command,slice??undefined);
       if(slice && next.job.state==="done" && !rangeResult()) problem.set(uncertainRange);
       return true;
     } catch(e) {
       if(disposed) return false;
+      if(path==="state" && mixReadback()) {
+        problem.set(unverifiedMix);
+        return false;
+      }
       if(e instanceof Conflict) {
         try {
           const next=await request("state");
@@ -617,6 +658,12 @@ export function session() {
           }
         }
         catch { stop(); zoom.follow(null,0); offline.set(true); }
+      } else if(path==="mix" && !(e instanceof MixRejected)) {
+        // Even a 500 can arrive after a local write. Read once; never replay
+        // a setting or history command whose acknowledgement is missing.
+        const before=state();
+        if(before) await reconcileMix(before);
+        return false;
       } else if(e instanceof BatchWavRejected) {
         batchInvalidWav.set(e.filename);
         return false;
