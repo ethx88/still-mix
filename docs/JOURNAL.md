@@ -378,3 +378,7 @@
 ## 16/12/2026 · 0.1.79, ghi đúng nghĩa của thanh đỉnh Master
 - Stem mono Solo pan hết phải cho kênh trái im tuyệt đối, nhưng hai hàng của thanh Master vẫn từng sáng giống nhau vì cùng đọc một giá trị đỉnh mẫu chung. Thay bằng một thanh và ghi “Cao nhất L/R”, giữ nhãn Stereo cho định dạng, không gọi đó là đồng hồ trực tiếp hay đo riêng từng kênh.
 - Chưa có bản dựng hợp lệ thì không hiển thị mức cũ. Kiểm NSH Web/Linux qua cầu nối thật, WAV tổng hợp stereo và mono, Solo/Mute, pan hết cỡ và hoàn tác khi chọn kênh trùng tên khác. Không đổi DSP, báo cáo, true peak, WAV hay quyền. Chưa kiểm native hay thiết bị phát.
+
+## 16/12/2026 · 0.1.80, hủy kéo clip bằng Esc từ thanh phát
+- Trước đây Esc chỉ hủy khi tiêu điểm đang ở trong Dòng thời gian: nếu vẫn ở nút Phát, thả chuột có thể lưu lượt kéo mà người dùng vừa định hủy. Dùng phím tắt của ứng dụng nhưng chỉ áp lên lượt kéo đang giữ, không lấy tiêu điểm hoặc chặn hành vi Esc khác. Hỗ trợ thân clip và tay nắm thật, có nhắc Esc trong vị trí dự kiến.
+- Bản NSH đóng gói qua Web/Linux: kiểm với hai kênh Jazz trùng tên, nút Phát và thao tác cuộn, giữ đúng kênh và WAV gốc. Chưa kiểm phím hay âm thanh qua thiết bị macOS.

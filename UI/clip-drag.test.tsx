@@ -189,3 +189,26 @@ test("WAV drag: conflict refreshes an external edit once without overwriting or 
   expect(app.enabled("id:undo")).toBe(false);
   expect(app.shows("id:ghost-keys")).toBe(false);
 });
+
+test("WAV drag or trim: Escape cancels before release after leaving and returning to the timeline",async()=>{
+  const app=await open("./main.tsx",{...small,network:{"GET */api/state":{body:rendered}}});
+  const target="id:region-keys";
+  await app.waitFor(target);
+  await app.press("id:select-keys");
+  await app.press("id:nav-mix");
+  await app.press("id:nav-arrange");
+  await app.waitFor(target);
+  for(const handle of [false,true]) {
+    const name=handle?"id:edge-left-keys":target;
+    const x=handle?4:Math.floor(app.layout(target)!.width/2), y=23;
+    await app.touch([{id:2,actions:[{type:"down",target:name,position:{x,y}},
+      {type:"move",position:{x:x+41,y}}]}]);
+    expect(app.shows("id:ghost-keys")).toBe(true);
+    await app.keyboard.press("escape");
+    expect(app.shows("id:ghost-keys")).toBe(false);
+    await app.touch([{id:2,actions:[{type:"up"}]}]);
+  }
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.enabled("id:play")).toBe(true);
+});

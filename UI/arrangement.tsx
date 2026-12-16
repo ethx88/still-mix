@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, cleanup, computed, fontScale, pixelRatio, signal, type ViewRef, type KeyEvent, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, computed, fontScale, keymap, pixelRatio, signal, type ViewRef, type KeyEvent, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
 import { Button } from "nsh/base";
 import { Action, Fader, Mark, TrackToggle, accent, channelLabel, db, edge, faint, focus, green, ink, label,
   mono, panText, revealOnEntry, row, soft, time, tint } from "./controls";
@@ -10,7 +10,7 @@ import { handleWidth, minClipWidth } from "./trim-geometry";
 import { paintSource, sourceDisplay, type SourcePeaks } from "./clip-wave";
 import { fadeEnvelope, fadePoints, fadeSummary } from "./clip-fade";
 import { clipTimeLabel, seconds } from "./clip-time";
-import { clipDrag } from "./clip-drag";
+import { clipDrag, type DragLease } from "./clip-drag";
 import { ClipWarning } from "./clip-warning";
 import type { Project, Session, Track } from "./session";
 
@@ -115,14 +115,14 @@ function renderedFade(m:Session,t:Track) {
 
 type LaneRefs={row?:ViewRef;name?:ViewRef;clip?:ViewRef};
 function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRefs>;m:Session;t:Track;index:number;height:number;choose:(id:string)=>void;
-  snap:boolean;panel:boolean;layout:number;inView:boolean;view:TimeView;sourcePeaks?:SourcePeaks|null}) {
+  snap:boolean;panel:boolean;layout:number;inView:boolean;view:TimeView;lease:DragLease;sourcePeaks?:SourcePeaks|null}) {
   const m=p.m, t=()=>p.t, project=()=>m.project()!;
   const selected=()=>m.current()?.id===t().id;
   const active=()=>!t().mute && (t().solo || !m.tracks().some(k=>k.solo));
   const color=()=>tint(t().instrument);
   const wav=()=>t().instrument==="wav";
   const span=computed(()=>clipSpan(project(),t(),m.currentBounce()?m.report():null));
-  const drag=clipDrag(m,t,span,()=>p.snap,()=>p.layout,()=>p.panel,()=>p.view);
+  const drag=clipDrag(m,t,span,()=>p.snap,()=>p.layout,()=>p.panel,()=>p.view,p.lease);
   const laneWidth=signal(0), timing=clipTimeLabel();
   // Invalidate waveform and label together only when this row enters or exits.
   const inViewport=computed(()=>p.inView);
@@ -237,7 +237,7 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
       onTouchStart={drag.down} onTouchMove={drag.move} onTouchEnd={drag.up} onTouchCancel={drag.cancel}
       onMouseMove={e=>drag.hover(e.position.x,e.position.y)} onMouseLeave={()=>drag.over.set(null)}
       accessibilityLabel={t().name+". "+info()+(active()?".":". Đang tắt.")}
-      accessibilityHint={"Lên hoặc xuống để chọn kênh liền kề. "+(drag.handles()?"Kéo tay nắm để cắt, kéo thân WAV để đổi vị trí. Có thể nhập mốc trong Cắt clip.":wav()?"Kéo ngang để đổi thời điểm vào hoặc nhấn để chỉnh kênh.":"Nhấn để chỉnh kênh.")}
+      accessibilityHint={"Lên hoặc xuống để chọn kênh liền kề. "+(drag.handles()?"Kéo tay nắm để cắt, kéo thân WAV để đổi vị trí. Có thể nhập mốc trong Cắt clip.":wav()?"Kéo ngang để đổi thời điểm vào hoặc nhấn để chỉnh kênh.":"Nhấn để chỉnh kênh.")+(wav()?" Nhấn Esc để hủy khi đang kéo.":"")}
       style={{flex:1,cursor:drag.cursor()}}
       hoverStyle={{backgroundColor:"#ffffff09"}}>
       <Canvas style={{...fill,pointerEvents:"none",opacity:drag.frame()!==null ? .35 : active()?1:.4}} draw={(c,s)=>{
@@ -360,10 +360,13 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
           if(edge<0 || edge>s.width) return;
           c.fillStyle=ink; c.fillRect(Math.min(s.width-1,Math.floor(edge)),3,1,s.height-6);
         }}/>
-        <Text testID={"ghost-"+t().id} style={{position:"absolute",left:10,top:10,pointerEvents:"none",
-          ...mono,color:ink,backgroundColor:"#311e30",paddingHorizontal:8,paddingVertical:4,borderRadius:4}}>
-          {ghostText()+(p.snap?"  ·  Bám phách":"  ·  Tự do")}
-        </Text>
+        <View style={{...row,position:"absolute",left:10,top:10,pointerEvents:"none",gap:8,
+          backgroundColor:"#311e30",paddingHorizontal:8,paddingVertical:4,borderRadius:4}}>
+          <Text testID={"ghost-"+t().id} style={{...mono,color:ink}}>
+            {ghostText()+(p.snap?"  ·  Bám phách":"  ·  Tự do")}
+          </Text>
+          <Text style={{...mono,color:soft}}>· Esc để hủy</Text>
+        </View>
       </If>
     </View>
   </View>;
@@ -484,6 +487,10 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
   snap:boolean;toggleSnap:()=>void;panel:boolean;sourcePeaks?:SourcePeaks|null}) {
   const m=p.m, viewport=signal(400), layout=signal(0);
   const invalidate=()=>layout.update(i=>i+1);
+  const lease:DragLease={};
+  // Pointer-down can leave focus in the transport or an inspector input.
+  // Only cancel the live gesture, without consuming Escape at that control.
+  cleanup(keymap.bind("escape",()=>lease.cancel?.(),{scope:"app",passThrough:true,when:"always",overFocused:true}));
   const height=()=>Math.max(81,Math.min(148,Math.floor(viewport()/Math.max(4,m.tracks().length))));
   const refs=new Map<string,LaneRefs>();
   const nav=navigation(m,()=>p.sourcePeaks,invalidate,
@@ -494,7 +501,6 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
   const first=computed(()=>Math.floor(top()/height()));
   const after=computed(()=>Math.ceil((top()+viewport())/height()));
   return <View testID="arrangement" style={{flex:1}} onLayout={invalidate}
-    onKeyDown={e=>{if(e.key==="Escape") invalidate();}}
     onTouchStartCapture={e=>{if(e.touches.length>1) invalidate();}}>
     <View style={{maxHeight:144}}><Scroll><ClipWarning m={m}/></Scroll></View>
     <View style={{flex:1}}>
@@ -504,7 +510,7 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
         <Each of={m.tracks()} key={t=>t.id}>{(t,i)=>
           <Lane reveal={reveal} refs={refs} m={m} t={t()} index={i()} height={height()} choose={p.choose} panel={p.panel}
             inView={i()>=first() && i()<after()}
-            snap={p.snap} layout={layout()} sourcePeaks={p.sourcePeaks} view={nav.view()}/>
+            snap={p.snap} layout={layout()} lease={lease} sourcePeaks={p.sourcePeaks} view={nav.view()}/>
         }</Each>
       </Scroll>
       <ZoomBar nav={nav} m={m} width={header}/>
