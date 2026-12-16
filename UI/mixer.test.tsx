@@ -2611,3 +2611,26 @@ test("lost mix reply: hide previous output, leave no Undo, and verify once witho
   expect(reads).toBe(4);
   expect(app.requests().filter(q=>q.method==="POST").map(q=>q.url)).toEqual([host+"/api/mix"]);
 });
+
+test("Master uses one explicitly combined peak and hides it while its render cannot be verified",async()=>{
+  const report={duration:10,sampleRate:48_000,channels:2,bits:24,prePeakDb:-9.8,peakDb:-9.8,peaks:[.3],
+    overSamples:0,clippedSamples:0,reductionDb:0,tracks:[{id:"guitar",peakDb:-9.8}]};
+  let online=true;
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>online?{body:{...state(),report,exportPath:"Exports/mix.wav"}}:{status:503,body:{error:"fixture offline"}},
+  }});
+  await app.waitFor("Đỉnh mẫu -9.8 dBFS");
+  expect(app.texts()).toContain("Cao nhất L/R");
+  expect(app.texts()).toContain("Stereo");
+  expect(app.accessibility("id:peak")?.label).toContain("cao nhất giữa hai kênh");
+  for(const id of ["master-sample-peak","master-peak-mode","peak"])
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  online=false;
+  await app.press("id:refresh");
+  await app.waitFor("Đỉnh mẫu — dBFS");
+  expect(app.texts()).not.toContain("Đỉnh mẫu -9.8 dBFS");
+  online=true;
+  await app.press("id:refresh");
+  await app.waitFor("Đỉnh mẫu -9.8 dBFS");
+  expect(app.requests().map(q=>q.method)).toEqual(["GET","GET","GET"]);
+});

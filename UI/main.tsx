@@ -35,22 +35,26 @@ function compReduction(m:Session) {
 function Master(p:{m:Session;scope:string}) {
   const m=p.m;
   const enabled=()=>m.project()?.masterComp===true;
+  const peak=()=>m.currentBounce()?m.report()?.peakDb:undefined;
   return <View style={{paddingHorizontal:15,paddingVertical:12,gap:6,backgroundColor:"#18191e",borderTopWidth:1,borderColor:edge}}>
     <View style={{...row,justifyContent:"space-between"}}>
       <Text style={{fontSize:15,color:ink,fontWeight:660}}>Master</Text>
       <Text style={{...number,color:soft,fontSize:11}}>Stereo</Text>
     </View>
     <If when={!m.empty()}>
-    <Canvas testID="peak" accessibilityLabel="Đỉnh mẫu PCM của bản dựng, đơn vị dBFS" style={{height:11}}
+    <Canvas testID="peak" accessibilityLabel="Đỉnh mẫu cao nhất giữa hai kênh của bản dựng hiện hành, đơn vị dBFS" style={{height:11}}
       draw={(c,s)=>{
-        const n=28, stride=s.width/n, peak=m.report()?.peakDb;
-        const count=peak==null?0:Math.max(0,Math.round(n*(peak+60)/60));
+        const n=28, stride=s.width/n, value=peak();
+        const count=value==null?0:Math.max(0,Math.round(n*(value+60)/60));
         for(let i=0;i<n;i++) {
           c.fillStyle=i>=count?"#303038":i>25?"#f98265":i>21?"#f1c574":green;
-          for(let j=0;j<2;j++) c.fillRect(i*stride,j*6,stride-1.5,4.5);
+          c.fillRect(i*stride,3,stride-1.5,5);
         }
       }}/>
-    <Text testID="master-sample-peak" style={{fontSize:12,color:soft}}>{"Đỉnh mẫu "+db(m.report()?.peakDb)+" dBFS"}</Text>
+    <View style={{...row,justifyContent:"space-between",gap:5}}>
+      <Text testID="master-sample-peak" style={{fontSize:12,color:soft}}>{"Đỉnh mẫu "+db(peak())+" dBFS"}</Text>
+      <Text testID="master-peak-mode" style={{fontSize:11,color:soft}}>Cao nhất L/R</Text>
+    </View>
     </If>
     <Fader keepKeyFocus title="Âm lượng" id="master" scope={p.scope} revision={m.state()?.revision} min={-60} max={12} step={.5} value={m.project()?.masterDb||0}
       color={accent} format={n=>db(n)+" dB"} disabled={m.locked()} commit={masterDb=>m.mix("master",{masterDb})}/>
