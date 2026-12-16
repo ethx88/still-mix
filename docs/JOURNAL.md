@@ -394,3 +394,7 @@
 ## 16/12/2026 · 0.1.83, hướng dẫn khi WAV nguồn thực sự vắng
 - Khi dựng hoặc xuất toàn bài thất bại vì không tìm thấy đúng WAV đã liên kết, trước đây giao diện chỉ gợi ý kiểm tra tệp và thư mục đích. Nay báo số kênh, chỉ cách khôi phục trong Inputs/ hoặc gỡ kênh trong Nguồn WAV. Chỉ dùng kết luận khi tệp đã vắng trong trạng thái dự án và lỗi mở chỉ đúng nguồn đó; không nêu đường dẫn riêng.
 - Kiểm qua NSH Web/Linux với hai kênh Jazz trùng tên, WAV vắng, WAV hỏng, quyền đọc và danh sách 256 tệp. Khôi phục nguồn, dựng và xuất do người dùng bấm mới cho WAV khớp từng byte; không tự gỡ, tự thử lại, đổi engine hoặc sửa bản xuất đã có. Chưa kiểm native macOS.
+
+## 16/12/2026 · 0.1.84, bỏ lời báo thiếu WAV khi nó không còn đúng
+- Khi WAV trả lại đúng thư mục, lần đồng bộ nền đã nhận trạng thái mới nhưng trước đây footer vẫn giữ lời báo thiếu nguồn. Gắn lời báo này vào đúng tác vụ đã xác nhận nó; bỏ khi tác vụ không còn lỗi đó. Không xóa lỗi khác hoặc ngầm cho là WAV mới đọc được.
+- NSH Web/Linux: kiểm hai lần đồng bộ nền khi nguồn còn vắng, khi WAV gốc trở lại, khi tệp hỏng xuất hiện ở tên cũ và khi đang có lỗi khác. Không tự dựng, phát, xuất hoặc thử lại; chỉ WAV dựng mới sau lệnh rõ ràng mới được dùng. Không đổi tệp nguồn hoặc các bản xuất cũ. Chưa kiểm macOS native.

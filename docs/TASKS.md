@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.83. Khi dựng hoặc xuất thiếu WAV đã liên kết, báo đúng số kênh và cách khôi phục nguồn.
-- **Đã kiểm:** NSH Web/Linux: không nhầm kênh trùng tên, WAV vắng với WAV hỏng, thiếu quyền hoặc chỉ không nằm trong danh sách. Khôi phục nguồn cho WAV đúng từng byte.
+- **Hiện tại:** Stillmix 0.1.84. Lời báo mất WAV chỉ hiện khi đó còn là lỗi của tác vụ được cầu nối xác nhận.
+- **Đã kiểm:** NSH Web/Linux: còn thiếu vẫn cảnh báo; khi tệp trở lại không kéo theo lỗi cũ hay hiện bản nghe thử chưa dựng. Tệp nguồn và các WAV đã xuất giữ nguyên.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -108,3 +108,5 @@
 - [x] 0.1.82: đối chiếu xác nhận/lỗi sao chép khi xuất master mới cùng revision hoặc chuyển màn hình.
 
 - [x] 0.1.83: lỗi mở xác nhận đúng WAV nguồn vắng mới nêu số kênh và hướng dẫn khôi phục; không đổi tệp hoặc tự thử lại.
+
+- [x] 0.1.84: chỉ bỏ cảnh báo thiếu đúng nguồn đã hết hiệu lực sau đồng bộ nền, giữ riêng các lỗi khác.

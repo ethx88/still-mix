@@ -519,7 +519,8 @@ function App() {
     m.selected.set(id);
     panel.set(true);
   }
-  const status=()=>m.problem() || (m.pending()?"Đang đồng bộ…":
+  const statusProblem=()=>m.problem() || m.missingStemProblem();
+  const status=()=>statusProblem() || (m.pending()?"Đang đồng bộ…":
     m.offline() && m.fullExportReadback()==="uncertain"?"Chưa xác nhận được bản WAV. Nhấn Đồng bộ để kiểm tra.":
     m.running()?
     (m.rangeBusy()?"Đang xuất đoạn WAV từ bản nghe thử…":m.measuring()?"Đang đo LUFS và true peak của bản xuất…":
@@ -621,9 +622,9 @@ function App() {
         </If>
       </View>
       <View style={{...row,gap:8,height:38,paddingHorizontal:12,borderTopWidth:1,borderColor:edge,backgroundColor:"#17181c"}}>
-        <View style={{width:7,height:7,borderRadius:4,backgroundColor:m.problem()?"#ff8172":m.locked()?accent:green}}/>
+        <View style={{width:7,height:7,borderRadius:4,backgroundColor:statusProblem()?"#ff8172":m.locked()?accent:green}}/>
         <Text testID="status" accessibilityLiveRegion="polite"
-          style={{color:m.problem()?"#ffab9d":soft,fontSize:12,flex:1,numberOfLines:2,userSelect:"text"}}>{status()}</Text>
+          style={{color:statusProblem()?"#ffab9d":soft,fontSize:12,flex:1,numberOfLines:2,userSelect:"text"}}>{status()}</Text>
         <If when={(!!m.exportPath() || !!m.rangeResult()) && page()!=="output"}>
           <Action title="Xem tệp" id="view-output" run={()=>navigate("output")}/>
         </If>
