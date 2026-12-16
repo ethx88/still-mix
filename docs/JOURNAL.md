@@ -366,3 +366,7 @@
 ## 16/12/2026 · 0.1.76, xác minh lần lưu mix mất phản hồi
 - Tạm khóa Phát, lưu và công cụ của bản xuất khi chưa biết thay đổi đã được ghi chưa. Đọc trạng thái một lần, không gửi lại lệnh. Nếu lần đọc thất bại, thông báo tiếng Việt hướng dẫn Đồng bộ. Không nhận một lần lưu chưa xác nhận là thao tác Hoàn tác.
 - Đối chiếu NSH Web/Linux với hai WAV tổng hợp qua cầu nối thật: từ chối ghi vào thư mục tạm chỉ đọc giữ nguyên bản cũ; mất phản hồi sau khi đã lưu làm ẩn bản cũ cho đến khi xác minh được trạng thái. Không tự dựng, phát hoặc xuất. WAV đã xuất còn nguyên; không đổi phép đo true peak hay quyền. Chưa kiểm native hay thiết bị phát.
+
+## 16/12/2026 · 0.1.77, giữ dạng sóng đã đọc khi chọn clip ngoài bài
+- Trước đây, nút Đọc dạng sóng nguồn vẫn gửi yêu cầu cho clip bắt đầu ngoài bản phối. Phản hồi không có mẫu làm mất dạng sóng đã đọc ở các kênh khác. Tắt nút ngay tại mốc cuối bài, hướng dẫn đưa clip vào bản phối. Không đổi cảnh báo phần dư của clip còn mẫu, cách đọc hay cách dựng.
+- Kiểm NSH Web/Linux và cầu nối thật với hai kênh Jazz trùng tên và Piano: phạm vi chứa 10.593 mẫu, hai fade chồng đúng phạm vi; giữ dạng sóng của Jazz và Piano khi chọn kênh còn lại nằm ngoài bài. Đưa kênh đó về đầu bài để đọc; hoàn tác rồi dựng thủ công khớp bản cũ từng byte. Chưa kiểm native hay thiết bị phát.

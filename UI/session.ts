@@ -241,6 +241,12 @@ export function session() {
   const empty=()=>!!project() && tracks().length===0;
   const current=()=>tracks().find(t=>t.id===selected()) ?? tracks()[0];
   const report=()=>mixReadback()?null:state()?.report;
+  // The source read only covers samples placed in the song. An off-song
+  // request has no useful row and would replace unrelated cached waveforms.
+  const sourcePeaksOutside=()=>{
+    const p=project(), t=current();
+    return !!p && t?.instrument==="wav" && (t.startFrame??0)>=barFrame(p,p.bars);
+  };
   const sourcePeaksNote=()=>{
     const error=peaksError();
     return error && error.id===current()?.id && error.revision===state()?.revision?error.message:"";
@@ -707,7 +713,7 @@ export function session() {
   async function loadSourcePeaks() {
     const initial=state(), track=current();
     if(!initial?.sourcePeaksAvailable || !track || track.instrument!=="wav" ||
-       locked() || disposed || peaksBusy() || track.mute ||
+       locked() || disposed || peaksBusy() || track.mute || sourcePeaksOutside() ||
        (tracks().some(t=>t.solo) && !track.solo)) return;
     const expected=serial;
     const stillCurrent=()=>!disposed && serial===expected && !locked() &&
@@ -751,6 +757,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,exportUnverified,exportPath,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath};
 }
 export type Session=ReturnType<typeof session>;
