@@ -412,7 +412,8 @@ function Output(p:{m:Session}) {
         </Text>}>
         <Text testID="export-path" style={{...mono,userSelect:"text"}}>{m.exportPath()||""}</Text>
         <View style={{...row,gap:10}}>
-          <Action title="Sao chép đường dẫn" id="copy" run={()=>{void m.copyPath();}}/>
+          <Action title={m.copyingPath()?"Đang kiểm tra…":"Sao chép đường dẫn"} hint="Sao chép đường dẫn" id="copy"
+            disabled={m.copyingPath() || m.pending()} run={()=>{void m.copyPath();}}/>
           <If when={!!m.measureId()}>
             <Action title={m.measuring()?"Đang đo…":"Đo LUFS & true peak"} id="measure"
               hint="Đo LUFS và true peak của tệp WAV đã xuất bằng FFmpeg trên máy"
