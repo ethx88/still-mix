@@ -1,4 +1,4 @@
-# Stillmix 0.1.85 · bản thử NSH
+# Stillmix 0.1.86 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -56,18 +56,20 @@ Khi dùng nút ± trong khung đang phóng, Stillmix giữ cùng một mẫu neo
 
 ## Thử bản phối
 
-Bản thử nhắm **macOS 15+**, Python 3.10+ và [Native Shell của Longbridge, v0.9.0](https://github.com/longbridge/nsh/releases/tag/v0.9.0). Cần CLI `nsh` trên PATH, không phải Unix shell cùng tên. Từ thư mục mã nguồn:
+Bản thử nhắm **macOS 15+**, Python 3.10+ và [Native Shell của Longbridge, dòng ổn định 0.10.x](https://github.com/longbridge/nsh/releases/tag/v0.10.0). Bộ kiểm thử dùng CLI và runtime Web chính thức v0.10.0. Cần CLI `nsh` trên PATH, không phải Unix shell cùng tên. Từ thư mục mã nguồn:
 
 ```sh
 bash scripts/run.command --project-dir "$HOME/Music/Stillmix/Demo"
 ```
 
-Chỉ chọn một thư mục dự án bạn muốn Stillmix đọc/ghi, không chọn cả thư mục chứa tài liệu hoặc bản ghi khác. Bản thử tạo hoặc mở bản mẫu trong thư mục đó. Giao diện là NSH native, không dùng webview; bộ trộn và dự án chạy trên máy. Ứng dụng quản lý phiên dịch vụ 127.0.0.1 và giao diện đi cùng. Khi đóng bình thường giữa lúc dựng, Stillmix dừng công việc đang làm và dọn tệp tạm của lượt đó; các WAV đã xuất trước vẫn giữ nguyên.
+Chỉ chọn một thư mục dự án bạn muốn Stillmix đọc/ghi, không chọn cả thư mục chứa tài liệu hoặc bản ghi khác. Bản thử tạo hoặc mở bản mẫu trong thư mục đó. Giao diện là NSH native, không dùng webview; bộ trộn và dự án chạy trên máy. Ứng dụng quản lý phiên dịch vụ 127.0.0.1 và giao diện đi cùng. Lệnh chạy macOS giữ chữ ký ad hoc của phiên cục bộ bằng `--sign -`; đây không phải bản ký Developer ID hay bản đã notarize. Khi đóng bình thường giữa lúc dựng, Stillmix dừng công việc đang làm và dọn tệp tạm của lượt đó; các WAV đã xuất trước vẫn giữ nguyên.
 
 1. Chỉnh âm lượng và cân trái/phải của một track; thử mute/solo để so sánh.
 2. Dựng bản nghe thử từ thiết lập hiện tại trước khi nghe. Khi chỉnh tiếp, dựng lại thay vì nghe nhầm bản cũ.
 3. Xuất file master WAV 48 kHz, 24-bit, stereo vào `Exports/` trong dự án. Bản nghe thử nằm trong `Previews/`; không thay thế file nguồn. Nếu bản nghe thử và dữ liệu chưa đổi trong phiên đó, **Xuất** sao chép đúng bản đã dựng vào tệp mới, không chạy lại bộ trộn. Nếu thư mục xuất hoặc ổ chứa phần dựng tạm không đủ chỗ, app báo trước khi dựng; không cần giải phóng dung lượng để lấy lại bản xuất cũ, tệp cũ vẫn còn.
 4. Với stem ngoài, dùng một tệp **PCM WAV 44,1 / 48 / 96 kHz**, mono/stereo, 16/24/32-bit trong `Inputs/` của dự án đã chọn. Giữ nguyên tệp nguồn; khi dựng, tệp khác 48 kHz được chuyển về 48 kHz. Chọn kênh WAV trong **Bàn mix** để đặt thời điểm vào, hoặc mở tab **Fade** để tăng/giảm âm lượng dần trong tối đa một giây, rồi dựng lại bản nghe thử. Tab **Cắt clip** giữ một khoảng từ/đến tính theo giây của tệp nguồn; không tự dời điểm clip vào bản phối. Bỏ trống mốc cuối để lấy tới hết WAV, hoặc dùng **Bỏ cắt** để lấy lại toàn bộ. Không thay đổi tệp nguồn; nếu bật vang, đuôi vang vẫn có thể còn. Đây chưa phải trình nhập đa định dạng hay thu trực tiếp. Đổi tần số nhiều stem cùng lúc có thể làm bước dựng lâu hơn.
+
+Trên Web, giữ phím chỉnh fader chỉ thay giá trị tạm; khi nhả, Stillmix lưu một lần để Hoàn tác cũng chỉ cần một bước. Rời fader khi còn giữ phím hủy phần chỉnh tạm và không đưa tiêu điểm trở lại.
 
 Khi đặt viền bàn phím ở tên kênh hoặc thân clip trên Dòng thời gian, dùng **↑/↓** để chọn kênh liền kề. App cuộn dọc vừa đủ và giữ nguyên vùng phóng. Phím trên ô nhập và fader giữ chức năng cũ.
 
@@ -144,6 +146,8 @@ Lệnh chỉ đọc một tệp WAV stereo PCM24 48 kHz theo định dạng xu�
 ```sh
 bash scripts/check.sh
 ```
+
+Các kiểm thử phím nhả trên Web dùng runner Chromium thực của NSH; cần Chrome, Chromium hoặc Edge. Runner tự tìm trình duyệt hoặc chỉ rõ qua `bash scripts/check.sh --browser /đường/dẫn/trình-duyệt`. Nếu thiếu trình duyệt, nhóm kiểm thử Web không được đánh dấu đạt.
 
 Bộ kiểm thử bao gồm luồng desktop thử với dữ liệu tổng hợp. Kết quả Linux/headless không đồng nghĩa chạy, nghe hoặc đo độ trễ trên macOS. Đây là mã nguồn thử nghiệm, chưa phải bộ cài đã ký/notarize. Bộ trộn hiện xử lý **offline**, không phải DAW thời gian thực. Xem [danh sách công việc](docs/TASKS.md) cho waveform và chỉnh clip sâu hơn, MIDI, thu âm và kiểm thử thiết bị thật.
 

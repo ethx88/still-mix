@@ -9,27 +9,29 @@ import shutil
 import subprocess as sp
 import tempfile
 
-from session import ROOT, await_port, stage_ui, start_service, stop
+from session import ROOT, await_port, require_nsh, stage_ui, start_service, stop
 
 
-def check(*, build_only):
-    nsh = shutil.which("nsh")
-    if not nsh:
-        raise SystemExit("Native Shell 0.9.x not found on PATH.")
+def check(*, build_only, browser=None):
+    try:
+        nsh = require_nsh()
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from exc
     with tempfile.TemporaryDirectory(prefix="Stillmix-test-") as folder:
         temp = Path(folder)
         run_stage(nsh, temp / "demo", ("arrangement-geometry.test.tsx", "arrangement.test.tsx", "drag-geometry.test.tsx", "clip-drag.test.tsx",
                    "trim-geometry.test.tsx", "clip-trim.test.tsx",
                    "clip-wave.test.tsx", "clip-peaks-session.test.tsx", "wave-lane.test.tsx", "seek-window.test.tsx", "arrangement-view.test.tsx", "clip-fade.test.tsx", "export-range.test.tsx",
-                   "mixer.test.tsx", "fade-keyboard.test.tsx", "inspector-keyboard.test.tsx", "placement-keyboard.test.tsx", "live.test.tsx"),
-                  build_only=build_only)
+                   "mixer.test.tsx", "live.test.tsx"), build_only=build_only,
+                  web_tests=("fade-keyboard.test.tsx", "inspector-keyboard.test.tsx", "placement-keyboard.test.tsx",
+                             "fader-routing.test.tsx"), browser=browser)
         if not build_only:
             run_stage(nsh, temp / "empty", ("blank.test.tsx",), new_empty=True)
             run_stage(nsh, temp / "zoom", ("zoom-live.test.tsx",), new_empty=True)
-    print("NSH headless checks complete; native device playback and Mac app launch not tested.")
+    print("NSH checks complete; native device playback and Mac app launch not tested.")
 
 
-def run_stage(nsh, work, tests, *, build_only=False, new_empty=False):
+def run_stage(nsh, work, tests, *, build_only=False, new_empty=False, web_tests=(), browser=None):
     work.mkdir()
     project = work / "synthetic-project"
     if new_empty:
@@ -51,10 +53,17 @@ def run_stage(nsh, work, tests, *, build_only=False, new_empty=False):
             sp.run([nsh,"build",".","--release","-o",str(work/"bundle")],
                    cwd=ui,check=True,timeout=120)
         if not build_only:
-            for test in tests:
+            for test in (*tests,*web_tests):
                 if not (ui/test).is_file():
                     raise RuntimeError("Missing shipped NSH test: " + test)
-                sp.run([nsh,"test","--release",test],cwd=ui,check=True,timeout=120)
+                options = []
+                if test in web_tests:
+                    # The Web emulation in the 0.10 headless engine cannot
+                    # exercise hardware key-up after a taken slider binding.
+                    options = ["--target", "web"]
+                    if browser:
+                        options += ["--browser", str(browser)]
+                sp.run([nsh,"test","--release",*options,test],cwd=ui,check=True,timeout=120)
     finally:
         stop(service)
 
@@ -62,5 +71,6 @@ def run_stage(nsh, work, tests, *, build_only=False, new_empty=False):
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-only",action="store_true")
+    parser.add_argument("--browser", type=str, help="Chrome, Chromium or Edge for NSH Web keyboard tests.")
     opts=parser.parse_args()
-    check(build_only=opts.build_only)
+    check(build_only=opts.build_only, browser=opts.browser)

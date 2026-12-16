@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.85. Các nút đơn trong Nguồn WAV có tên trợ năng theo tệp; Gỡ kênh thêm số kênh hiện tại.
-- **Đã kiểm:** NSH Web/Linux: tên tệp tiếng Việt dài, kênh trùng tên, khóa khi đang lưu, giữ WAV nguồn và bản xuất khi đổi take 48 → 96 kHz.
+- **Hiện tại:** Stillmix 0.1.86 dùng NSH ổn định 0.10.x. CLI và runtime Web kiểm bằng v0.10.0 chính thức.
+- **Đã kiểm:** NSH Web/Linux đóng gói: giữ phím fader chỉ ghi khi nhả; Tab hoặc đổi kênh hủy giá trị tạm. Phát và xuất WAV 48 kHz/24-bit với cầu nối thật; lệnh Mac giữ ký ad hoc.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
