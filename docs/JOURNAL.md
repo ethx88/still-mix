@@ -358,3 +358,7 @@
 - Khi hai WAV cùng hiện tên Jazz, cảnh báo chỉ ghi Jazz ngay cả lúc đang chọn kênh khác. Ghi số thứ tự theo ID kênh trong cảnh báo riêng và chi tiết từng clip, cả nhãn đọc màn hình. Giữ tên duy nhất, cách tính phần dư, luồng lưu và kết quả âm thanh.
 - Đối chiếu cùng dự án WAV tổng hợp trên NSH Web/Linux ở 1024 × 660 và 1440 × 900: dịch 10 ms tạo 480 mẫu vượt cuối bài. Cảnh báo trước và sau dựng khớp nhau; hoàn tác đúng kênh kể cả khi đã đổi lựa chọn. Không tự dựng lại; dựng và xuất thủ công sau hoàn tác khớp bản cũ từng byte. Chưa kiểm native hay thiết bị phát.
 - Kết thúc thử khả thi bộ chọn WAV trên Web với NSH 0.9.0: ứng dụng thử chỉ lấy lát 44 byte nhưng host vẫn đọc đủ 8.640.044 byte của WAV tổng hợp 30 giây rồi sao chép dữ liệu sang WebAssembly. Giới hạn chọn tính theo từng tệp; đây không phải số đo RAM. Giữ Inputs/, không thêm quyền. Chỉ thử lại khi có đường giới hạn trước khi đọc hoặc sao chép theo khối; chưa có kết luận về bộ chọn macOS.
+
+## 16/12/2026 · 0.1.75, hướng dẫn khi true peak vượt 0
+- Kết quả đo của đúng bản WAV hiện hành hiển thị lời nhắc riêng nếu true peak trên 0 dBTP: hạ âm lượng Master, xuất WAV mới rồi đo lại; hạ thêm nếu đỉnh WAV chưa đổi. Bảo vệ đỉnh mẫu không ngăn được đỉnh giữa các mẫu. Không suy ra bản xuất an toàn từ 0,0 dBTP hay kết quả chưa xác minh.
+- Không đổi bộ trộn, ngưỡng bảo vệ, nội dung WAV, phép đo hay quyền. Kiểm giao diện NSH Web/Linux bằng WAV tổng hợp và cầu nối thật; chưa kiểm native hay thiết bị phát.

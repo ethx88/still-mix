@@ -293,8 +293,9 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
 // Keep the optional FFmpeg estimates distinct from the engine's PCM dBFS
 // report. Neither an unknown reading nor a positive true peak is a verdict.
 function reading(value:number|null|undefined,unit:string) {
-  return typeof value==="number" && Number.isFinite(value)?
-    (value>0?"+":"")+value.toFixed(1)+" "+unit:"Chưa xác minh";
+  if(typeof value!=="number" || !Number.isFinite(value)) return "Chưa xác minh";
+  const text=value.toFixed(1), rounded=Number(text);
+  return (rounded>0?"+":"")+(rounded===0?"0.0":text)+" "+unit;
 }
 
 function savedRange(m:Session) {
@@ -375,6 +376,11 @@ function BarExport(p:{m:Session}) {
 function Output(p:{m:Session}) {
   const expanded=signal(false);
   const m=p.m;
+  const aboveTruePeak=()=>{
+    const value=m.measurement()?.truePeakDbtp;
+    // Warn for the value we display, not a value that would read 0.0 dBTP.
+    return typeof value==="number" && Number.isFinite(value) && Number(value.toFixed(1))>0;
+  };
   // Read the measured pre-protection peak, not the rounded WAV peak plus gain.
   const before=()=>{
     const r=m.report();
@@ -425,6 +431,13 @@ function Output(p:{m:Session}) {
               {"True peak ước tính: "+reading(m.measurement()?.truePeakDbtp,"dBTP")}
             </Text>
           </View>
+          <If when={aboveTruePeak()}>
+            <Text testID="true-peak-guidance" accessibilityLiveRegion="polite"
+              style={{fontSize:13,lineHeight:19,color:accent}}>
+              True peak trên 0 dBTP có thể gây méo khi phát. Bảo vệ đỉnh mẫu không chặn đỉnh giữa các mẫu.
+              Hạ âm lượng Master, xuất WAV mới rồi đo lại. Nếu đỉnh WAV không đổi, hãy hạ thêm Master.
+            </Text>
+          </If>
         </If>
       </If>
       <ClipWarning m={m}/>
