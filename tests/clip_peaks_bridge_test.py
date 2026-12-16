@@ -138,3 +138,76 @@ class ClipPeaksConcurrency(unittest.TestCase):
                 self.assertEqual(s.source_peaks(body)["sourcePeaks"]["bins"], (.125,) * 96)
             finally:
                 s.close()
+
+    def test_pending_scan_keeps_only_the_last_verified_row_until_publication(self):
+        import threading
+        from unittest.mock import patch
+        from service import clip_peaks
+        from service.httpd import Session
+        from service.project import Conflict, Store
+
+        with tempfile.TemporaryDirectory(prefix="Stillmix-wave-keep-") as root:
+            for replace in (False, True):
+                with self.subTest(replace=replace):
+                    store = Store(pathlib.Path(root) / str(replace), initialize=True, new_empty=True)
+
+                    def write(path, value):
+                        with wave.open(str(path), "wb") as out:
+                            out.setparams((1, 2, 48000, 0, "NONE", ""))
+                            out.writeframes(struct.pack("<h", value) * 192)
+
+                    previous = store.inputs / "First.wav"
+                    write(previous, 8192)
+                    write(store.inputs / "Second.wav", 16384)
+                    s = Session(store, "test-only", 0)
+                    reached, release = threading.Event(), threading.Event()
+                    result = []
+                    real_read = clip_peaks.read
+                    try:
+                        current = s.api("import-batch", {"revision": 0, "names": ["First.wav", "Second.wav"]})
+                        first, second = [t["id"] for t in current["project"]["tracks"]]
+                        body = {"revision": current["revision"], "trackId": first}
+                        old = s.source_peaks(body)["sourcePeaks"]
+                        self.assertEqual(old["bins"], (.25,) * 96)
+
+                        def delayed(*args):
+                            real = real_read(*args)
+                            reached.set()
+                            if not release.wait(4):
+                                raise AssertionError("test failed to release second waveform read")
+                            return real
+
+                        def run():
+                            try:
+                                result.append(s.source_peaks({**body, "trackId": second})["sourcePeaks"])
+                            except Conflict:
+                                result.append("stale")
+
+                        with patch.object(clip_peaks, "read", side_effect=delayed):
+                            worker = threading.Thread(target=run)
+                            worker.start()
+                            try:
+                                self.assertTrue(reached.wait(4))
+                                self.assertEqual(s.api().get("sourcePeaks"), old)
+                                with self.assertRaises(Conflict):
+                                    s.source_peaks(body)
+                                if replace:
+                                    replacement = store.inputs / "Replacement.tmp"
+                                    write(replacement, 4096)
+                                    replacement.replace(previous)
+                                    self.assertNotIn("sourcePeaks", s.api())
+                            finally:
+                                release.set()
+                                worker.join(4)
+                            self.assertFalse(worker.is_alive())
+                        if replace:
+                            self.assertEqual(result, ["stale"])
+                            self.assertNotIn("sourcePeaks", s.api())
+                            self.assertEqual(s.source_peaks(body)["sourcePeaks"]["bins"], (.125,) * 96)
+                        else:
+                            self.assertEqual(len(result), 1)
+                            self.assertEqual(result[0]["id"], second)
+                            self.assertEqual(result[0]["bins"], (.5,) * 96)
+                            self.assertEqual(s.api().get("sourcePeaks"), result[0])
+                    finally:
+                        s.close()

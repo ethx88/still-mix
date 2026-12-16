@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.77. Chọn clip nằm hẳn ngoài bài không làm mất dạng sóng nguồn đã đọc của kênh khác.
-- **Đã kiểm:** NSH Web/Linux và cầu nối thật với hai kênh Jazz cùng tên. Clip còn trong bài giữ dạng sóng và fade đúng số mẫu. Không đọc clip ngoài bài cho đến khi đưa nó vào trong; hoàn tác khôi phục đúng WAV.
+- **Hiện tại:** Stillmix 0.1.78. Lần đồng bộ nền khi đang đọc thêm một clip không làm mất dạng sóng đã đọc của kênh khác.
+- **Đã kiểm:** NSH Web/Linux với ba WAV tổng hợp: giữ hai sóng cũ khi lần đọc thứ ba trùng lần đồng bộ nền. Nguồn bị thay trong lúc đọc vẫn thu hồi sóng/bản nghe cũ; không dựng hay xuất lại tự động.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -96,3 +96,5 @@
 - [x] 0.1.76: xác minh lại trạng thái khi mất phản hồi lưu mix, giữ đếm revision, tệp nguồn và các bản xuất cũ.
 
 - [x] 0.1.77: bảo vệ dạng sóng đã đọc khi chọn clip ngoài bài; phân biệt với clip còn một phần trong bài.
+
+- [x] 0.1.78: giữ các dạng sóng đã xác minh trong lúc đồng bộ nền và đọc thêm, vẫn loại kết quả nếu nguồn hoặc đoạn không còn khớp.
