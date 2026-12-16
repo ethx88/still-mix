@@ -46,7 +46,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Khi thêm WAV, chỉ tự chọn kênh mới (kênh đầu tiên nếu thêm nhóm) nếu vẫn ở đúng màn Nguồn WAV đã gửi lệnh. Rời màn đó không hủy lần thêm. Kết quả đến muộn không đổi kênh đang chỉnh, kể cả khi đã quay lại Nguồn WAV trước khi nhận kết quả.
 
-- Luôn có cách gỡ thủ công kênh WAV đang liên kết dù tên nguồn không có trong danh sách hiện tại. Không kết luận tệp đã mất chỉ vì danh sách bị giới hạn; không tự gỡ hoặc xóa tệp.
+- Luôn có cách gỡ thủ công kênh WAV đang liên kết dù tên nguồn không có trong danh sách hiện tại. Không kết luận tệp đã mất chỉ vì danh sách bị giới hạn; không tự gỡ hoặc xóa tệp. Nếu lần dựng hoặc xuất xác nhận không tìm thấy WAV đã liên kết, nêu số kênh và cách khôi phục trong Inputs/ hoặc gỡ trong Nguồn WAV. Không gọi tệp hỏng, lỗi quyền hoặc lỗi đích là mất nguồn.
 
 - Khi nguồn WAV đã xác minh bị ngắn đến mức điểm đầu cắt không còn mẫu, hiển thị cách sửa trước khi dựng. Phân biệt với âm lượng bằng 0, tắt kênh hoặc nằm ngoài bản phối. Không tự sửa cắt hay chặn xuất.
 
