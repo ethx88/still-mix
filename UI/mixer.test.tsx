@@ -2562,3 +2562,52 @@ test("clip tails distinguish same-name channels, independent of selection and re
   expect(app.enabled("id:export")).toBe(true);
   expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
 });
+
+test("lost mix reply: hide previous output, leave no Undo, and verify once without replay",async()=>{
+  const first={...state(),previewUrl:waveUrl(),rangePreviewId:"b".repeat(32),rangeExportAvailable:true,
+    exportPath:"/Mix/Exports/Stillmix-export-r7-aaaaaaaaaaaa.wav",exportId:"a".repeat(32),report:waveReport,
+    measurementAvailable:true,job:{state:"done",kind:"export",message:""}};
+  const next={...first,revision:8,previewUrl:null,rangePreviewId:null,exportPath:null,exportId:null,report:null,
+    job:{state:"idle",kind:null,message:""},project:state().project};
+  let reads=0;
+  const app=await open("./main.tsx",{...desktop,platform:"web",clock:{},network:{
+    "GET */api/state":()=>{
+      ++reads;
+      if(reads===1) return {body:first};
+      if(reads===2) return {status:503,body:{error:"RAW_READ"},delay:250};
+      if(reads===3) return {status:409}; // A failed manual read must not send a second GET.
+      return {body:next};
+    },
+    "POST */api/mix":q=>{
+      const {revision,trackId,changes}=JSON.parse(q.body!);
+      expect([revision,trackId,changes]).toEqual([7,"guitar",{gainDb:-2.5}]);
+      next.project.tracks[0].gainDb=-2.5;
+      return {error:"RAW_LOST_MIX"};
+    }
+  }});
+  await app.waitFor("id:gain-guitar");
+  await app.press("id:nav-mix");
+  await app.press("id:select-guitar");
+  for(let i=0;i<3;i++) await app.keyboard.press("tab");
+  await app.keyboard.press("right");
+  await app.waitFor("Chưa xác nhận được lần lưu. Đang đồng bộ dự án…");
+  await app.press("id:nav-output");
+  for(const id of ["export-path","copy","measure","sample-reduction"]) expect(app.shows("id:"+id)).toBe(false);
+  expect(app.enabled("id:export")).toBe(false);
+  await app.clock!.fastForward(6000);
+  await app.waitFor("Chưa xác nhận được lần lưu. Nhấn Đồng bộ trước khi chỉnh tiếp.");
+  expect(reads).toBe(2);
+  await app.press("id:refresh");
+  await app.waitFor("Chưa xác nhận được lần lưu. Nhấn Đồng bộ trước khi chỉnh tiếp.");
+  expect(reads).toBe(3);
+  await app.press("id:refresh");
+  await app.waitFor("Đã đồng bộ. Kiểm tra thiết lập hiện tại trước khi chỉnh tiếp.");
+  expect(app.shows("id:copy")).toBe(false);
+  await app.press("id:nav-mix");
+  expect(app.texts()).toContain("-2.5 dB");
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.enabled("id:redo")).toBe(false);
+  expect(app.enabled("id:play")).toBe(false);
+  expect(reads).toBe(4);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>q.url)).toEqual([host+"/api/mix"]);
+});

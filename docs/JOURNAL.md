@@ -362,3 +362,7 @@
 ## 16/12/2026 · 0.1.75, hướng dẫn khi true peak vượt 0
 - Kết quả đo của đúng bản WAV hiện hành hiển thị lời nhắc riêng nếu true peak trên 0 dBTP: hạ âm lượng Master, xuất WAV mới rồi đo lại; hạ thêm nếu đỉnh WAV chưa đổi. Bảo vệ đỉnh mẫu không ngăn được đỉnh giữa các mẫu. Không suy ra bản xuất an toàn từ 0,0 dBTP hay kết quả chưa xác minh.
 - Không đổi bộ trộn, ngưỡng bảo vệ, nội dung WAV, phép đo hay quyền. Kiểm giao diện NSH Web/Linux bằng WAV tổng hợp và cầu nối thật; chưa kiểm native hay thiết bị phát.
+
+## 16/12/2026 · 0.1.76, xác minh lần lưu mix mất phản hồi
+- Tạm khóa Phát, lưu và công cụ của bản xuất khi chưa biết thay đổi đã được ghi chưa. Đọc trạng thái một lần, không gửi lại lệnh. Nếu lần đọc thất bại, thông báo tiếng Việt hướng dẫn Đồng bộ. Không nhận một lần lưu chưa xác nhận là thao tác Hoàn tác.
+- Đối chiếu NSH Web/Linux với hai WAV tổng hợp qua cầu nối thật: từ chối ghi vào thư mục tạm chỉ đọc giữ nguyên bản cũ; mất phản hồi sau khi đã lưu làm ẩn bản cũ cho đến khi xác minh được trạng thái. Không tự dựng, phát hoặc xuất. WAV đã xuất còn nguyên; không đổi phép đo true peak hay quyền. Chưa kiểm native hay thiết bị phát.
