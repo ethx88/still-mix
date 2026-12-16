@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.70. Trạng thái bật/tắt của **Lặp cả bài** có trong cây trợ năng Web ở cả Dòng thời gian và Bàn mix.
-- **Đã kiểm:** NSH Web/Linux và cầu nối thật: Enter và Space đổi đúng trạng thái; tua khi WAV đang tải, tự về đầu khi lặp và dừng ở cuối khi tắt lặp. WAV nghe thử và dự án không đổi.
+- **Hiện tại:** Stillmix 0.1.71. Phản hồi thêm nhiều WAV không đổi kênh đang chỉnh nếu đã rời màn Nguồn WAV.
+- **Đã kiểm:** NSH Web/Linux và cầu nối thật với 12 → 14 → 16 kênh WAV tổng hợp. Phản hồi đến muộn giữ kênh đã chọn; nếu vẫn ở màn nhập, chọn kênh mới đầu tiên như trước.
 - **Tiếp theo trên cloud:** Kiểm giới hạn đọc và nhập WAV qua bộ chọn tệp; vẫn dùng Inputs/.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -83,3 +83,5 @@
 - [ ] Kiểm thao tác tương tự với NSH native macOS và VoiceOver; bản Web không xác nhận hành vi native.
 
 - [x] 0.1.70: kiểm Chromium công bố trạng thái bật/tắt thực của nút Lặp cả bài trong hai màn chỉnh nhạc; không đổi nút native hay logic phát.
+
+- [x] 0.1.71: kiểm phản hồi thêm nhiều WAV khi đổi màn hình và chọn kênh khác; giữ thứ tự và thiết lập cũ, chỉ ghi một lần mỗi lượt.

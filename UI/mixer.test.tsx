@@ -540,6 +540,35 @@ test("batch: ordered single request; imported names excluded; retry preserves ch
   expect(app.texts()).toContain("Chưa có bản nghe thử cho r8");
 });
 
+test("batch acknowledgement selects its first lane only in the original Sources view",async()=>{
+  for(const leave of [true,false]) {
+    const data={...state(),inputs:["First.wav","Second.wav"]};
+    const tracks=data.project.tracks;
+    const next={...data,revision:data.revision+1,project:{...data.project,tracks:[...tracks,
+      {...tracks[0],id:"stem-first",instrument:"wav",name:"First",file:"Inputs/First.wav"},
+      {...tracks[0],id:"stem-second",instrument:"wav",name:"Second",file:"Inputs/Second.wav"}
+    ]}};
+    const app=await open("./main.tsx",{...desktop,platform:"web",width:1024,height:660,network:{
+      "GET */api/state":{body:data},
+      "POST */api/import-batch":{body:next,delay:650}
+    }});
+    await app.press("id:nav-sources"); await app.press("id:batch-start");
+    await app.press("id:batch-toggle-First.wav"); await app.press("id:batch-toggle-Second.wav");
+    await app.press("id:batch-submit");
+    if(leave) {
+      await app.press("id:nav-mix"); await app.press("id:select-bass");
+      expect(app.accessibility("id:channel-name")?.name).toBe("Kênh 4 · BASS");
+    } else {
+      await app.waitFor("id:batch-start"); await app.press("id:nav-mix");
+    }
+    await app.waitFor("id:select-stem-first");
+    expect(app.accessibility("id:channel-name")?.name).toBe(leave?"Kênh 4 · BASS":"Kênh 5 · First");
+    const posts=app.requests().filter(q=>q.method==="POST");
+    expect(posts.length).toBe(1);
+    expect(JSON.parse(posts[0].body!)).toEqual({revision:7,names:["First.wav","Second.wav"]});
+  }
+});
+
 test("batch: a typed WAV error is local to its checked selection",async()=>{
   const data=withStem();
   const names=["Good.wav","Broken.wav","Piano.wav"];

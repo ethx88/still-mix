@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, computed, effect, mount, signal } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, computed, effect, mount, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { Action, Capsule, Fader, Mark, accent, card, db, edge, focus, green, ink,
@@ -102,6 +102,8 @@ function SourceName(p:{name:string}) {
 function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const m=p.m;
   const multi=signal(false), chosen=signal<string[]>([]);
+  let mounted=true;
+  cleanup(()=>{mounted=false;});
   const missing=signal<string[]|null>(null);
   const inputs=()=>m.state()?.inputs||[];
   const imported=(name:string)=>m.tracks().find(t=>t.file==="Inputs/"+name);
@@ -165,7 +167,11 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
     const names=[...chosen()];
     if(!names.every(name=>available().includes(name))) return;
     missing.set(null);
-    if(await m.run("import-batch",{names})) {
+    const ok=await m.run("import-batch",{names});
+    // The request still updates the session. Only the same Sources view
+    // may pick the first imported lane or clear its local batch controls.
+    if(!mounted) return;
+    if(ok) {
       const first=imported(names[0]);
       if(first) m.selected.set(first.id);
       close();
