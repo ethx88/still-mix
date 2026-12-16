@@ -1063,6 +1063,40 @@ test("full WAV recovery: an explicit HTTP 500 does not trigger acknowledgement r
   expect(writes().length).toBe(1);
 });
 
+test("listed WAV controls describe their distinct file and current channel while a structural edit is pending",async()=>{
+  const data=state();
+  const long="Bản thu jazz của nhóm · trích nhịp đầu buổi tối · bản ghi dành cho phòng thu · take ";
+  const a=long+"A.wav", b=long+"B.wav", unlinked=long+"C.wav";
+  const first={...data.project.tracks[0],id:"j-a",instrument:"wav",name:"Jazz",file:"Inputs/"+a};
+  const second={...first,id:"j-b",file:"Inputs/"+b};
+  data.inputs=[a,b,unlinked];
+  data.project.tracks=[first,second];
+  const next={...data,revision:data.revision+1,project:{...data.project,tracks:[second]}};
+  const app=await open("./main.tsx",{...desktop,platform:"web",width:1024,height:660,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/remove":{body:next,delay:650}
+  }});
+  await app.press("id:nav-sources");
+  await app.waitFor("id:remove-"+a);
+  const label=(id:string)=>app.accessibility("id:"+id)?.label;
+  expect(label("remove-"+a)).toBe("Gỡ kênh 1 · "+a+" khỏi bản phối, không xoá tệp gốc");
+  expect(label("remove-"+b)).toBe("Gỡ kênh 2 · "+b+" khỏi bản phối, không xoá tệp gốc");
+  expect(label("import-"+unlinked)).toBe("Thêm kênh từ "+unlinked);
+  await app.press("id:remove-"+a);
+  expect(app.enabled("id:remove-"+b)).toBe(false);
+  expect(app.enabled("id:import-"+unlinked)).toBe(false);
+  expect(label("remove-"+b)).toContain(b);
+  await app.waitFor("id:import-"+a);
+  expect(label("remove-"+b)).toContain("Gỡ kênh 1 · "+b);
+  expect(label("import-"+a)).toBe("Thêm kênh từ "+a);
+  expect(app.enabled("id:import-"+unlinked)).toBe(true);
+  await app.press("id:batch-start");
+  expect(label("batch-toggle-"+a)).toBe("Chọn "+a);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:data.revision,trackId:"j-a"}
+  ]);
+});
+
 test("unlisted WAV: scan restores the exact name without writes, duplicated rows or stale batch actions",async()=>{
   const data=withStem();
   const original="Stem.wav", alternative="stem.wav";

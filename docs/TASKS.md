@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.84. Lời báo mất WAV chỉ hiện khi đó còn là lỗi của tác vụ được cầu nối xác nhận.
-- **Đã kiểm:** NSH Web/Linux: còn thiếu vẫn cảnh báo; khi tệp trở lại không kéo theo lỗi cũ hay hiện bản nghe thử chưa dựng. Tệp nguồn và các WAV đã xuất giữ nguyên.
+- **Hiện tại:** Stillmix 0.1.85. Các nút đơn trong Nguồn WAV có tên trợ năng theo tệp; Gỡ kênh thêm số kênh hiện tại.
+- **Đã kiểm:** NSH Web/Linux: tên tệp tiếng Việt dài, kênh trùng tên, khóa khi đang lưu, giữ WAV nguồn và bản xuất khi đổi take 48 → 96 kHz.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 

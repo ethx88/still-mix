@@ -112,6 +112,10 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const missing=signal<string[]|null>(null);
   const inputs=()=>m.state()?.inputs||[];
   const imported=(name:string)=>m.tracks().find(t=>t.file==="Inputs/"+name);
+  const listedRemoveLabel=(name:string)=>{
+    const i=m.tracks().findIndex(t=>t.file==="Inputs/"+name);
+    return i<0?"Gỡ kênh":"Gỡ kênh "+(i+1)+" · "+name+" khỏi bản phối, không xoá tệp gốc";
+  };
   const available=computed(()=>inputs().filter(name=>!imported(name)));
   // Inputs is a capped snapshot, not proof of deletion. Match exact names
   // (including case and Unicode) and keep separate references by track ID.
@@ -279,8 +283,10 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
           <If when={multi()} else={
             <If when={!!imported(name())} else={
               <Action title="Thêm kênh" id={"import-"+name()} primary disabled={m.locked() || !slots()}
+                hint={"Thêm kênh từ "+name()}
                 run={()=>{void addOne(name());}}/>}>
               <Action title="Gỡ kênh" id={"remove-"+name()} disabled={m.locked()}
+                hint={listedRemoveLabel(name())}
                 run={()=>{void m.run("remove",{trackId:imported(name())?.id});}}/>
             </If>}>
             <Action id={"batch-toggle-"+name()} selected={!!numberOf(name())}
