@@ -2508,3 +2508,30 @@ test("Master compression confirms one toggle per action across pages and preserv
     expect(app.audio()).toEqual([]);
   }
 });
+
+test("clip tails distinguish same-name channels, independent of selection and report order",async()=>{
+  const data=tailFixture();
+  const named={...data,project:{...data.project,tracks:data.project.tracks.map(t=>({...t,name:"Jazz"}))}};
+  const [first,second]=named.project.tracks;
+  const pair=[{id:first.id,frames:24_000},{id:second.id,frames:1}];
+  const before={...named,previewUrl:null,report:null,preflightTails:pair.slice(1)};
+  let current:object=before;
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>({body:current}),
+  }});
+  await app.waitFor("Ước tính trước khi dựng · Kênh 2 · Jazz: <1 ms cuối clip nằm ngoài bản phối.");
+  expect(app.accessibility("id:clip-warning")?.label)
+    .toBe("Ước tính trước khi dựng · Kênh 2 · Jazz: dưới 1 mili giây cuối clip nằm ngoài bản phối.");
+  expect(app.layout("id:clip-warning")?.clipped).toBe(false);
+  current=named; // Report rows are deliberately in the opposite order.
+  await app.press("id:refresh");
+  await app.waitFor("2 clip WAV có phần cuối nằm ngoài bản phối.");
+  await app.press("id:clip-details");
+  expect(app.texts()).toContain("Kênh 1 · Jazz · 500 ms");
+  expect(app.texts()).toContain("Kênh 2 · Jazz · <1 ms");
+  expect(app.accessibility("id:clip-tail-"+second.id)?.label)
+    .toBe("Kênh 2 · Jazz: dưới 1 mili giây cuối clip nằm ngoài bản phối.");
+  expect(app.layout("id:clip-tail-"+second.id)?.clipped).toBe(false);
+  expect(app.enabled("id:export")).toBe(true);
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+});

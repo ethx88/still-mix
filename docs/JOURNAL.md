@@ -353,3 +353,8 @@
 ## 16/12/2026 · 0.1.73, giữ kênh đang chỉnh khi thêm một WAV
 - Thêm một tệp vẫn cập nhật dự án khi thành công, ngay cả khi người dùng đã rời Nguồn WAV. Chỉ chọn kênh mới nếu vẫn ở đúng màn đã gửi yêu cầu. Quay lại một màn Nguồn WAV mới không đổi lựa chọn gần nhất. Không đổi luồng thêm nhóm.
 - Kiểm NSH Web/Linux với cầu nối thật, từ 15 lên 16 kênh WAV tổng hợp. Kênh mới đúng nguồn, một yêu cầu nhập, thiết lập kênh cũ và tệp nguồn không đổi. WAV xuất khớp từng byte bản nghe thử và bản trước với cùng nguồn/cấu hình. Chưa kiểm macOS native hay thiết bị phát.
+
+## 16/12/2026 · 0.1.74, xác định kênh khi phần cuối clip vượt bản phối
+- Khi hai WAV cùng hiện tên Jazz, cảnh báo chỉ ghi Jazz ngay cả lúc đang chọn kênh khác. Ghi số thứ tự theo ID kênh trong cảnh báo riêng và chi tiết từng clip, cả nhãn đọc màn hình. Giữ tên duy nhất, cách tính phần dư, luồng lưu và kết quả âm thanh.
+- Đối chiếu cùng dự án WAV tổng hợp trên NSH Web/Linux ở 1024 × 660 và 1440 × 900: dịch 10 ms tạo 480 mẫu vượt cuối bài. Cảnh báo trước và sau dựng khớp nhau; hoàn tác đúng kênh kể cả khi đã đổi lựa chọn. Không tự dựng lại; dựng và xuất thủ công sau hoàn tác khớp bản cũ từng byte. Chưa kiểm native hay thiết bị phát.
+- Kết thúc thử khả thi bộ chọn WAV trên Web với NSH 0.9.0: ứng dụng thử chỉ lấy lát 44 byte nhưng host vẫn đọc đủ 8.640.044 byte của WAV tổng hợp 30 giây rồi sao chép dữ liệu sang WebAssembly. Giới hạn chọn tính theo từng tệp; đây không phải số đo RAM. Giữ Inputs/, không thêm quyền. Chỉ thử lại khi có đường giới hạn trước khi đọc hoặc sao chép theo khối; chưa có kết luận về bộ chọn macOS.

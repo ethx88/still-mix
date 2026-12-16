@@ -120,11 +120,19 @@ export function ClipWarning(p:{m:Session}) {
     return m.current()?.id===first.id?"Mở Cắt clip để sửa hoặc chọn Bỏ cắt.":
       "Chọn kênh "+first.number+" trên Dòng thời gian rồi mở Cắt clip.";
   };
+  function tailName(t:Tail,spoken=false) {
+    const tracks=m.state()?.project.tracks??[];
+    const index=tracks.findIndex(track=>track.id===t.id);
+    if(index<0 || !tracks.some((track,i)=>i!==index && track.name===t.name)) return t.name;
+    const chars=Array.from(t.name);
+    const name=!spoken && chars.length>24?chars.slice(0,23).join("")+"…":t.name;
+    return "Kênh "+(index+1)+" · "+name;
+  }
   const prefix=()=>notice()?.estimated?"Ước tính trước khi dựng · ":"";
   const title=(spoken=false)=>{
     const rows=tails(), first=rows[0];
     if(!first) return "";
-    return prefix()+(rows.length===1?first.name+": "+lengthText(first.frames,spoken)+" cuối clip nằm ngoài bản phối.":
+    return prefix()+(rows.length===1?tailName(first,spoken)+": "+lengthText(first.frames,spoken)+" cuối clip nằm ngoài bản phối.":
       rows.length+" clip WAV có phần cuối nằm ngoài bản phối.");
   };
   const advice=()=>tails().some(t=>t.movable)?
@@ -155,9 +163,9 @@ export function ClipWarning(p:{m:Session}) {
         <If when={tails().length>1 && expanded()}>
           <Each of={tails()} key={item=>item.id}>{item=>
             <Text testID={"clip-tail-"+item().id}
-              accessibilityLabel={prefix()+item().name+": "+lengthText(item().frames,true)+" cuối clip nằm ngoài bản phối."}
+              accessibilityLabel={prefix()+tailName(item(),true)+": "+lengthText(item().frames,true)+" cuối clip nằm ngoài bản phối."}
               style={{fontSize:13,lineHeight:17,color:accent}}>
-              {item().name+" · "+lengthText(item().frames)}
+              {tailName(item())+" · "+lengthText(item().frames)}
             </Text>
           }</Each>
         </If>
