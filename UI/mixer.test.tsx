@@ -1898,6 +1898,33 @@ test("export meter: opt-in ID-only scan, busy lock, independent dBTP at compact 
   expect(requests().length).toBe(1);
 });
 
+test("export meter: actionable advice only for a current displayed true peak above zero",async()=>{
+  let data={...meterExport,measurement:{...readingA,truePeakDbtp:.3 as number|null}};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,
+    network:{"GET */api/state":()=>({body:data})}});
+  await app.press("id:nav-output");
+  const tip="id:true-peak-guidance";
+  expect(app.shows(tip)).toBe(true);
+  expect(app.texts().some(t=>t.includes("Hạ âm lượng Master, xuất WAV mới rồi đo lại.") && t.includes("Nếu đỉnh WAV không đổi, hãy hạ thêm Master."))).toBe(true);
+  expect(app.layout(tip)?.clipped).toBe(false);
+  for(const [value,text,warn] of [
+    [null,"Chưa xác minh",false],[-.1,"-0.1 dBTP",false],[0,"0.0 dBTP",false],
+    [0.04,"0.0 dBTP",false],[-.04,"0.0 dBTP",false],[.1,"+0.1 dBTP",true],
+  ] as const) {
+    data={...meterExport,measurement:{...readingA,truePeakDbtp:value}};
+    await app.press("id:refresh");
+    await app.waitFor("True peak ước tính: "+text);
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+    expect(app.shows(tip)).toBe(warn);
+  }
+  data={...meterExport,exportId:secondId,exportPath:"Exports/Second.wav",measurement:readingA};
+  await app.press("id:refresh");
+  await app.waitFor("Exports/Second.wav");
+  expect(app.shows("id:measure-truepeak")).toBe(false);
+  expect(app.shows(tip)).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
+
 test("export meter: stale revision, wrong file, cleared measurement and independent unknown readings",async()=>{
   let data:object={...meterExport,measurement:{...readingA,integratedLufs:null}};
   const app=await open("./main.tsx",{...desktop,network:{"GET */api/state":()=>({body:data})}});

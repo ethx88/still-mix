@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.74. Cảnh báo phần cuối clip nằm ngoài bản phối xác định đúng số kênh khi trùng tên.
-- **Đã kiểm:** Dời clip WAV 10 ms qua cuối bài ở 1024 × 660 và 1440 × 900 bằng NSH Web/Linux với cầu nối thật. Cảnh báo ước tính và sau khi dựng khớp 480 mẫu; hoàn tác đúng kênh và dựng lại khớp từng byte bản trước.
+- **Hiện tại:** Stillmix 0.1.75. Bản xuất có true peak trên 0 dBTP chỉ cách chỉnh Master và đo lại.
+- **Đã kiểm:** Tách đỉnh mẫu và true peak trên NSH Web/Linux; 0,0 dBTP, số đo chưa xác minh và số đo bản cũ không hiện lời nhắc vượt ngưỡng.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -90,3 +90,5 @@
 - [x] 0.1.73: kiểm phản hồi muộn khi thêm một WAV, kênh mới đúng tệp và không đổi kênh đã chọn sau khi rời màn nhập.
 
 - [x] 0.1.74: phân biệt các kênh trùng tên có phần cuối ngoài bản phối, giữ nguyên cách tính phần dư và cách hiển thị tên duy nhất.
+
+- [x] 0.1.75: nhắc hạ âm lượng Master, xuất lại và đo nếu true peak của đúng bản xuất vượt 0 dBTP. Không đổi âm thanh hoặc phép đo.
