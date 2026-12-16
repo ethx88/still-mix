@@ -1,7 +1,7 @@
 import { Canvas, Scroll, Text, View, cleanup, computed, effect, mount, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Window } from "nsh/desktop";
-import { Action, Capsule, Fader, Mark, accent, card, db, edge, focus, green, ink,
+import { Action, Capsule, Fader, Mark, TrackToggle, accent, card, db, edge, focus, green, ink,
   label, mono, number, row, soft } from "./controls";
 import { session, type BarSpan, type Session } from "./session";
 import { Mixer, Inspector, InspectorHeading, Transport } from "./mixer";
@@ -54,9 +54,10 @@ function Master(p:{m:Session;scope:string}) {
     </If>
     <Fader keepKeyFocus title="Âm lượng" id="master" scope={p.scope} revision={m.state()?.revision} min={-60} max={12} step={.5} value={m.project()?.masterDb||0}
       color={accent} format={n=>db(n)+" dB"} disabled={m.locked()} commit={masterDb=>m.mix("master",{masterDb})}/>
-    <Action id="master-comp" title={enabled()?"Nén nhẹ · Bật":"Nén nhẹ · Tắt"}
+    <TrackToggle id="master-comp" title={enabled()?"Nén nhẹ · Bật":"Nén nhẹ · Tắt"}
       hint={enabled()?"Tắt nén nhẹ khi dựng bản phối":"Bật nén nhẹ khi dựng bản phối"}
-      selected={enabled()} disabled={m.locked()} run={()=>{void m.mix("master",{masterComp:!enabled()});}}/>
+      selected={enabled()} color={accent} locked={m.locked()} scope={p.scope} revision={m.state()?.revision}
+      commit={()=>m.mix("master",{masterComp:!enabled()})}/>
     <If when={!!compReduction(m)}>
       <Text testID="master-comp-reduction" style={{...number,fontSize:12,color:soft}}>
         {"Nén tối đa "+compReduction(m)}
