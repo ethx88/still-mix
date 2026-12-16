@@ -220,8 +220,14 @@ export function session() {
     ++batchReadbackEpoch;
     clearBatchReadback();
   }
-  const problem=signal(""), note=signal(""), selected=signal("");
+  const problem=signal(""), selected=signal("");
   const copyingPath=signal(false);
+  const copyNotice=signal<{text:string;error:boolean;isCurrent:()=>boolean}|null>(null);
+  const copyFeedback=()=>{
+    const notice=copyNotice();
+    return notice?.isCurrent()?notice:null;
+  };
+  let copyEpoch=0;
   // Keep only the sample boundaries and scale, never a grant to seek/export.
   // This belongs to the editor session, not a mounted Arrangement or a file.
   const timelineView=signal<TimeView|null>(null);
@@ -615,7 +621,9 @@ export function session() {
     if(path!=="state") { clearBatchReadback(); clearFullExportReadback(); }
     ++serial;
     clearTimeout(timer);
-    pending.set(true); problem.set(""); note.set(""); batchSourceChanged.set(false); batchInvalidWav.set(null);
+    ++copyEpoch;
+    copyNotice.set(null);
+    pending.set(true); problem.set(""); batchSourceChanged.set(false); batchInvalidWav.set(null);
     try {
       const payload=slice??(exportId?{exportId}:command?{trackId:command.trackId,changes:command.changes}:params);
       const next=await request(path,path==="state"?undefined:{revision,...payload});
@@ -745,13 +753,24 @@ export function session() {
     const command=history.replay(direction);
     if(command) void run("mix",{},command);
   }
-  async function copyPath() {
+  async function copyPath(inOutput:()=>boolean) {
     const before=state(), path=exportPath();
     if(disposed || copyingPath() || pending() || !before || !path) return;
     const artifact=exportArtifact(before);
-    note.set("");
+    copyNotice.set(null);
+    function tell(text:string,error=false) {
+      const target=state(), shown=exportPath();
+      if(disposed || !inOutput() || !target) return;
+      // Keep this result on the Output mount and the receipt it described.
+      // A background poll may replace the master without a new revision.
+      copyNotice.set({text,error,isCurrent:()=>{
+        const current=state();
+        return inOutput() && current?.revision===target.revision &&
+          current.project.name===target.project.name && current.exportId===target.exportId && exportPath()===shown;
+      }});
+    }
     if(!artifact) {
-      problem.set("Chưa xác minh được tệp WAV. Nhấn Đồng bộ trước khi sao chép.");
+      tell("Chưa xác minh được tệp WAV. Nhấn Đồng bộ trước khi sao chép.",true);
       return;
     }
     const same=()=>{
@@ -760,22 +779,25 @@ export function session() {
         current?.id===artifact.id && current.path===path && exportPath()===path;
     };
     copyingPath.set(true);
+    let ticket=copyEpoch;
     try {
-      // A user can move the WAV in a file manager between background polls.
-      // Recheck once, and never put a newer export in the clipboard implicitly.
-      if(!await run("state") || disposed) return;
+      // Recheck once, without substituting a later export. A newer explicit
+      // operation owns the UI even before its successful receipt arrives.
+      const verification=run("state");
+      ticket=copyEpoch;
+      if(!await verification || disposed || ticket!==copyEpoch) return;
       if(!same()) {
-        problem.set(exportPath()?
+        tell(exportPath()?
           "Bản xuất đã đổi. Kiểm tra tệp hiện tại rồi bấm Sao chép lại.":
-          "Tệp WAV không còn khả dụng ở vị trí cũ. Kiểm tra Exports/ trước khi sao chép.");
+          "Tệp WAV không còn khả dụng ở vị trí cũ. Kiểm tra Exports/ trước khi sao chép.",true);
         return;
       }
       const outcome=await Clipboard.writeText(path);
-      if(!same()) return;
+      if(ticket!==copyEpoch || !same()) return;
       if(outcome==="failed") throw Error();
-      note.set(outcome==="written"?"Đã sao chép đường dẫn.":"Đã gửi yêu cầu sao chép.");
+      tell(outcome==="written"?"Đã sao chép đường dẫn.":"Đã gửi yêu cầu sao chép.");
     } catch {
-      if(same()) problem.set("Không sao chép được đường dẫn.");
+      if(ticket===copyEpoch && same()) tell("Không sao chép được đường dẫn.",true);
     } finally {
       if(!disposed) copyingPath.set(false);
     }
@@ -783,6 +805,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,exportUnverified,exportPath,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,note,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath,copyingPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath,copyingPath};
 }
 export type Session=ReturnType<typeof session>;
