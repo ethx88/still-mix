@@ -2435,3 +2435,45 @@ test("web: keyboard gain serializes saves and never moves focus back after Tab",
   expect(edits.map(x=>[x.revision,x.trackId,x.changes.gainDb]))
     .toEqual([[7,"guitar",-3.5],[8,"guitar",-4],[9,"guitar",-4.5]]);
 });
+
+test("Master compression confirms one toggle per action across pages and preserves native semantics",async()=>{
+  for(const platform of ["web","macos"] as const) {
+    let data=state();
+    const app=await open("./main.tsx",{...desktop,platform,width:1024,height:660,network:{
+      "GET */api/state":()=>({body:data}),
+      "POST */api/mix":(q:StubRequest)=>{
+        const c=JSON.parse(q.body!);
+        if(c.revision!==data.revision || c.trackId!=="master") return {status:409};
+        data={...data,revision:data.revision+1,project:{...data.project,...c.changes}};
+        return {body:data,delay:120};
+      }
+    }});
+    const id="id:master-comp";
+    const check=(enabled:boolean)=>{
+      const n=app.accessibility(id)!;
+      expect(n.role).toBe("button");
+      expect(n.name).toBe((enabled?"Tắt":"Bật")+" nén nhẹ khi dựng bản phối");
+      if(platform==="web") {
+        expect(n.pressed).toBe(String(enabled));
+        expect(n.selected).toBe(false);
+      } else {
+        expect(n.pressed==null).toBe(true);
+        expect(n.selected).toBe(enabled);
+      }
+    };
+    for(const page of ["arrange","mix","output"] as const) {
+      await app.press("id:nav-"+page);
+      await app.waitUntil(()=>app.enabled(id));
+      check(false);
+      await app.press(id);
+      await app.waitUntil(()=>app.enabled("id:refresh"));
+      check(true);
+      await app.press(id);
+      await app.waitUntil(()=>app.enabled("id:refresh"));
+      check(false);
+    }
+    expect(app.requests().filter(r=>r.method==="POST").map(r=>JSON.parse(r.body!))).toEqual(
+      Array.from({length:6},(_,i)=>({revision:7+i,trackId:"master",changes:{masterComp:i%2===0}})));
+    expect(app.audio()).toEqual([]);
+  }
+});

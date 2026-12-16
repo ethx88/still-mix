@@ -106,7 +106,7 @@ export function Action(p:{id:string; title:string; run:()=>void; icon?:string; p
   </Button>;
 }
 
-// Only the channel switches need to retain their own Web keyboard stop.
+// Mix switches retain their own Web keyboard stop without requesting focus.
 export function TrackToggle(p:{id:string; title:string; hint:string; selected:boolean; color:string;
   locked:boolean; scope:string; revision:number|undefined; commit:()=>Promise<boolean>}) {
   if(platform.name!=="web") return <Action id={p.id} title={p.title} hint={p.hint} selected={p.selected}

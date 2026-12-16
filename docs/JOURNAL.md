@@ -345,3 +345,7 @@
 ## 16/12/2026 · 0.1.71, giữ kênh đang chỉnh khi kết quả nhập WAV về muộn
 - Nếu đã rời Nguồn WAV, bản phối vẫn nhận đủ kênh mới nhưng không tự chọn kênh khác. Nếu vẫn ở màn đã gửi lệnh, vẫn chọn kênh mới đầu tiên. Không thay cách xác nhận, chống gửi lại hoặc kiểm nguồn.
 - Kiểm NSH Web/Linux với cầu nối thật và 12 → 14 → 16 kênh WAV tổng hợp, trả phản hồi sau khi chọn kênh khác ở Bàn mix. Giữ thứ tự chọn, tệp nguồn và thiết lập kênh cũ. Thêm thành công làm bản nghe thử cũ hết hiệu lực đúng như trước. Chưa kiểm macOS native hoặc thiết bị phát.
+
+## 16/12/2026 · 0.1.72, dùng bàn phím với Nén nhẹ
+- Nút Nén nhẹ trên Web giữ tiêu điểm khi chính Enter hoặc Space gửi lệnh lưu, và báo trạng thái bật/tắt đã xác nhận. Nếu chuyển tiêu điểm hoặc đổi màn hình, lần lưu không kéo tiêu điểm quay lại. Phím lặp trong lúc lưu không tạo thêm lệnh.
+- Kiểm Dòng thời gian, Bàn mix và Bản xuất trên NSH Web/Linux, với cầu nối thật và WAV tổng hợp 44,1 / 48 / 96 kHz. Không đổi cách nén, bảo vệ đỉnh, xuất WAV hoặc đo LUFS/true peak. Nhánh native giữ nguyên; chưa kiểm qua thiết bị Mac.
