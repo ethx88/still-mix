@@ -341,3 +341,7 @@
 ## 16/12/2026 · 0.1.70, trạng thái trợ năng của Lặp cả bài
 - Trên Web, **Lặp cả bài** có trạng thái nút bật/tắt, thay vì chỉ đổi màu và dùng trạng thái mục được chọn. Cùng tên, giao diện và thao tác ở Dòng thời gian và Bàn mix; giữ nguyên nhánh native.
 - Đối chiếu cây trợ năng Chromium và cầu nối thật: Enter, Space, chuyển màn hình lúc tải WAV và lặp về đầu giữ đúng cùng bản nghe thử. Không ghi dự án, dựng lại hay đổi nguồn; chưa kiểm macOS native, VoiceOver hoặc thiết bị phát.
+
+## 16/12/2026 · 0.1.71, giữ kênh đang chỉnh khi kết quả nhập WAV về muộn
+- Nếu đã rời Nguồn WAV, bản phối vẫn nhận đủ kênh mới nhưng không tự chọn kênh khác. Nếu vẫn ở màn đã gửi lệnh, vẫn chọn kênh mới đầu tiên. Không thay cách xác nhận, chống gửi lại hoặc kiểm nguồn.
+- Kiểm NSH Web/Linux với cầu nối thật và 12 → 14 → 16 kênh WAV tổng hợp, trả phản hồi sau khi chọn kênh khác ở Bàn mix. Giữ thứ tự chọn, tệp nguồn và thiết lập kênh cũ. Thêm thành công làm bản nghe thử cũ hết hiệu lực đúng như trước. Chưa kiểm macOS native hoặc thiết bị phát.
