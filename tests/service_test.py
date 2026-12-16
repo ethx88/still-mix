@@ -1,5 +1,6 @@
 """Exercise shared revisions, real MCP pipes and authenticated media. No user audio."""
 from concurrent.futures import ThreadPoolExecutor
+import errno
 import http.client
 import json
 from pathlib import Path
@@ -212,6 +213,50 @@ class Workspace(unittest.TestCase):
         self.assertEqual(self.store.path.read_bytes(), baseline)
         for folder in ("Previews", "Exports"):
             self.assertFalse(list((self.path / folder).glob("*.wav")))
+
+    def test_render_diagnoses_only_the_confirmed_missing_linked_stem(self):
+        store = Store(self.path.parent / "only-two-wavs", initialize=True, new_empty=True)
+        first, second = (store.inputs / name for name in ("Jazz A.wav", "Jazz B.wav"))
+        for file in (first, second):
+            write_stem(file)
+        snap = store.edit("import-batch", {"revision": 0, "names": [first.name, second.name]})
+        source = second.read_bytes()
+        archived = store.root / "Archived.wav"
+        second.rename(archived)
+        session = Session(store, secrets.token_hex(32), 12345)
+        self.addCleanup(session.close)
+
+        def wait_for(kind):
+            session.api(kind, {"revision": snap.revision})
+            session.worker.join(5)
+            self.assertFalse(session.worker.is_alive())
+            return session.api()
+
+        for kind in ("preview", "export"):
+            with self.subTest(kind=kind):
+                result = wait_for(kind)
+                self.assertEqual(result["job"], {"kind": kind, "state": "error",
+                    "message": ("Không tìm thấy WAV của kênh 2. "
+                                "Khôi phục tệp trong Inputs/ hoặc gỡ kênh ở Nguồn WAV.")})
+                self.assertIsNone(result["previewUrl"])
+                self.assertIsNone(result["exportId"])
+                self.assertEqual(result["revision"], snap.revision)
+                self.assertEqual(archived.read_bytes(), source)
+
+        for fault in (FileNotFoundError(errno.ENOENT, "unrelated", "Other.wav"),
+                      FileNotFoundError(errno.ENOENT, "path", str(second)),
+                      PermissionError(errno.EACCES, "denied", second.name),
+                      ValueError("invalid or truncated RIFF/WAVE")):
+            with self.subTest(fault=type(fault)), patch.object(store, "_publish", side_effect=fault):
+                state = wait_for("preview")
+                self.assertEqual(state["job"]["state"], "error")
+                self.assertNotIn("Không tìm thấy WAV", state["job"]["message"])
+                self.assertNotIn(str(store.root), state["job"]["message"])
+
+        archived.rename(second)
+        self.assertEqual(wait_for("preview")["job"]["state"], "done")
+        self.assertEqual(second.read_bytes(), source)
+        self.assertFalse(list((store.root / "Exports").glob("*.wav")))
 
     def test_async_plain_conflicts_do_not_claim_the_render_slot_was_held(self):
         session = Session(self.store, secrets.token_hex(32), 12345)

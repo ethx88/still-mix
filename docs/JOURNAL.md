@@ -390,3 +390,7 @@
 ## 16/12/2026 · 0.1.82, phản hồi sao chép thuộc đúng bản WAV
 - Nếu hệ thống trả kết quả sao chép muộn khi đang xuất bản WAV khác, không gắn lời xác nhận hoặc lỗi của đường dẫn cũ vào bản mới. Không mang phản hồi sao chép sang Bàn mix hoặc lần mở Bản xuất kế tiếp. Lỗi sao chép của đúng tệp vẫn hiện ngay trong Bản xuất.
 - Kiểm cả hai thứ tự trên NSH Web/Linux với dịch vụ thật và hai tệp khác mã dù cùng revision. Dữ liệu clipboard có thể đã nhận đường dẫn được yêu cầu trước đó; không ghi lại hoặc xóa clipboard vì một thông báo đến muộn. Không thay engine, cách xác minh trước khi sao chép hoặc tệp WAV gốc. Chưa kiểm macOS native.
+
+## 16/12/2026 · 0.1.83, hướng dẫn khi WAV nguồn thực sự vắng
+- Khi dựng hoặc xuất toàn bài thất bại vì không tìm thấy đúng WAV đã liên kết, trước đây giao diện chỉ gợi ý kiểm tra tệp và thư mục đích. Nay báo số kênh, chỉ cách khôi phục trong Inputs/ hoặc gỡ kênh trong Nguồn WAV. Chỉ dùng kết luận khi tệp đã vắng trong trạng thái dự án và lỗi mở chỉ đúng nguồn đó; không nêu đường dẫn riêng.
+- Kiểm qua NSH Web/Linux với hai kênh Jazz trùng tên, WAV vắng, WAV hỏng, quyền đọc và danh sách 256 tệp. Khôi phục nguồn, dựng và xuất do người dùng bấm mới cho WAV khớp từng byte; không tự gỡ, tự thử lại, đổi engine hoặc sửa bản xuất đã có. Chưa kiểm native macOS.

@@ -20,6 +20,20 @@ from .preflight import ClipPreflight
 from .project import Conflict, ImportWavRejected, RenderSlotBusy, Store, _directory, _regular, check_revision, fields
 
 
+def _missing_stem_hint(exc, snap):
+    """Only identify the linked WAV that both the snapshot and decoder found absent."""
+    if not isinstance(exc, FileNotFoundError) or exc.errno != errno.ENOENT:
+        return None
+    name = exc.filename
+    if not isinstance(name, str) or (name, None) not in snap.assets:
+        return None
+    for channel, track in enumerate(snap.project["tracks"], 1):
+        if track["instrument"] == "wav" and track["file"] == "Inputs/" + name:
+            return (f"Không tìm thấy WAV của kênh {channel}. "
+                    "Khôi phục tệp trong Inputs/ hoặc gỡ kênh ở Nguồn WAV.")
+    return None
+
+
 def _export_storage_hint(exc, folder):
     """Name Exports/ only if the I/O error identifies this exact destination."""
     if not isinstance(exc, OSError):
@@ -179,8 +193,12 @@ class Session:
                 elif kind == "export":
                     message = ("Lần xuất WAV trước chưa bắt đầu vì trùng lúc dự án xử lý tác vụ khác. "
                                "Khi tác vụ đó xong, nhấn Xuất WAV để thử lại.")
-            elif kind == "export":
-                message = _export_storage_hint(exc, self.store.root / "Exports") or message
+            else:
+                missing = _missing_stem_hint(exc, snap)
+                if missing:
+                    message = missing
+                elif kind == "export":
+                    message = _export_storage_hint(exc, self.store.root / "Exports") or message
             with self.lock:
                 self.job = {"state": "error", "kind": kind, "message": message}
 

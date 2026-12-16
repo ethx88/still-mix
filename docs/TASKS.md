@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.82. Phản hồi sao chép chỉ thuộc bản WAV và lần mở Bản xuất đã gửi yêu cầu.
-- **Đã kiểm:** NSH Web/Linux: phản hồi của bản cũ không xuất hiện cạnh bản mới hoặc sau khi rời Bản xuất. Không tự ghi lại clipboard. Tệp còn khớp vẫn sao chép được.
+- **Hiện tại:** Stillmix 0.1.83. Khi dựng hoặc xuất thiếu WAV đã liên kết, báo đúng số kênh và cách khôi phục nguồn.
+- **Đã kiểm:** NSH Web/Linux: không nhầm kênh trùng tên, WAV vắng với WAV hỏng, thiếu quyền hoặc chỉ không nằm trong danh sách. Khôi phục nguồn cho WAV đúng từng byte.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -106,3 +106,5 @@
 - [x] 0.1.81: xác minh một lần khi sao chép đường dẫn WAV, không gửi bất kỳ lệnh ghi hoặc đo nào.
 
 - [x] 0.1.82: đối chiếu xác nhận/lỗi sao chép khi xuất master mới cùng revision hoặc chuyển màn hình.
+
+- [x] 0.1.83: lỗi mở xác nhận đúng WAV nguồn vắng mới nêu số kênh và hướng dẫn khôi phục; không đổi tệp hoặc tự thử lại.
