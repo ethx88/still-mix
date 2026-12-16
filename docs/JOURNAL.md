@@ -370,3 +370,7 @@
 ## 16/12/2026 · 0.1.77, giữ dạng sóng đã đọc khi chọn clip ngoài bài
 - Trước đây, nút Đọc dạng sóng nguồn vẫn gửi yêu cầu cho clip bắt đầu ngoài bản phối. Phản hồi không có mẫu làm mất dạng sóng đã đọc ở các kênh khác. Tắt nút ngay tại mốc cuối bài, hướng dẫn đưa clip vào bản phối. Không đổi cảnh báo phần dư của clip còn mẫu, cách đọc hay cách dựng.
 - Kiểm NSH Web/Linux và cầu nối thật với hai kênh Jazz trùng tên và Piano: phạm vi chứa 10.593 mẫu, hai fade chồng đúng phạm vi; giữ dạng sóng của Jazz và Piano khi chọn kênh còn lại nằm ngoài bài. Đưa kênh đó về đầu bài để đọc; hoàn tác rồi dựng thủ công khớp bản cũ từng byte. Chưa kiểm native hay thiết bị phát.
+
+## 16/12/2026 · 0.1.78, giữ dạng sóng khi đồng bộ lúc đang đọc
+- Trước đây, một lượt đồng bộ nền giữa lúc đọc dạng sóng thứ ba có thể xóa hai dạng sóng đã đọc. Cầu nối giữ kết quả cũ đã xác minh đến khi kết quả mới hoàn tất. Vẫn kiểm đúng nguồn và phạm vi trên mỗi lượt đọc trạng thái; không hiện kết quả đọc dở.
+- Kiểm với NSH Web/Linux đóng gói và ba WAV tổng hợp. Khi đổi tệp nguồn giữa lượt đọc, dạng sóng cũ bị thu hồi, kết quả đang đọc không được công bố và URL nghe thử cũ hết hiệu lực. Không đổi bộ trộn, quyền, WAV nguồn hoặc WAV đã xuất. Chưa kiểm native hay thiết bị phát.

@@ -256,8 +256,10 @@ class Session:
                 item = clip_peaks.select(snap, track_id)
                 if item is None:
                     raise ValueError("Không có clip WAV đang hoạt động cho kênh này.")
+                # Leave the last completed row visible during this scan.
+                # api() still verifies its own asset and span against the
+                # current snapshot before giving it to a polling client.
                 old = self.peaks
-                self.peaks_track = None
 
             def cancelled():
                 return self.closed or self.worker is not worker or self.snap != snap
