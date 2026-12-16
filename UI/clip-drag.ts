@@ -14,8 +14,9 @@ type Capture={
 
 // A pointer gesture never modifies a draft, a player or a render report.
 // The same session writer as the inspector owns the one confirmed mutation.
+export type DragLease={cancel?:()=>void};
 export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof clipSpan>,
-  snap:()=>boolean,layout:()=>number,panel:()=>boolean,view:()=>TimeView) {
+  snap:()=>boolean,layout:()=>number,panel:()=>boolean,view:()=>TimeView,lease:DragLease) {
   let width=0,height=0,suppressClick=false,disposed=false;
   const held=signal<Capture|null>(null), frame=signal<number|null>(null);
   const over=signal<TrimSide|"body"|null>(null), cut=signal<TrimMove|null>(null), laneWidth=signal(0);
@@ -42,7 +43,11 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
       track().id===g.id && (track().startFrame??0)===g.start && layout()===g.layout &&
       width===g.width && height===g.height && panel()===g.panel && snap()===g.snap;
   }
+  function releaseLease() {
+    if(lease.cancel===cancel) lease.cancel=undefined;
+  }
   function clear() {
+    releaseLease();
     held.set(null); frame.set(null); cut.set(null); over.set(null);
   }
   function cancel() {
@@ -55,7 +60,7 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
     // the finger lifts. A poll that only confirms unchanged state is harmless.
     if(g && !fresh(g)) cancel();
   });
-  cleanup(()=>{ disposed=true; });
+  cleanup(()=>{ disposed=true; releaseLease(); });
   function size(w:number,h:number) {
     if(width!==w || height!==h) cancel();
     width=w; height=h; laneWidth.set(w);
@@ -71,6 +76,8 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
     const side=gripAt(x);
     if((grip && side!==grip) || e.barrel || e.eraser || !hit(x,laneY)) return;
     const t=track(), project=m.project()!;
+    lease.cancel?.();
+    lease.cancel=cancel;
     held.set({id:t.id,track:t,start:t.startFrame??0,x:e.pageX,y:e.pageY,laneY,pointer:e.identifier,
       width,height,contactX:x,view:view(),layout:layout(),panel:panel(),revision:m.state()!.revision,bars:project.bars,bpm:project.bpm,
       selected:m.selected(),snap:snap(),edge:bounds && side?{bounds,side}:null});
