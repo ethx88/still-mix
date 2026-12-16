@@ -589,9 +589,14 @@ function App() {
                   <If when={m.current()?.instrument==="wav" && m.state()?.sourcePeaksAvailable===true}>
                     <View style={{paddingHorizontal:15,gap:5}}>
                       <Action id="load-source-peaks" title={m.peaksBusy()?"Đang đọc…":"Đọc dạng sóng nguồn"}
-                        disabled={m.locked() || m.peaksBusy() || !!m.current()?.mute ||
+                        disabled={m.locked() || m.peaksBusy() || m.sourcePeaksOutside() || !!m.current()?.mute ||
                           (m.tracks().some(t=>t.solo) && !m.current()?.solo)}
                         run={()=>{void m.loadSourcePeaks();}}/>
+                      <If when={m.sourcePeaksOutside()}>
+                        <Text testID="source-peaks-outside" style={{color:soft,fontSize:11}}>
+                          Đưa clip vào bản phối để đọc dạng sóng.
+                        </Text>
+                      </If>
                       <If when={m.sourcePeaksNote()}>
                         <Text testID="source-peaks-note" accessibilityLiveRegion="polite"
                           style={{color:soft,fontSize:11}}>{m.sourcePeaksNote()}</Text>

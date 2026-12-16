@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.76. Mất phản hồi lưu mix không để lại bản nghe thử hoặc đường dẫn bản xuất cũ như bản hiện hành.
-- **Đã kiểm:** Một lượt đọc sau lỗi lưu; phân biệt lỗi trước khi ghi và mất phản hồi sau khi đã ghi. Nếu lượt đọc thất bại, chờ Đồng bộ; không lặp lệnh và không thay WAV cũ.
+- **Hiện tại:** Stillmix 0.1.77. Chọn clip nằm hẳn ngoài bài không làm mất dạng sóng nguồn đã đọc của kênh khác.
+- **Đã kiểm:** NSH Web/Linux và cầu nối thật với hai kênh Jazz cùng tên. Clip còn trong bài giữ dạng sóng và fade đúng số mẫu. Không đọc clip ngoài bài cho đến khi đưa nó vào trong; hoàn tác khôi phục đúng WAV.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -94,3 +94,5 @@
 - [x] 0.1.75: nhắc hạ âm lượng Master, xuất lại và đo nếu true peak của đúng bản xuất vượt 0 dBTP. Không đổi âm thanh hoặc phép đo.
 
 - [x] 0.1.76: xác minh lại trạng thái khi mất phản hồi lưu mix, giữ đếm revision, tệp nguồn và các bản xuất cũ.
+
+- [x] 0.1.77: bảo vệ dạng sóng đã đọc khi chọn clip ngoài bài; phân biệt với clip còn một phần trong bài.

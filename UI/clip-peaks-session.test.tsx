@@ -57,3 +57,39 @@ test("explicit analysis shows a read-only source waveform, then revokes a same-r
   await app.press("id:refresh");
   await app.waitUntil(()=>!wave());
 });
+
+test("one remaining frame can be read; a clip starting on or after EOF cannot replace another waveform",async()=>{
+  const last=480_000;
+  const good={...key,name:"Jazz"}, other={...bass,name:"Jazz",startFrame:last};
+  const seed={...empty,project:{...project,tracks:[good,other]}};
+  let current:typeof seed&{sourcePeaks?:SourcePeaks}=seed;
+  const app=await open("./main.tsx",{width:1024,height:660,platform:"web",network:{
+    "GET */api/state":()=>({body:current}),
+    "POST */api/clip-peaks":req=>{
+      const {trackId}=JSON.parse(req.body!);
+      const row=trackId===good.id?make(trackId):{id:trackId,frames:1,bins:[.5]};
+      current={...current,sourcePeaks:row};
+      return {body:{revision:current.revision,sourcePeaks:row}};
+    }
+  }});
+  await app.waitFor("id:load-source-peaks");
+  await app.press("id:load-source-peaks");
+  await app.waitUntil(()=>app.accessibility("id:region-keys")?.label?.includes("Dạng sóng nguồn trước hiệu ứng")===true);
+  await app.press("id:select-bass");
+  expect(app.enabled("id:load-source-peaks")).toBe(false);
+  expect(app.shows("id:source-peaks-outside")).toBe(true);
+  expect(app.shows("id:start-warning")).toBe(true);
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
+  await app.press("id:select-keys");
+  expect(app.accessibility("id:region-keys")?.label).toContain("Dạng sóng nguồn trước hiệu ứng");
+  await app.press("id:select-bass");
+  current={...seed,revision:8,project:{...seed.project,tracks:[good,{...other,startFrame:last-1}]}};
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:load-source-peaks"));
+  expect(app.shows("id:source-peaks-outside")).toBe(false);
+  await app.press("id:load-source-peaks");
+  await app.waitUntil(()=>app.enabled("id:load-source-peaks"));
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,trackId:good.id},{revision:8,trackId:other.id},
+  ]);
+});
