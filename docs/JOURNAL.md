@@ -374,3 +374,7 @@
 ## 16/12/2026 · 0.1.78, giữ dạng sóng khi đồng bộ lúc đang đọc
 - Trước đây, một lượt đồng bộ nền giữa lúc đọc dạng sóng thứ ba có thể xóa hai dạng sóng đã đọc. Cầu nối giữ kết quả cũ đã xác minh đến khi kết quả mới hoàn tất. Vẫn kiểm đúng nguồn và phạm vi trên mỗi lượt đọc trạng thái; không hiện kết quả đọc dở.
 - Kiểm với NSH Web/Linux đóng gói và ba WAV tổng hợp. Khi đổi tệp nguồn giữa lượt đọc, dạng sóng cũ bị thu hồi, kết quả đang đọc không được công bố và URL nghe thử cũ hết hiệu lực. Không đổi bộ trộn, quyền, WAV nguồn hoặc WAV đã xuất. Chưa kiểm native hay thiết bị phát.
+
+## 16/12/2026 · 0.1.79, ghi đúng nghĩa của thanh đỉnh Master
+- Stem mono Solo pan hết phải cho kênh trái im tuyệt đối, nhưng hai hàng của thanh Master vẫn từng sáng giống nhau vì cùng đọc một giá trị đỉnh mẫu chung. Thay bằng một thanh và ghi “Cao nhất L/R”, giữ nhãn Stereo cho định dạng, không gọi đó là đồng hồ trực tiếp hay đo riêng từng kênh.
+- Chưa có bản dựng hợp lệ thì không hiển thị mức cũ. Kiểm NSH Web/Linux qua cầu nối thật, WAV tổng hợp stereo và mono, Solo/Mute, pan hết cỡ và hoàn tác khi chọn kênh trùng tên khác. Không đổi DSP, báo cáo, true peak, WAV hay quyền. Chưa kiểm native hay thiết bị phát.

@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.78. Lần đồng bộ nền khi đang đọc thêm một clip không làm mất dạng sóng đã đọc của kênh khác.
-- **Đã kiểm:** NSH Web/Linux với ba WAV tổng hợp: giữ hai sóng cũ khi lần đọc thứ ba trùng lần đồng bộ nền. Nguồn bị thay trong lúc đọc vẫn thu hồi sóng/bản nghe cũ; không dựng hay xuất lại tự động.
+- **Hiện tại:** Stillmix 0.1.79. Master hiển thị một thanh đỉnh mẫu cao nhất giữa L/R, không giả làm hai đồng hồ theo từng bên.
+- **Đã kiểm:** NSH Web/Linux với hai kênh Jazz trùng tên: Solo một stem mono và pan phải không có tín hiệu ở PCM trái. Master vẫn ghi Stereo cho định dạng và chỉ hiển thị một thanh đỉnh cao nhất L/R; chưa dựng hoặc chưa xác minh thì không hiện mức cũ.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -98,3 +98,5 @@
 - [x] 0.1.77: bảo vệ dạng sóng đã đọc khi chọn clip ngoài bài; phân biệt với clip còn một phần trong bài.
 
 - [x] 0.1.78: giữ các dạng sóng đã xác minh trong lúc đồng bộ nền và đọc thêm, vẫn loại kết quả nếu nguồn hoặc đoạn không còn khớp.
+
+- [ ] Đo trực tiếp riêng kênh trái/phải khi phát; thanh Master hiện tại chỉ tóm tắt mẫu cao nhất của bản dựng hợp lệ.
