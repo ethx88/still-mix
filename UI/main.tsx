@@ -380,6 +380,8 @@ function BarExport(p:{m:Session}) {
 function Output(p:{m:Session}) {
   const expanded=signal(false);
   const m=p.m;
+  let mounted=true;
+  cleanup(()=>{mounted=false;});
   const aboveTruePeak=()=>{
     const value=m.measurement()?.truePeakDbtp;
     // Warn for the value we display, not a value that would read 0.0 dBTP.
@@ -413,13 +415,12 @@ function Output(p:{m:Session}) {
         <Text testID="export-path" style={{...mono,userSelect:"text"}}>{m.exportPath()||""}</Text>
         <View style={{...row,gap:10}}>
           <Action title={m.copyingPath()?"Đang kiểm tra…":"Sao chép đường dẫn"} hint="Sao chép đường dẫn" id="copy"
-            disabled={m.copyingPath() || m.pending()} run={()=>{void m.copyPath();}}/>
+            disabled={m.copyingPath() || m.pending()} run={()=>{void m.copyPath(()=>mounted);}}/>
           <If when={!!m.measureId()}>
             <Action title={m.measuring()?"Đang đo…":"Đo LUFS & true peak"} id="measure"
               hint="Đo LUFS và true peak của tệp WAV đã xuất bằng FFmpeg trên máy"
               disabled={m.locked()} run={()=>{void m.run("measure");}}/>
           </If>
-          <Text style={{color:green,fontSize:13,flex:1}}>{m.note()}</Text>
         </View>
         <If when={m.state()?.measurementAvailable===false}>
           <Text testID="measure-unavailable" style={{color:soft,fontSize:13}}>
@@ -444,6 +445,10 @@ function Output(p:{m:Session}) {
             </Text>
           </If>
         </If>
+      </If>
+      <If when={!!m.copyFeedback()}>
+        <Text testID="copy-feedback" accessibilityLiveRegion="polite"
+          style={{color:m.copyFeedback()?.error?accent:green,fontSize:13,lineHeight:19}}>{m.copyFeedback()?.text}</Text>
       </If>
       <ClipWarning m={m}/>
     </View>

@@ -386,3 +386,7 @@
 ## 16/12/2026 · 0.1.81, xác minh đường dẫn WAV trước khi sao chép
 - Sau khi người dùng dời WAV trong Finder hoặc trình quản lý tệp, nút Sao chép có thể còn nhìn thấy bản cũ đến lượt đọc trạng thái tiếp theo. Nay chỉ ghi vào clipboard sau một lần xác minh đúng đường dẫn, mã bản xuất và revision. Không tự sao chép tệp thay thế, đo, dựng hay xuất lại.
 - Kiểm trên NSH Web/Linux và dịch vụ thật với WAV tổng hợp: tệp đã dời còn nguyên, đường dẫn cũ không được chép; nếu bản xuất vẫn khớp thì sao chép bình thường. Việc xác minh không phải là bảo đảm tệp sẽ không bị dời tiếp. Chưa kiểm clipboard macOS native.
+
+## 16/12/2026 · 0.1.82, phản hồi sao chép thuộc đúng bản WAV
+- Nếu hệ thống trả kết quả sao chép muộn khi đang xuất bản WAV khác, không gắn lời xác nhận hoặc lỗi của đường dẫn cũ vào bản mới. Không mang phản hồi sao chép sang Bàn mix hoặc lần mở Bản xuất kế tiếp. Lỗi sao chép của đúng tệp vẫn hiện ngay trong Bản xuất.
+- Kiểm cả hai thứ tự trên NSH Web/Linux với dịch vụ thật và hai tệp khác mã dù cùng revision. Dữ liệu clipboard có thể đã nhận đường dẫn được yêu cầu trước đó; không ghi lại hoặc xóa clipboard vì một thông báo đến muộn. Không thay engine, cách xác minh trước khi sao chép hoặc tệp WAV gốc. Chưa kiểm macOS native.

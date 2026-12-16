@@ -2661,3 +2661,29 @@ test("Master Copy verifies the original current artifact before copying, never r
     if(label==="another revision") expect(app.shows(replacement.exportPath)).toBe(true);
   }
 });
+
+test("Master Copy feedback belongs to the exact output receipt and visit, never to a new master",async()=>{
+  const a="/fixture/Exports/Stillmix-export-r7-aaaaaaaaaaaa.wav";
+  const b="/fixture/Exports/Stillmix-export-r7-bbbbbbbbbbbb.wav";
+  let data={...measured,exportPath:a};
+  const app=await open("./main.tsx",{...desktop,clipboard:"sentinel",clock:{},network:{
+    "GET */api/state":()=>({body:data})
+  }});
+  await app.press("id:nav-output");
+  await app.waitFor("id:copy");
+  const copied=()=>app.shows("Đã sao chép đường dẫn.") || app.shows("Đã gửi yêu cầu sao chép.");
+  await app.press("id:copy");
+  await app.waitUntil(copied);
+  expect(app.clipboard()).toBe(a);
+  await app.press("id:nav-mix");
+  await app.press("id:nav-output");
+  expect(copied()).toBe(false);
+  await app.press("id:copy");
+  await app.waitUntil(copied);
+  data={...data,exportPath:b,exportId:secondId};
+  await app.clock!.fastForward(5500);
+  await app.waitFor(b);
+  expect(copied()).toBe(false);
+  expect(app.clipboard()).toBe(a);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
