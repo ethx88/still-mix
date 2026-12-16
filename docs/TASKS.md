@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.86 dùng NSH ổn định 0.10.x. CLI và runtime Web kiểm bằng v0.10.0 chính thức.
-- **Đã kiểm:** NSH Web/Linux đóng gói: giữ phím fader chỉ ghi khi nhả; Tab hoặc đổi kênh hủy giá trị tạm. Phát và xuất WAV 48 kHz/24-bit với cầu nối thật; lệnh Mac giữ ký ad hoc.
+- **Hiện tại:** Stillmix 0.1.87 báo “Chưa thấy WAV phù hợp” khi danh sách lọc trống. NSH ổn định 0.10.x và luật nhập Inputs/ giữ nguyên.
+- **Đã kiểm:** NSH Web/Linux đóng gói: WAV tổng hợp tên 181 ký tự vẫn nằm trong Inputs/ nhưng không được liệt kê. Làm mới với tên phù hợp và nhập do người dùng bấm; cảnh báo WAV đã liên kết vẫn tách riêng.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -110,3 +110,5 @@
 - [x] 0.1.83: lỗi mở xác nhận đúng WAV nguồn vắng mới nêu số kênh và hướng dẫn khôi phục; không đổi tệp hoặc tự thử lại.
 
 - [x] 0.1.84: chỉ bỏ cảnh báo thiếu đúng nguồn đã hết hiệu lực sau đồng bộ nền, giữ riêng các lỗi khác.
+
+- [x] 0.1.87: kiểm thư mục trống, tên WAV dài ngoài giới hạn, Làm mới có tên phù hợp và hướng dẫn nguồn đã liên kết.

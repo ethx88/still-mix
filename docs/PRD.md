@@ -48,6 +48,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Trong **Nguồn WAV**, tên trợ năng của nút Thêm kênh nêu đầy đủ tên tệp; nút Gỡ kênh nêu thêm số kênh hiện tại và không xoá WAV gốc. Nhãn nhìn vẫn ngắn. Thêm/gỡ không nằm trong lịch sử Hoàn tác.
 
+- Nếu danh sách WAV được lọc đang rỗng, màn hình thêm kênh và Nguồn WAV chỉ nói chưa thấy WAV phù hợp. Gợi ý kiểm tra tên tệp (tối đa 180 ký tự) và nhấn Làm mới, không kết luận thư mục trống hoặc tệp đã mất.
 - Luôn có cách gỡ thủ công kênh WAV đang liên kết dù tên nguồn không có trong danh sách hiện tại. Không kết luận tệp đã mất chỉ vì danh sách bị giới hạn; không tự gỡ hoặc xóa tệp. Nếu lần dựng hoặc xuất xác nhận không tìm thấy WAV đã liên kết, nêu số kênh và cách khôi phục trong Inputs/ hoặc gỡ trong Nguồn WAV. Không gọi tệp hỏng, lỗi quyền hoặc lỗi đích là mất nguồn. Khi lần đồng bộ nền xác nhận lỗi vắng tệp không còn là trạng thái tác vụ hiện tại, bỏ lời nhắc đó. Vẫn phải chủ động dựng thử để kiểm âm thanh; việc tệp xuất hiện không xác nhận nó đọc được.
 
 - Khi nguồn WAV đã xác minh bị ngắn đến mức điểm đầu cắt không còn mẫu, hiển thị cách sửa trước khi dựng. Phân biệt với âm lượng bằng 0, tắt kênh hoặc nằm ngoài bản phối. Không tự sửa cắt hay chặn xuất.

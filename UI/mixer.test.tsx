@@ -318,6 +318,7 @@ test("empty workspace: no fake waveform or bounce; first WAV enables the mix and
     "POST */api/remove":{body:{...empty,revision:9,inputs:files}}
   }});
   await app.waitFor("id:empty-workspace");
+  expect(app.shows("Chưa thấy WAV phù hợp trong Inputs/. Kiểm tra tên tệp rồi nhấn Làm mới trong Nguồn WAV.")).toBe(true);
   expect(app.layout("id:empty-sources")?.clipped).toBe(false);
   for(const id of ["play","wave","peak","clock","channel-name"]) expect(app.shows("id:"+id)).toBe(false);
   expect(app.enabled("id:preview")).toBe(false);
@@ -325,7 +326,9 @@ test("empty workspace: no fake waveform or bounce; first WAV enables the mix and
   await app.press("id:nav-output");
   expect(app.enabled("id:export")).toBe(false);
   await app.press("id:empty-sources");
-  expect(app.shows("Chưa có tệp WAV trong Inputs/.")).toBe(true);
+  expect(app.shows("Chưa thấy WAV phù hợp trong Inputs/.")).toBe(true);
+  expect(app.shows("Chưa có tệp WAV trong Inputs/.")).toBe(false);
+  expect(app.texts().some(t=>t.includes("Tên tệp tối đa 180 ký tự."))).toBe(true);
   empty.inputs=files;
   await app.press("id:scan");
   await app.press("id:import-Stem.wav");
@@ -1152,7 +1155,7 @@ test("unlisted WAV: full project, same-file references, conflict refresh and rem
   await app.press("id:nav-sources");
   await app.waitFor("id:unlisted");
   expect(app.shows("16/16 kênh")).toBe(true);
-  expect(app.shows("Chưa có tệp WAV trong Inputs/.")).toBe(false);
+  expect(app.shows("Chưa thấy WAV phù hợp trong Inputs/.")).toBe(false);
   expect(app.enabled("id:batch-start")).toBe(false);
   expect(app.layout("id:unlisted-remove-w0")?.clipped).toBe(false);
   await app.scroll("id:sources-list",1800);
