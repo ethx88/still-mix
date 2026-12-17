@@ -104,6 +104,8 @@ function SourceName(p:{name:string}) {
   </View>;
 }
 
+const inputWavFormat="WAV PCM số nguyên 16/24/32-bit · mono/stereo · 44,1 / 48 / 96 kHz. Không hỗ trợ 32-bit float.";
+
 function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const m=p.m;
   const multi=signal(false), chosen=signal<string[]>([]);
@@ -199,11 +201,13 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   }
 
   return <View style={{flex:1,gap:13}}>
-    <If when={!multi()}>
+    <If when={!multi()} else={
+      <Text testID="wav-input-format" style={{color:soft,fontSize:13,lineHeight:19}}>{inputWavFormat}</Text>
+    }>
       <View style={{...card,padding:18,gap:8}}>
         <Text style={{color:ink,fontSize:18,fontWeight:630}}>Nhập kênh từ Inputs/</Text>
-        <Text style={{color:soft,fontSize:14,lineHeight:21}}>
-          Đặt WAV PCM 44,1 / 48 / 96 kHz vào Inputs/ rồi nhấn Làm mới. Tên tệp tối đa 180 ký tự. Hỗ trợ mono hoặc stereo, 16/24/32-bit; bản dựng luôn ở 48 kHz.
+        <Text testID="wav-input-format" style={{color:soft,fontSize:14,lineHeight:21}}>
+          {"Đặt WAV vào Inputs/ rồi nhấn Làm mới. Tên tệp tối đa 180 ký tự. "+inputWavFormat+" Bản dựng luôn ở 48 kHz."}
         </Text>
         <Text style={{color:soft,fontSize:14,lineHeight:21}}>
           Mặc định kênh vào từ đầu bản phối. Chọn kênh WAV trên dòng thời gian để chỉnh thời điểm vào, cắt clip hoặc đặt fade. Gỡ kênh không xoá tệp gốc.
@@ -249,7 +253,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
       </If>
       <If when={!!invalidWav()}>
         <Text testID="batch-invalid-wav" accessibilityLiveRegion="polite" style={{color:"#ffab9d",fontSize:13}}>
-          {invalidWav()+": Không đọc được WAV. Bỏ chọn tệp này hoặc xuất lại dưới dạng WAV PCM."}
+          {invalidWav()+": Không đọc được WAV. Bỏ chọn tệp này hoặc xuất thành tệp WAV mới (PCM 24-bit, 48 kHz)."}
         </Text>
       </If>
     </If>

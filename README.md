@@ -1,4 +1,4 @@
-# Stillmix 0.1.87 · bản thử NSH
+# Stillmix 0.1.88 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -10,7 +10,7 @@ Nếu mất phản hồi sau khi thêm nhiều WAV, khi đọc lại thấy đ�
 
 Nếu rời **Nguồn WAV** khi đang thêm một tệp, bản phối vẫn nhận tệp khi lần thêm thành công, nhưng không tự đổi kênh đang chỉnh. Nếu vẫn ở đúng màn đã gửi lệnh, kênh mới được chọn như trước.
 
-Khi nhập nhiều tệp, một WAV không đọc được sẽ chặn cả nhóm. **Nguồn WAV** nêu tên tệp để bỏ chọn hoặc xuất lại dưới dạng WAV PCM; lỗi này không theo sang Dòng thời gian.
+Khi nhập nhiều tệp, một WAV không đọc được sẽ chặn cả nhóm. **Nguồn WAV** nêu tên tệp để bỏ chọn hoặc gợi ý xuất thành tệp WAV mới (PCM 24-bit, 48 kHz). Hướng dẫn định dạng luôn hiện cả khi chọn nhiều. Lỗi này không theo sang Dòng thời gian.
 
 Trên NSH Web, thanh âm lượng hoặc trái/phải giữ tiêu điểm qua lần lưu do chính phím mũi tên kích hoạt. Nút **Nén nhẹ** cũng giữ tiêu điểm khi dùng Enter hoặc Space. Chờ lưu xong để chỉnh tiếp; Tab và đổi màn hình vẫn hoạt động bình thường.
 
@@ -67,7 +67,7 @@ Chỉ chọn một thư mục dự án bạn muốn Stillmix đọc/ghi, không 
 1. Chỉnh âm lượng và cân trái/phải của một track; thử mute/solo để so sánh.
 2. Dựng bản nghe thử từ thiết lập hiện tại trước khi nghe. Khi chỉnh tiếp, dựng lại thay vì nghe nhầm bản cũ.
 3. Xuất file master WAV 48 kHz, 24-bit, stereo vào `Exports/` trong dự án. Bản nghe thử nằm trong `Previews/`; không thay thế file nguồn. Nếu bản nghe thử và dữ liệu chưa đổi trong phiên đó, **Xuất** sao chép đúng bản đã dựng vào tệp mới, không chạy lại bộ trộn. Nếu thư mục xuất hoặc ổ chứa phần dựng tạm không đủ chỗ, app báo trước khi dựng; không cần giải phóng dung lượng để lấy lại bản xuất cũ, tệp cũ vẫn còn.
-4. Với stem ngoài, dùng một tệp **PCM WAV 44,1 / 48 / 96 kHz**, mono/stereo, 16/24/32-bit trong `Inputs/` của dự án đã chọn. Giữ nguyên tệp nguồn; khi dựng, tệp khác 48 kHz được chuyển về 48 kHz. Chọn kênh WAV trong **Bàn mix** để đặt thời điểm vào, hoặc mở tab **Fade** để tăng/giảm âm lượng dần trong tối đa một giây, rồi dựng lại bản nghe thử. Tab **Cắt clip** giữ một khoảng từ/đến tính theo giây của tệp nguồn; không tự dời điểm clip vào bản phối. Bỏ trống mốc cuối để lấy tới hết WAV, hoặc dùng **Bỏ cắt** để lấy lại toàn bộ. Không thay đổi tệp nguồn; nếu bật vang, đuôi vang vẫn có thể còn. Đây chưa phải trình nhập đa định dạng hay thu trực tiếp. Đổi tần số nhiều stem cùng lúc có thể làm bước dựng lâu hơn.
+4. Với stem ngoài, dùng một tệp **WAV PCM số nguyên 16/24/32-bit**, mono hoặc stereo, 44,1 / 48 / 96 kHz, trong `Inputs/` của dự án đã chọn. Không nhập được WAV 32-bit float; có thể xuất thành tệp WAV PCM 24-bit, 48 kHz mới để thử lại. Giữ nguyên tệp nguồn; khi dựng, tệp khác 48 kHz được chuyển về 48 kHz. Chọn kênh WAV trong **Bàn mix** để đặt thời điểm vào, hoặc mở tab **Fade** để tăng/giảm âm lượng dần trong tối đa một giây, rồi dựng lại bản nghe thử. Tab **Cắt clip** giữ một khoảng từ/đến tính theo giây của tệp nguồn; không tự dời điểm clip vào bản phối. Bỏ trống mốc cuối để lấy tới hết WAV, hoặc dùng **Bỏ cắt** để lấy lại toàn bộ. Không thay đổi tệp nguồn; nếu bật vang, đuôi vang vẫn có thể còn. Đây chưa phải trình nhập đa định dạng hay thu trực tiếp. Đổi tần số nhiều stem cùng lúc có thể làm bước dựng lâu hơn.
 
 Trên Web, giữ phím chỉnh fader chỉ thay giá trị tạm; khi nhả, Stillmix lưu một lần để Hoàn tác cũng chỉ cần một bước. Rời fader khi còn giữ phím hủy phần chỉnh tạm và không đưa tiêu điểm trở lại.
 

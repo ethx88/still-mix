@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.87 báo “Chưa thấy WAV phù hợp” khi danh sách lọc trống. NSH ổn định 0.10.x và luật nhập Inputs/ giữ nguyên.
-- **Đã kiểm:** NSH Web/Linux đóng gói: WAV tổng hợp tên 181 ký tự vẫn nằm trong Inputs/ nhưng không được liệt kê. Làm mới với tên phù hợp và nhập do người dùng bấm; cảnh báo WAV đã liên kết vẫn tách riêng.
+- **Hiện tại:** Stillmix 0.1.88 ghi rõ PCM số nguyên 16/24/32-bit, không hỗ trợ 32-bit float, kể cả khi chọn nhiều. Giữ NSH 0.10.x và luật nhập Inputs/.
+- **Đã kiểm:** NSH Web/Linux đóng gói, hai kích thước. Nhóm WAV int32 + float32 không làm đổi dự án; bỏ float32 rồi thêm int32 thành công, không sửa tệp gốc.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -112,3 +112,5 @@
 - [x] 0.1.84: chỉ bỏ cảnh báo thiếu đúng nguồn đã hết hiệu lực sau đồng bộ nền, giữ riêng các lỗi khác.
 
 - [x] 0.1.87: kiểm thư mục trống, tên WAV dài ngoài giới hạn, Làm mới có tên phù hợp và hướng dẫn nguồn đã liên kết.
+
+- [x] 0.1.88: hướng dẫn đúng định dạng khi thêm một hoặc nhiều WAV; kiểm nhóm int32 + float32 bị chặn nguyên nhóm và thêm lại int32 do người dùng bấm.
