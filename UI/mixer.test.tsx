@@ -606,7 +606,7 @@ test("batch acknowledgement selects its first lane only in the original Sources 
 test("batch: a typed WAV error is local to its checked selection",async()=>{
   const data=withStem();
   const names=["Good.wav","Broken.wav","Piano.wav"];
-  const message="Broken.wav: Không đọc được WAV. Bỏ chọn tệp này hoặc xuất lại dưới dạng WAV PCM.";
+  const message="Broken.wav: Không đọc được WAV. Bỏ chọn tệp này hoặc xuất thành tệp WAV mới (PCM 24-bit, 48 kHz).";
   const input={...data,inputs:names};
   const denial={status:400,body:{error:"internal WAV detail",code:"invalid-import-wav",filename:names[1]}};
   const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
@@ -614,8 +614,13 @@ test("batch: a typed WAV error is local to its checked selection",async()=>{
     "POST */api/import-batch":denial
   }});
   const toggle=(name:string)=>"id:batch-toggle-"+name;
+  const format="WAV PCM số nguyên 16/24/32-bit · mono/stereo · 44,1 / 48 / 96 kHz. Không hỗ trợ 32-bit float.";
   await app.press("id:nav-sources");
+  await app.waitFor("id:wav-input-format");
+  expect(app.accessibility("id:wav-input-format")?.name?.includes(format)).toBe(true);
   await app.press("id:batch-start");
+  await app.waitFor(format);
+  expect(app.layout("id:wav-input-format")?.clipped).toBe(false);
   for(const name of names) await app.press(toggle(name));
   await app.press("id:batch-submit");
   await app.waitFor(message);

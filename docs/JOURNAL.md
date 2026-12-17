@@ -412,3 +412,7 @@
 ## 17/12/2026 · 0.1.87, thông báo đúng khi danh sách WAV trống
 - Màn hình thêm kênh và Nguồn WAV báo chưa thấy WAV phù hợp, thay vì nói Inputs/ không có tệp. Nêu giới hạn tên 180 ký tự và giữ cách Làm mới. Không thay điều kiện chọn tệp, dung lượng đọc, lỗi nhập hoặc hướng dẫn riêng cho kênh đã liên kết.
 - Kiểm đối chứng 0.1.86 và 0.1.87 trên NSH Web/Linux 1024 × 660 và 1440 × 900, với cầu nối thật và WAV PCM tổng hợp tên 181 ký tự. Tên ngắn được liệt kê sau Làm mới và chỉ thêm khi bấm; giữ thông báo riêng cho kênh có nguồn vắng. Chưa kiểm native macOS hay VoiceOver.
+
+## 18/12/2026 · 0.1.88, làm rõ WAV số nguyên khi nhập
+- Nguồn WAV ghi rõ PCM số nguyên 16/24/32-bit và không nhận 32-bit float, cả trước khi thêm từng tệp lẫn khi chọn nhiều. Nếu tệp không đọc được, tên vẫn đúng theo phản hồi; có thể bỏ chọn hoặc xuất thành WAV PCM 24-bit, 48 kHz mới. Không kết luận lỗi do định dạng cụ thể.
+- So NSH Web/Linux 1024 × 660 và 1440 × 900. Nhóm WAV tổng hợp int32 + float32 không ghi dở; bỏ float32 rồi thêm int32 tăng đúng một revision. Tệp nguồn không đổi. Không đổi parser, phối, bản xuất, Hoàn tác hay quyền. Chưa kiểm macOS native.

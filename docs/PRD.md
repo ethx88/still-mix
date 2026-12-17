@@ -86,3 +86,4 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - Nếu trình phát không mở được bản nghe thử, giữ bước thử lại bằng nút **Phát** khi bản vẫn khớp, không quy lỗi cho thiết bị khi chưa biết nguyên nhân. Nếu không xác minh được bản khi bấm Phát, hướng dẫn **Đồng bộ** trước. Chỉ khi trạng thái mới xác nhận bản còn khớp mới bật Phát; không tự phát lại, dựng hoặc xuất.
 
 - Nếu lệnh dựng hoặc xuất WAV toàn bài bị từ chối vì trùng tác vụ khác trên cùng dự án, báo rõ lệnh trước chưa bắt đầu và nút để thử lại thủ công. Không suy ra tác vụ đó còn chạy, không tự gửi lại lệnh và không thay bản nghe/bản xuất còn hợp lệ.
+- Trước khi thêm một hoặc nhiều stem, Nguồn WAV ghi rõ WAV PCM số nguyên 16/24/32-bit, không nhận 32-bit float. Nếu nhóm bị từ chối, chỉ nêu đúng tệp mà dịch vụ đã nhận diện và gợi ý tạo WAV PCM 24-bit/48 kHz mới; không đoán nguyên nhân hay thêm dở nhóm.
