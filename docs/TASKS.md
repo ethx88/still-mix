@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.88 ghi rõ PCM số nguyên 16/24/32-bit, không hỗ trợ 32-bit float, kể cả khi chọn nhiều. Giữ NSH 0.10.x và luật nhập Inputs/.
-- **Đã kiểm:** NSH Web/Linux đóng gói, hai kích thước. Nhóm WAV int32 + float32 không làm đổi dự án; bỏ float32 rồi thêm int32 thành công, không sửa tệp gốc.
+- **Hiện tại:** Stillmix 0.1.89 dùng cú bấm thước cuối khi **Tua đầu vùng** đang xác minh, nếu vẫn ở đúng bản nghe thử và vùng ban đầu.
+- **Phạm vi hồi quy:** Theo dõi lệnh tua một lần, không gửi thêm yêu cầu đồng bộ hay đổi trạng thái phát. Hủy lệnh chờ khi rời Dòng thời gian, đổi vùng, tạm dừng, dừng hoặc không xác minh được bản nghe thử.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -114,3 +114,5 @@
 - [x] 0.1.87: kiểm thư mục trống, tên WAV dài ngoài giới hạn, Làm mới có tên phù hợp và hướng dẫn nguồn đã liên kết.
 
 - [x] 0.1.88: hướng dẫn đúng định dạng khi thêm một hoặc nhiều WAV; kiểm nhóm int32 + float32 bị chặn nguyên nhóm và thêm lại int32 do người dùng bấm.
+
+- [x] 0.1.89: giữ điểm bấm thước cuối trong lần xác minh của Tua đầu vùng và hủy ý định cũ khi không còn đúng lượt mở, vùng hoặc bản nghe thử.

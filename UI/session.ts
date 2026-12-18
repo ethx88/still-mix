@@ -432,16 +432,30 @@ export function session() {
       position.set(next);
     } catch { failAudio(); }
   }
-  // A one-shot seek on the existing player, not an A/B loop. Ask the
-  // session to recheck the preview before using a cached file. A moved
-  // view or transport action while waiting always wins over the old cue.
+  type Cue={view:TimeView;frame:number;previewId:string;epoch:number;active:boolean;stillHere:()=>boolean};
+  let checkingCue:Cue|undefined;
+  const currentCue=(cue:Cue)=>checkingCue===cue && !disposed && cue.epoch===transportEpoch &&
+    cue.active===playing() && cue.stillHere() && cue.previewId===rangeTarget(cue.view)?.previewId;
+
+  function seekRuler(view:TimeView,frame:number) {
+    if(!Number.isSafeInteger(frame) || frame<view.first || frame>=view.end) return;
+    const cue=checkingCue;
+    if(cue && cue.view===view && currentCue(cue)) cue.frame=frame;
+    else seek(frame/48_000);
+  }
+  // Recheck once before seeking. Only the same open view can replace the
+  // target during this read; other pending work still uses the normal lock.
   async function cueWindow(v:TimeView,stillHere:()=>boolean) {
     const target=rangeTarget(v);
     if(!target || locked() || starting() || peaksBusy()) return;
-    const epoch=transportEpoch, active=playing();
-    if(!await run("state") || disposed || epoch!==transportEpoch || active!==playing() ||
-       !stillHere() || target.previewId!==rangeTarget(v)?.previewId) return;
-    seek(target.startFrame/48_000);
+    const cue:Cue={view:v,frame:target.startFrame,previewId:target.previewId,
+      epoch:transportEpoch,active:playing(),stillHere};
+    checkingCue=cue;
+    try {
+      if(await run("state") && currentCue(cue)) seek(cue.frame/48_000);
+    } finally {
+      if(checkingCue===cue) checkingCue=undefined;
+    }
   }
   function repeat() {
     loop.set(!loop());
@@ -818,6 +832,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,exportUnverified,exportPath,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,missingStemProblem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,cueWindow,repeat,copyPath,copyingPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,missingStemProblem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,seekRuler,cueWindow,repeat,copyPath,copyingPath};
 }
 export type Session=ReturnType<typeof session>;
