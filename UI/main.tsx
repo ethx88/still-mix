@@ -42,7 +42,7 @@ function Master(p:{m:Session;scope:string}) {
       <Text style={{...number,color:soft,fontSize:11}}>Stereo</Text>
     </View>
     <If when={!m.empty()}>
-    <Canvas testID="peak" accessibilityLabel="Đỉnh mẫu cao nhất giữa hai kênh của bản dựng hiện hành, đơn vị dBFS" style={{height:11}}
+    <Canvas testID="peak" role="image" accessibilityLabel="Đỉnh mẫu PCM của toàn bản dựng hiện hành, cao nhất giữa hai kênh. Đơn vị dBFS. Không đo trực tiếp và không phải true peak." style={{height:11}}
       draw={(c,s)=>{
         const n=28, stride=s.width/n, value=peak();
         const count=value==null?0:Math.max(0,Math.round(n*(value+60)/60));
@@ -53,7 +53,7 @@ function Master(p:{m:Session;scope:string}) {
       }}/>
     <View style={{...row,justifyContent:"space-between",gap:5}}>
       <Text testID="master-sample-peak" style={{fontSize:12,color:soft}}>{"Đỉnh mẫu "+db(peak())+" dBFS"}</Text>
-      <Text testID="master-peak-mode" style={{fontSize:11,color:soft}}>Cao nhất L/R</Text>
+      <Text testID="master-peak-mode" style={{fontSize:11,color:soft}}>Cả bản dựng · L/R</Text>
     </View>
     </If>
     <Fader keepKeyFocus title="Âm lượng" id="master" scope={p.scope} revision={m.state()?.revision} min={-60} max={12} step={.5} value={m.project()?.masterDb||0}

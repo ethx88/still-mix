@@ -421,3 +421,8 @@
 - Trong lúc **Tua đầu vùng** xác minh bản nghe thử, cú bấm thước cuối thay mốc cũ nếu vẫn cùng lượt mở Dòng thời gian, vùng và bản nghe thử. Không tự phát, dựng hay ghi dự án; các lượt đồng bộ khác vẫn khóa tua như trước.
 - Bổ sung bài hồi quy theo dõi lệnh gửi tới trình phát mô phỏng, gồm tạm dừng, dừng, rời rồi quay lại, đổi vùng rồi khôi phục, đổi bản nghe thử và đồng bộ thất bại.
 - Trên Chromium với NSH 0.10 Web/Linux đóng gói và WAV tổng hợp, lệnh trình phát ở 1024 × 660 chuyển từ 3,164 s sang 3,657 s; ở 1440 × 900 chuyển từ 3,164 s sang 3,658 s. Mỗi lượt dùng một lần đồng bộ, tua một lần trên cùng trình phát, không ghi dự án hay dựng lại. Lệnh Web làm tròn theo mili giây; bài NSH headless kiểm mốc mẫu trước khi gửi. Chưa xác minh trên macOS native, VoiceOver hay thiết bị phát thật.
+
+## 19/12/2026 · 0.1.90, phạm vi chỉ báo đỉnh mẫu Master
+- Bàn mix ghi **Cả bản dựng · L/R** cho đỉnh mẫu PCM cao nhất của toàn bản dựng đang khớp. Chỉ báo là đồ họa tĩnh, không đo tín hiệu tại đầu phát và không thay phép đo true peak dBTP trong Bản xuất.
+- Tham khảo [Ardour 8.12](https://github.com/Ardour/ardour/blob/8.12/libs/ardour/meter.cc) (GPL-2.0-or-later) và [tài liệu metering](https://manual.ardour.org/meters/): Ardour có phép đo theo khối tín hiệu với độ rơi; Stillmix chỉ làm rõ chỉ báo đỉnh của bản đã dựng, không sao chép mã, thêm đồng hồ trực tiếp hay đổi xử lý âm thanh.
+- Với cùng xung stereo tổng hợp có đuôi im lặng, Chromium/NSH 0.10 Web/Linux ở 1024 × 660 và 1440 × 900 hiển thị cùng −14,5 dBFS trước/sau khi sửa nhãn. Bản nghe thử và bản WAV xuất 48 kHz/24-bit trùng từng byte giữa hai bản trên fixture này. Chưa kiểm macOS native, VoiceOver hoặc thiết bị phát thật.
