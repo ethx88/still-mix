@@ -87,8 +87,10 @@ function Ruler(p:{m:Session;add:()=>void;snap:boolean;toggleSnap:()=>void;view:T
     <Canvas testID="ruler" accessibilityLabel={"Thước ô nhịp và thời gian · "+m.project()!.bars+" ô, "+
       seconds(total(m.project()!))+(p.view.scale>1?". Khung "+rangeText(p.view):"")+(m.needsPlaybackSync()?". Cần đồng bộ để tua.":m.preview()?". Nhấn để tua.":". Dựng thử để bật tua.")}
       style={{flex:1}} onLayout={e=>{width=e.bounds.size.width;}}
-      onPress={e=>{if(width>0 && m.preview() && !m.locked())
-        m.seek(axis(p.view,width).frame(e.position.x)/rate);}}
+      onPress={e=>{if(width>0 && m.preview()) {
+        const v=p.view;
+        m.seekRuler(v,axis(v,width).frame(e.position.x));
+      }}}
       draw={(c,s)=>grid(c,s.width,s.height,m.project()!,p.view,true)}/>
   </View>;
 }

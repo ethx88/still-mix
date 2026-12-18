@@ -416,3 +416,8 @@
 ## 18/12/2026 · 0.1.88, làm rõ WAV số nguyên khi nhập
 - Nguồn WAV ghi rõ PCM số nguyên 16/24/32-bit và không nhận 32-bit float, cả trước khi thêm từng tệp lẫn khi chọn nhiều. Nếu tệp không đọc được, tên vẫn đúng theo phản hồi; có thể bỏ chọn hoặc xuất thành WAV PCM 24-bit, 48 kHz mới. Không kết luận lỗi do định dạng cụ thể.
 - So NSH Web/Linux 1024 × 660 và 1440 × 900. Nhóm WAV tổng hợp int32 + float32 không ghi dở; bỏ float32 rồi thêm int32 tăng đúng một revision. Tệp nguồn không đổi. Không đổi parser, phối, bản xuất, Hoàn tác hay quyền. Chưa kiểm macOS native.
+
+## 18/12/2026 · 0.1.89, dùng cú bấm thước cuối khi chờ tua
+- Trong lúc **Tua đầu vùng** xác minh bản nghe thử, cú bấm thước cuối thay mốc cũ nếu vẫn cùng lượt mở Dòng thời gian, vùng và bản nghe thử. Không tự phát, dựng hay ghi dự án; các lượt đồng bộ khác vẫn khóa tua như trước.
+- Bổ sung bài hồi quy theo dõi lệnh gửi tới trình phát mô phỏng, gồm tạm dừng, dừng, rời rồi quay lại, đổi vùng rồi khôi phục, đổi bản nghe thử và đồng bộ thất bại.
+- Trên Chromium với NSH 0.10 Web/Linux đóng gói và WAV tổng hợp, lệnh trình phát ở 1024 × 660 chuyển từ 3,164 s sang 3,657 s; ở 1440 × 900 chuyển từ 3,164 s sang 3,658 s. Mỗi lượt dùng một lần đồng bộ, tua một lần trên cùng trình phát, không ghi dự án hay dựng lại. Lệnh Web làm tròn theo mili giây; bài NSH headless kiểm mốc mẫu trước khi gửi. Chưa xác minh trên macOS native, VoiceOver hay thiết bị phát thật.

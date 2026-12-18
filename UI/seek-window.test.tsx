@@ -112,6 +112,95 @@ test("pan and restore, leave the timeline or stop while rechecking: no late seek
   }
 });
 
+// Delay only the explicit third state read. The fake clock keeps the
+// ordinary playback poll out of this ordering test.
+async function heldRulerRead(reply:{status?:number;body:object}={body:state},button:string=cue) {
+  let reads=0;
+  const app=await open("./main.tsx",{...opts,clock:{},network:{
+    "GET */api/state":()=>++reads===3?{...reply,delay:1500}:{body:state}
+  }});
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  expect(reads).toBe(2);
+  const frames="Mẫu [151881, 181881)";
+  expect(app.shows(frames)).toBe(true);
+  const firstCall=app.audio().length;
+  const audio=()=>app.audio().slice(firstCall);
+  const requestTrace=()=>app.requests().map(q=>[q.method,q.url.endsWith("/api/state")]);
+  await app.press(button);
+  await app.waitUntil(()=>reads===3 && !app.enabled("id:refresh"));
+  const click=async(ratio:number)=>{
+    const ruler=app.layout("id:ruler")!;
+    const x=Math.floor(ruler.width*ratio);
+    expect(x>0 && x<ruler.width).toBe(true);
+    await app.press("id:ruler",{position:{x,y:12}});
+    // Compute independently from measured width and the known sample window.
+    return 151_881+Math.floor(x*30_000/ruler.width);
+  };
+  const a=await click(.28), b=await click(.79);
+  expect(a>start && b>a && b<181_881).toBe(true);
+  expect(app.enabled("id:refresh")).toBe(false);
+  expect(audio()).toEqual([]);
+  const finish=async()=>{
+    await app.clock!.fastForward(1500);
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+    await app.clock!.fastForward(1);
+  };
+  return {app,a,b,click,frames,audio,requestTrace,finish};
+}
+
+test("a live window cue seeks only to the latest ruler click after checking the preview",async()=>{
+  const {app,a,b,click,frames,audio,requestTrace,finish}=await heldRulerRead();
+  await finish();
+  await app.waitUntil(()=>audio().some(q=>q.command==="seek"));
+  expect(audio().map(q=>q.command)).toEqual(["seek"]);
+  expect(Math.round(audio()[0].position!*48_000)).toBe(b);
+  expect(app.shows("Tạm dừng")).toBe(true);
+  expect(app.shows(frames)).toBe(true);
+  await app.press("id:nav-mix");
+  await app.press("id:nav-arrange");
+  expect(app.shows(frames)).toBe(true);
+  expect(audio().map(q=>q.command)).toEqual(["seek"]);
+  expect(await click(.28)).toBe(a);
+  await app.waitUntil(()=>audio().length===2);
+  expect(audio().map(q=>q.command)).toEqual(["seek","seek"]);
+  expect(Math.round(audio()[1].position!*48_000)).toBe(a);
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(requestTrace()).toEqual([["GET",true],["GET",true],["GET",true]]);
+});
+
+test("pending ruler replacement is scoped to the cue, the original visit and the verified preview",async()=>{
+  for(const mode of ["refresh","pause","stop","leave-return","pan-restore","revision","id","url","failed"] as const) {
+    const reply=mode==="revision"?{body:{...state,revision:8}}:
+      mode==="id"?{body:{...state,rangePreviewId:"d".repeat(32)}}:
+      mode==="url"?{body:{...state,previewUrl:previewUrl.replace("aaaaaaaaaaaa","bbbbbbbbbbbb")}}:
+      mode==="failed"?{status:503,body:{error:"No reply"}}:{body:state};
+    const {app,click,frames,audio,requestTrace,finish}=await heldRulerRead(reply,mode==="refresh"?"id:refresh":cue);
+    if(mode==="pause") await app.press("id:play");
+    if(mode==="stop") await app.press("id:stop");
+    if(mode==="leave-return") {
+      await app.press("id:nav-mix");
+      await app.press("id:nav-arrange");
+      await app.waitFor("id:ruler");
+      expect(app.shows(frames)).toBe(true);
+      await click(.79);
+    }
+    if(mode==="pan-restore") {
+      await app.press("id:pan-left");
+      await app.press("id:pan-right");
+      expect(app.shows(frames)).toBe(true);
+      await click(.79);
+    }
+    expect(app.enabled("id:refresh")).toBe(false);
+    await finish();
+    expect(audio().map(q=>q.command)).toEqual(mode==="pause"?["pause"]:
+      mode==="stop" || mode==="revision" || mode==="url" || mode==="failed"?["close"]:[]);
+    expect(requestTrace()).toEqual([["GET",true],["GET",true],["GET",true]]);
+  }
+});
+
 test("compact and wide: maximum bar/tempo settings while playing; cue, overview, zoom and full-song loop stay distinct",async()=>{
   const total=3686400;
   const app=await launch({project:{...project,bpm:200,bars:64},report:{...report,frames:total,duration:total/48000,

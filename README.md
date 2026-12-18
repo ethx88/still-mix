@@ -1,4 +1,4 @@
-# Stillmix 0.1.88 · bản thử NSH
+# Stillmix 0.1.89 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -94,6 +94,8 @@ Sau **Dựng thử**, mở **Bản xuất → Xuất theo ô nhịp**. Nhập **
 ## Xuất đoạn đang xem
 
 Sau **Dựng thử**, khi đã phóng timeline, bấm **Tua đầu vùng** để nghe lại từ đầu vùng đang xem mà không đổi trạng thái phát hoặc tạm dừng. **Lặp cả bài** vẫn lặp toàn bản nghe thử; chưa hỗ trợ lặp riêng vùng.
+
+Nếu bấm thước khi **Tua đầu vùng** đang kiểm tra bản nghe thử, Stillmix dùng cú bấm cuối khi vẫn ở cùng lượt mở **Dòng thời gian**, cùng vùng và cùng bản nghe thử. Tạm dừng, dừng, đổi vùng, rời màn hình hoặc không xác minh được bản nghe thử sẽ hủy lệnh tua đang chờ.
 
 Sau khi **Dựng thử**, phóng timeline tới đoạn cần lấy và bấm **Xuất đoạn · Mọi kênh**. Cạnh nút có khoảng giờ và mốc mẫu chính xác: điểm đầu lấy, điểm cuối không lấy. File WAV stereo mới chứa mọi kênh đã phối trong đoạn, không phải tệp riêng của clip đang chọn. Không dựng lại nếu bản nghe thử đã cũ; hãy dựng lại trước. Bản xuất đầy đủ và các số đo của nó không đổi. Không ghi đè file. Nếu ứng dụng báo không xác minh được kết quả sau khi lưu, kiểm tra thư mục Exports trước khi thử lại.
 
