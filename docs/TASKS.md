@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.89 dùng cú bấm thước cuối khi **Tua đầu vùng** đang xác minh, nếu vẫn ở đúng bản nghe thử và vùng ban đầu.
-- **Phạm vi hồi quy:** Theo dõi lệnh tua một lần, không gửi thêm yêu cầu đồng bộ hay đổi trạng thái phát. Hủy lệnh chờ khi rời Dòng thời gian, đổi vùng, tạm dừng, dừng hoặc không xác minh được bản nghe thử.
+- **Hiện tại:** Stillmix 0.1.90 ghi **Cả bản dựng · L/R** trên Master cho đỉnh mẫu PCM toàn bản dựng đang khớp, không đo trực tiếp hay thay phép đo true peak.
+- **Phạm vi hồi quy:** Không hiện mức cũ khi bản dựng chưa xác minh; đối chiếu giá trị, thanh và WAV không đổi trên fixture stereo có đuôi im lặng.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -116,3 +116,5 @@
 - [x] 0.1.88: hướng dẫn đúng định dạng khi thêm một hoặc nhiều WAV; kiểm nhóm int32 + float32 bị chặn nguyên nhóm và thêm lại int32 do người dùng bấm.
 
 - [x] 0.1.89: giữ điểm bấm thước cuối trong lần xác minh của Tua đầu vùng và hủy ý định cũ khi không còn đúng lượt mở, vùng hoặc bản nghe thử.
+
+- [x] 0.1.90: phân biệt đỉnh mẫu toàn bản dựng trên Master với đồng hồ trực tiếp và true peak; không đổi PCM hay phép đo.

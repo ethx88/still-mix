@@ -2570,7 +2570,7 @@ test("clip tails distinguish same-name channels, independent of selection and re
   expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
 });
 
-test("Master uses one explicitly combined peak and hides it while its render cannot be verified",async()=>{
+test("Master labels the whole-render sample peak and hides it while its render cannot be verified",async()=>{
   const report={duration:10,sampleRate:48_000,channels:2,bits:24,prePeakDb:-9.8,peakDb:-9.8,peaks:[.3],
     overSamples:0,clippedSamples:0,reductionDb:0,tracks:[{id:"guitar",peakDb:-9.8}]};
   let online=true;
@@ -2578,9 +2578,9 @@ test("Master uses one explicitly combined peak and hides it while its render can
     "GET */api/state":()=>online?{body:{...state(),report,exportPath:"Exports/mix.wav"}}:{status:503,body:{error:"fixture offline"}},
   }});
   await app.waitFor("Đỉnh mẫu -9.8 dBFS");
-  expect(app.texts()).toContain("Cao nhất L/R");
+  expect(app.texts()).toContain("Cả bản dựng · L/R");
   expect(app.texts()).toContain("Stereo");
-  expect(app.accessibility("id:peak")?.label).toContain("cao nhất giữa hai kênh");
+  expect(app.accessibility("id:peak")?.label).toBe("Đỉnh mẫu PCM của toàn bản dựng hiện hành, cao nhất giữa hai kênh. Đơn vị dBFS. Không đo trực tiếp và không phải true peak.");
   for(const id of ["master-sample-peak","master-peak-mode","peak"])
     expect(app.layout("id:"+id)?.clipped).toBe(false);
   online=false;
