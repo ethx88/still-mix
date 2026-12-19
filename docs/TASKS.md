@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.90 ghi **Cả bản dựng · L/R** trên Master cho đỉnh mẫu PCM toàn bản dựng đang khớp, không đo trực tiếp hay thay phép đo true peak.
-- **Phạm vi hồi quy:** Không hiện mức cũ khi bản dựng chưa xác minh; đối chiếu giá trị, thanh và WAV không đổi trên fixture stereo có đuôi im lặng.
+- **Hiện tại:** Stillmix 0.1.91 thêm số kênh vào nhãn trợ năng của thân clip trong Dòng thời gian, giữ thông tin thời điểm và hướng dẫn chỉnh.
+- **Phạm vi hồi quy:** Hai clip tên Jazz vẫn theo đúng ID qua Tab và mũi tên; gỡ kênh cập nhật số thứ tự, nhãn mới không đổi bản phối hoặc WAV.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -118,3 +118,5 @@
 - [x] 0.1.89: giữ điểm bấm thước cuối trong lần xác minh của Tua đầu vùng và hủy ý định cũ khi không còn đúng lượt mở, vùng hoặc bản nghe thử.
 
 - [x] 0.1.90: phân biệt đỉnh mẫu toàn bản dựng trên Master với đồng hồ trực tiếp và true peak; không đổi PCM hay phép đo.
+
+- [x] 0.1.91: phân biệt thân clip trùng tên bằng số kênh trên Dòng thời gian, không ghi dự án khi điều hướng hoặc đổi xử lý WAV.

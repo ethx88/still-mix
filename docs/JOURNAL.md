@@ -426,3 +426,8 @@
 - Bàn mix ghi **Cả bản dựng · L/R** cho đỉnh mẫu PCM cao nhất của toàn bản dựng đang khớp. Chỉ báo là đồ họa tĩnh, không đo tín hiệu tại đầu phát và không thay phép đo true peak dBTP trong Bản xuất.
 - Tham khảo [Ardour 8.12](https://github.com/Ardour/ardour/blob/8.12/libs/ardour/meter.cc) (GPL-2.0-or-later) và [tài liệu metering](https://manual.ardour.org/meters/): Ardour có phép đo theo khối tín hiệu với độ rơi; Stillmix chỉ làm rõ chỉ báo đỉnh của bản đã dựng, không sao chép mã, thêm đồng hồ trực tiếp hay đổi xử lý âm thanh.
 - Với cùng xung stereo tổng hợp có đuôi im lặng, Chromium/NSH 0.10 Web/Linux ở 1024 × 660 và 1440 × 900 hiển thị cùng −14,5 dBFS trước/sau khi sửa nhãn. Bản nghe thử và bản WAV xuất 48 kHz/24-bit trùng từng byte giữa hai bản trên fixture này. Chưa kiểm macOS native, VoiceOver hoặc thiết bị phát thật.
+
+## 19/12/2026 · 0.1.91, phân biệt clip trùng tên trong Dòng thời gian
+- Nhãn trợ năng của thân clip dùng chung cách gọi **Kênh 1 · Jazz**, **Kênh 2 · Jazz** với tên kênh và thanh âm lượng. Vẫn giữ thời điểm, độ dài và hướng dẫn chỉnh; số theo thứ tự sau khi gỡ kênh, còn thao tác nhắm cùng ID như trước.
+- Tham khảo [danh sách kênh của Ardour](https://manual.ardour.org/ardours-interface/the-strips-list/) và [Ardour 8.12](https://github.com/Ardour/ardour/blob/8.12/gtk2_ardour/mixer_ui.cc) (GPL-2.0-or-later) về nhất quán giữa Editor và Mixer. Stillmix chỉ sửa nhãn, không thêm sắp xếp, sao chép mã hoặc thay xử lý âm thanh.
+- Bài đối chiếu Chromium/NSH 0.10 Web/Linux dùng hai WAV tổng hợp tên Jazz cùng thời điểm và độ dài; kiểm Tab, mũi tên theo đúng ID, gỡ kênh riêng và WAV/PCM trước sau. Không suy ra cách VoiceOver đọc hay hành vi native macOS.
