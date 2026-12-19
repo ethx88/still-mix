@@ -431,3 +431,8 @@
 - Nhãn trợ năng của thân clip dùng chung cách gọi **Kênh 1 · Jazz**, **Kênh 2 · Jazz** với tên kênh và thanh âm lượng. Vẫn giữ thời điểm, độ dài và hướng dẫn chỉnh; số theo thứ tự sau khi gỡ kênh, còn thao tác nhắm cùng ID như trước.
 - Tham khảo [danh sách kênh của Ardour](https://manual.ardour.org/ardours-interface/the-strips-list/) và [Ardour 8.12](https://github.com/Ardour/ardour/blob/8.12/gtk2_ardour/mixer_ui.cc) (GPL-2.0-or-later) về nhất quán giữa Editor và Mixer. Stillmix chỉ sửa nhãn, không thêm sắp xếp, sao chép mã hoặc thay xử lý âm thanh.
 - Bài đối chiếu Chromium/NSH 0.10 Web/Linux dùng hai WAV tổng hợp tên Jazz cùng thời điểm và độ dài; kiểm Tab, mũi tên theo đúng ID, gỡ kênh riêng và WAV/PCM trước sau. Không suy ra cách VoiceOver đọc hay hành vi native macOS.
+
+## 19/12/2026 · 0.1.92, xác định kênh của đỉnh mẫu trong Bàn mix
+- Nhãn trợ năng chỉ báo đỉnh mẫu thêm số kênh hiện tại, phân biệt hai kênh cùng tên và cùng mức dBFS. Vẫn giữ ngữ cảnh sau EQ/pan, trước vang; không đổi chỉ báo Master, đường tín hiệu hay bộ đo.
+- Tham khảo [Ardour 8.12 GainMeter](https://github.com/Ardour/ardour/blob/8.12/gtk2_ardour/gain_meter.cc) (GPL-2.0-or-later) về gắn số đo với từng kênh. Stillmix dùng số đo tĩnh từ bản dựng, không thêm peak hold, sao chép mã hay đổi âm thanh.
+- Bài đối chiếu Chromium/NSH 0.10 Web/Linux dùng hai WAV tổng hợp cùng tên và mức đỉnh, rồi chỉnh riêng kênh 2. Kiểm nhãn, lần mất/khôi phục số đo, các tệp WAV trước/sau và giữ nguyên bản xuất cũ. Không suy ra cách trình đọc màn hình phát âm hoặc hành vi native macOS.

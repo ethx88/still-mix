@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.91 thêm số kênh vào nhãn trợ năng của thân clip trong Dòng thời gian, giữ thông tin thời điểm và hướng dẫn chỉnh.
-- **Phạm vi hồi quy:** Hai clip tên Jazz vẫn theo đúng ID qua Tab và mũi tên; gỡ kênh cập nhật số thứ tự, nhãn mới không đổi bản phối hoặc WAV.
+- **Hiện tại:** Stillmix 0.1.92 thêm số thứ tự vào nhãn trợ năng của đỉnh mẫu riêng từng kênh trong Bàn mix.
+- **Phạm vi hồi quy:** Hai kênh trùng tên/mức vẫn phân biệt; sau lần chỉnh chỉ nhận số đo mới khi dựng lại. Không đổi chỉ báo Master, pha trộn hoặc WAV.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
@@ -120,3 +120,5 @@
 - [x] 0.1.90: phân biệt đỉnh mẫu toàn bản dựng trên Master với đồng hồ trực tiếp và true peak; không đổi PCM hay phép đo.
 
 - [x] 0.1.91: phân biệt thân clip trùng tên bằng số kênh trên Dòng thời gian, không ghi dự án khi điều hướng hoặc đổi xử lý WAV.
+
+- [x] 0.1.92: phân biệt chỉ báo đỉnh mẫu từng kênh trùng tên trong Bàn mix; không đổi WAV hay phép đo.

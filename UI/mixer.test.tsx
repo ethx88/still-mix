@@ -46,13 +46,15 @@ test("layout: all controls fit at the default size; compact window can scroll",a
   expect(app.layout("id:row-bass")?.clipped).toBe(false);
 });
 
-test("Mixer shows channel order for duplicate names and keeps existing accessible targets",async()=>{
+test("Mixer gives duplicate names distinct sample-peak owners and keeps accessible targets",async()=>{
   const data=state();
   const base=data.project.tracks[0];
   const stems=Array.from({length:10},(_,i)=>({
     ...base,id:"wav-"+i,instrument:"wav",name:i<2?"Jazz":"Đàn tranh nền hòa âm chiều gió",file:"Inputs/Stem-"+i+".wav"
   }));
-  const initial={...data,project:{...data.project,tracks:stems}};
+  const rendered={frames:480_000,duration:10,sampleRate:48_000,channels:2,bits:24,peakDb:-21.4,
+    peaks:[.085],overSamples:0,clippedSamples:0,reductionDb:0,tracks:stems.map(t=>({id:t.id,peakDb:-21.4}))};
+  const initial={...data,project:{...data.project,tracks:stems},report:rendered as typeof rendered|null};
   let current=initial;
   const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
     "GET */api/state":()=>({body:current})
@@ -64,14 +66,26 @@ test("Mixer shows channel order for duplicate names and keeps existing accessibl
   expect(app.accessibility("id:mute-wav-1")?.name).toBe("Tắt tiếng kênh 2 · Jazz");
   expect(app.layout("id:mix-channel-number-wav-1")?.clipped).toBe(false);
   expect(app.layout("id:gain-wav-1")!.width).toBeGreaterThan(110);
+  const peak=(id:string)=>app.accessibility("id:strip-peak-"+id)?.label;
+  const label=(number:number,reading:string)=>"Đỉnh mẫu kênh "+number+" · Jazz sau EQ và pan, trước hiệu ứng vang: "+reading+" dBFS";
+  expect(peak("wav-0")).toBe(label(1,"-21.4"));
+  expect(peak("wav-1")).toBe(label(2,"-21.4"));
+  const changed=stems.map(t=>t.id==="wav-1"?{...t,gainDb:-6.5}:t);
+  current={...initial,revision:8,project:{...initial.project,tracks:changed},report:{...rendered,
+    tracks:rendered.tracks.map(t=>t.id==="wav-1"?{...t,peakDb:-21.9}:t)}};
+  await app.press("id:refresh");
+  await app.waitUntil(()=>peak("wav-1")===label(2,"-21.9"));
+  expect(peak("wav-0")).toBe(label(1,"-21.4"));
+  expect(peak("wav-1")).toBe(label(2,"-21.9"));
   await app.press("id:select-wav-1");
-  const removed={...initial,revision:8,project:{...initial.project,tracks:stems.slice(1)}};
+  const removed={...current,revision:9,project:{...current.project,tracks:changed.slice(1)},report:null};
   current=removed;
   await app.press("id:refresh");
   await app.waitFor("label:Chỉnh kênh 1 · Jazz");
   expect(app.accessibility("id:select-wav-1")?.name).toBe("Chỉnh kênh 1 · Jazz");
   expect(app.accessibility("id:channel-name")?.name).toBe("Kênh 1 · Jazz");
   expect(app.shows("id:mix-channel-number-wav-0")).toBe(false);
+  expect(peak("wav-1")).toBe(label(1,"—"));
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(0);
 });
 

@@ -382,7 +382,7 @@ function Strip(p:{index:number;reveal:ReturnType<typeof revealOnEntry>;m:Session
     <Fader compact keepKeyFocus id={"gain-"+id()} scope={id()+":"+(m.current()?.id??"")} revision={m.state()?.revision} title={channelLabel(p.index,t().name,"Âm lượng")} min={-60} max={12} step={.5} value={t().gainDb}
       color={active()?color():faint} format={v=>db(v)+" dB"} disabled={m.locked()}
       commit={gainDb=>m.mix(id(),{gainDb})}/>
-    <Text accessibilityLabel={"Đỉnh mẫu "+t().name+" sau EQ và pan, trước hiệu ứng vang: "+db(peak())+" dBFS"}
+    <Text testID={"strip-peak-"+id()} accessibilityLabel={channelLabel(p.index,t().name,"Đỉnh mẫu")+" sau EQ và pan, trước hiệu ứng vang: "+db(peak())+" dBFS"}
       style={{...mono,width:51,textAlign:"right",color:soft}}>{db(peak())}</Text>
   </View>;
 }
