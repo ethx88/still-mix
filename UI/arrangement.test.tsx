@@ -231,7 +231,7 @@ test("16 lanes: follow a distant WAV vertically by keyboard without loading audi
 });
 
 test("focus follows the current WAV ID, not stale row numbers after external rename, move, removal or replacement",async()=>{
-  const a={...track("a","wav"),file:"Inputs/A.wav"}, b={...track("b","wav"),file:"Inputs/B.wav"};
+  const a={...track("a","wav"),file:"Inputs/A.wav",name:"Jazz"}, b={...track("b","wav"),file:"Inputs/B.wav",name:"Jazz"};
   const synth=track("piano");
   const make=(revision:number,tracks:Track[])=>({...state({...demo(),tracks}),revision});
   let data=make(7,[synth,a,b]);
@@ -239,6 +239,9 @@ test("focus follows the current WAV ID, not stale row numbers after external ren
     "GET */api/state":()=>({body:data})
   }});
   await app.waitFor("id:region-a");
+  const clipLabel=(id:string)=>app.accessibility("id:region-"+id)?.label;
+  expect(clipLabel("a")).toContain("Kênh 2 · Jazz. WAV");
+  expect(clipLabel("b")).toContain("Kênh 3 · Jazz. WAV");
   await app.press("id:region-a");
   const step=async(revision:number,tracks:Track[])=>{
     data=make(revision,tracks);
@@ -246,12 +249,14 @@ test("focus follows the current WAV ID, not stale row numbers after external ren
     await app.waitFor("Chưa có bản nghe thử cho r"+revision);
   };
   await step(8,[{...a,name:"A2"},b,synth]);
-  expect(app.accessibility("id:region-a")?.label).toContain("A2");
+  expect(clipLabel("a")).toContain("Kênh 1 · A2. WAV");
+  expect(clipLabel("b")).toContain("Kênh 2 · Jazz. WAV");
   await app.keyboard.press("down");
   expect(app.accessibility("id:region-b")?.selected).toBe(true);
   await step(9,[a,{...track("c","wav"),file:"Inputs/C.wav"},synth]);
   expect(app.shows("id:region-b")).toBe(false);
   expect(app.accessibility("id:region-a")?.selected).toBe(true);
+  expect(clipLabel("a")).toContain("Kênh 1 · Jazz. WAV");
   await app.keyboard.press("down");
   expect(app.accessibility("id:region-a")?.selected).toBe(true);
   await app.press("id:region-a");

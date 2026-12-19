@@ -238,7 +238,7 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
       }}
       onTouchStart={drag.down} onTouchMove={drag.move} onTouchEnd={drag.up} onTouchCancel={drag.cancel}
       onMouseMove={e=>drag.hover(e.position.x,e.position.y)} onMouseLeave={()=>drag.over.set(null)}
-      accessibilityLabel={t().name+". "+info()+(active()?".":". Đang tắt.")}
+      accessibilityLabel={channelLabel(p.index,t().name)+". "+info()+(active()?".":". Đang tắt.")}
       accessibilityHint={"Lên hoặc xuống để chọn kênh liền kề. "+(drag.handles()?"Kéo tay nắm để cắt, kéo thân WAV để đổi vị trí. Có thể nhập mốc trong Cắt clip.":wav()?"Kéo ngang để đổi thời điểm vào hoặc nhấn để chỉnh kênh.":"Nhấn để chỉnh kênh.")+(wav()?" Nhấn Esc để hủy khi đang kéo.":"")}
       style={{flex:1,cursor:drag.cursor()}}
       hoverStyle={{backgroundColor:"#ffffff09"}}>
