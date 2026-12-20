@@ -441,3 +441,8 @@
 - Nút xuất theo ô nhịp, nút xuất vùng đang xem, biên nhận và trạng thái hoàn tất gọi tệp là đoạn của bản phối. Ghi rõ dùng bản nghe thử hiện tại và giữ Tắt tiếng/Solo; chọn một kênh không biến WAV thành tệp của riêng kênh đó.
 - [Hộp thoại xuất của Ardour](https://manual.ardour.org/exporting/export-dialog/) tách khoảng thời gian và định tuyến. Đối chiếu [mã Ardour 8.12](https://github.com/Ardour/ardour/tree/8.12/gtk2_ardour) và [giấy phép GPL-2.0-or-later](https://github.com/Ardour/ardour/blob/8.12/COPYING) chỉ để học khái niệm; không sao chép mã hoặc thêm tuỳ chọn đường tín hiệu.
 - Ca đối chiếu Chromium/NSH 0.10 Web/Linux dùng Guitar, Piano, Trống tổng hợp ở 137 BPM. Kiểm ô nhịp 2 khi cả ba kênh hoạt động và khi chỉ Piano còn tín hiệu do Tắt tiếng/Solo, dù đang chọn Trống. Khoảng mẫu, WAV và tệp cũ không đổi vì lần chỉnh này chỉ sửa nội dung hiển thị. Chưa xác minh native macOS, VoiceOver hoặc thiết bị phát thật.
+
+## 20/12/2026 · 0.1.94, báo rõ mất chỉnh sửa khi gỡ kênh WAV
+- Nguồn WAV hiển thị cảnh báo trước thao tác. Tên trợ năng của nút Gỡ kênh ở cả hàng trong và ngoài danh sách nêu đúng kênh, giữ WAV gốc nhưng không thể khôi phục kênh đã gỡ bằng Hoàn tác. Thêm lại WAV vẫn tạo kênh mới ở thiết lập mặc định. Không thêm bước xác nhận, thay đường tín hiệu, lịch sử hay quyền.
+- Tham khảo sự phân biệt giữa gỡ mục và giữ tệp ở [Sweep v1.3.1](https://github.com/Lunarion31/Sweep/blob/v1.3.1/README.md#highlights) (GPL-3.0) chỉ ở mức ý tưởng. Không sao chép mã, hình thức hay thao tác giữ nút.
+- Luồng đối chiếu dùng Guitar/Piano tổng hợp, giao diện NSH 0.10 Web/Linux và cầu nối thật. Chưa kiểm macOS native, VoiceOver hay phát trên thiết bị thật.

@@ -1101,8 +1101,13 @@ test("listed WAV controls describe their distinct file and current channel while
   await app.press("id:nav-sources");
   await app.waitFor("id:remove-"+a);
   const label=(id:string)=>app.accessibility("id:"+id)?.label;
-  expect(label("remove-"+a)).toBe("Gỡ kênh 1 · "+a+" khỏi bản phối, không xoá tệp gốc");
-  expect(label("remove-"+b)).toBe("Gỡ kênh 2 · "+b+" khỏi bản phối, không xoá tệp gốc");
+  const warning="Gỡ kênh sẽ mất các chỉnh sửa của kênh. WAV gốc vẫn còn; Hoàn tác không khôi phục kênh.";
+  const suffix=" khỏi bản phối. WAV gốc vẫn còn; mất các chỉnh sửa của kênh. Hoàn tác không khôi phục kênh.";
+  expect(app.shows("id:remove-warning")).toBe(true);
+  expect(app.shows(warning)).toBe(true);
+  expect(label("remove-"+a)).toBe("Gỡ kênh 1 · "+a+suffix);
+  expect(label("remove-"+b)).toBe("Gỡ kênh 2 · "+b+suffix);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
   expect(label("import-"+unlinked)).toBe("Thêm kênh từ "+unlinked);
   await app.press("id:remove-"+a);
   expect(app.enabled("id:remove-"+b)).toBe(false);
@@ -1114,6 +1119,7 @@ test("listed WAV controls describe their distinct file and current channel while
   expect(app.enabled("id:import-"+unlinked)).toBe(true);
   await app.press("id:batch-start");
   expect(label("batch-toggle-"+a)).toBe("Chọn "+a);
+  expect(app.shows("id:remove-warning")).toBe(false);
   expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
     {revision:data.revision,trackId:"j-a"}
   ]);
@@ -1133,7 +1139,11 @@ test("unlisted WAV: scan restores the exact name without writes, duplicated rows
   expect(app.shows("id:remove-Stem.wav")).toBe(false);
   expect(app.shows("id:import-stem.wav")).toBe(true);
   expect(app.layout("id:unlisted-remove-stem")?.clipped).toBe(false);
-  expect(app.accessibility("id:unlisted-remove-stem")?.label).toContain("Gỡ kênh 2 · Stem · Stem.wav");
+  expect(app.shows("id:remove-warning")).toBe(true);
+  expect(app.shows("Gỡ kênh sẽ mất các chỉnh sửa của kênh. WAV gốc vẫn còn; Hoàn tác không khôi phục kênh.")).toBe(true);
+  expect(app.accessibility("id:unlisted-remove-stem")?.label).toBe(
+    "Gỡ kênh 2 · Stem · Stem.wav khỏi bản phối. WAV gốc vẫn còn; mất các chỉnh sửa của kênh. Hoàn tác không khôi phục kênh.");
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
   expect(app.texts().filter(t=>t===original).length).toBe(1);
   expect(app.shows("5/16 kênh")).toBe(true);
   await app.press("id:batch-start");

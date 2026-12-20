@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.93 gọi WAV xuất đoạn là đoạn của bản phối hiện tại và nêu rõ giữ Tắt tiếng/Solo.
-- **Phạm vi hồi quy:** Xuất theo ô nhịp hoặc vùng đang xem giữ nguyên khoảng mẫu và bản nghe thử. Không đổi đường tín hiệu, WAV, tệp nguồn hoặc quyền MCP.
+- **Hiện tại:** Stillmix 0.1.94 báo trước khi gỡ kênh: WAV còn, chỉnh sửa của kênh mất và Hoàn tác không khôi phục kênh.
+- **Phạm vi hồi quy:** Với cả hai cách gỡ từ Nguồn WAV, giữ đúng kênh đích, WAV gốc, WAV đã xuất và kênh khác. Chỉ đổi nội dung hiển thị và trợ năng, không đổi hành vi gỡ, Hoàn tác, đường tín hiệu hay quyền MCP. Xuất theo ô nhịp hoặc vùng đang xem vẫn giữ Tắt tiếng/Solo.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
