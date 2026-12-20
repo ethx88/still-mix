@@ -377,12 +377,13 @@ function BarExport(p:{m:Session}) {
         onChange={e=>type("through",e.value)} autoCorrect={false} autoCapitalize="none" selectTextOnFocus
         readonly={busy()} style={field} focusStyle={{borderColor:accent}}/>
       <View style={{flex:1}}/>
-      <Action id="excerpt-export" title="Xuất đoạn · mọi kênh" primary icon="output"
-        disabled={busy() || !target()} hint={"Xuất đoạn WAV mọi kênh. "+detail()}
+      <Action id="excerpt-export" title="Xuất đoạn bản phối" primary icon="output"
+        disabled={busy() || !target()} hint={"Xuất đoạn WAV của bản phối. Giữ nguyên Tắt tiếng và Solo. "+detail()}
         run={()=>{if(!busy() && target()) void m.run("export-range",span());}}/>
     </View>
     <Text testID="excerpt-info" accessibilityLiveRegion="polite"
       style={{...mono,color:target()?accent:soft,fontSize:12}}>{detail()}</Text>
+    <Text testID="excerpt-note" style={{fontSize:12,color:soft}}>Lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo.</Text>
   </View>
   </If>;
 }
@@ -464,7 +465,7 @@ function Output(p:{m:Session}) {
     </View>
     <If when={!!m.rangeResult()}>
       <View style={{...card,padding:20,gap:10}}>
-        <Text style={{fontWeight:640,color:ink,fontSize:17}}>Đoạn WAV · mọi kênh</Text>
+        <Text style={{fontWeight:640,color:ink,fontSize:17}}>Đoạn WAV của bản phối</Text>
         <Text testID="range-saved" style={{...mono,color:green}}>{savedRange(m)}</Text>
         <Text style={{fontSize:13,color:soft}}>Trích từ bản nghe thử, giữ nguyên tắt tiếng và solo. Không bao gồm mốc kết thúc.</Text>
         <Text testID="range-path" style={{...mono,userSelect:"text"}}>{m.rangeResult()?.path||""}</Text>
@@ -540,7 +541,7 @@ function App() {
     m.fullExportReadback()==="uncertain"?"Chưa xác nhận được bản WAV. Kiểm tra Bản xuất trước khi thử lại.":
     m.empty()?"Cần ít nhất một kênh để dựng thử hoặc xuất WAV.":
     m.state()?.job.kind==="export-range" && m.state()?.job.state==="done"?
-      (m.rangeResult()?"Đã xuất đoạn · mọi kênh · "+savedRange(m):"Chưa xác minh được tệp WAV của đoạn này."):
+      (m.rangeResult()?"Đã xuất đoạn bản phối · "+savedRange(m):"Chưa xác minh được tệp WAV của đoạn này."):
     m.exportPath()?"Đã xuất WAV · 48 kHz / 24-bit":
     m.preview()?"Bản nghe thử khớp với thiết lập đang mở.":"Sau khi chỉnh kênh, nhấn Dựng thử rồi Phát để nghe.");
   return <Window id="main" title="Stillmix" defaultSize={{width:1192,height:776}} minSize={{width:1024,height:660}}>

@@ -20,7 +20,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 - MCP qua stdio có phạm vi **một dự án local**. Mặc định chỉ đọc nếu có ranh giới này; sửa/xuất cần người dùng cho phép trong cấu hình hoặc qua hành động rõ ràng. Không có lệnh shell tự do, không gửi âm thanh ra mạng, không dùng token của app ở nơi khác. Skill nói rõ lúc nào dùng từng công cụ và các giới hạn.
 
 ## Hướng giao diện
-- Từ **Bản xuất → Xuất theo ô nhịp**, chọn ô đầu và ô cuối (tính cả hai) mà không cần phóng hay tua. Hiện mốc giờ và khoảng mẫu 48 kHz trước khi xuất. Chỉ dùng bản nghe thử còn khớp. Nếu chọn cả bài thì dùng **Xuất WAV**. Giữ nguyên bản master và số đo của nó.
+- Từ **Bản xuất → Xuất theo ô nhịp**, chọn ô đầu và ô cuối (tính cả hai) mà không cần phóng hay tua. Hiện mốc giờ và khoảng mẫu 48 kHz trước khi xuất. **Xuất đoạn bản phối** lấy từ bản nghe thử còn khớp và giữ nguyên Tắt tiếng, Solo. Nếu chọn cả bài thì dùng **Xuất WAV**. Giữ nguyên bản master và số đo của nó.
 - Khi từ Dòng thời gian sang Bàn mix rồi quay lại, giữ đúng độ phóng và hai mốc thời gian. Nếu chọn kênh khác trong Bàn mix, kênh mới vẫn được chọn. Đổi số ô nhịp hoặc BPM, chuyển dự án hay rời hai màn hình chỉnh nhạc sẽ đưa Dòng thời gian về cả bài. Không tự tua, dựng thử hoặc xuất tệp.
 - Trên Dòng thời gian, dùng Tab hoặc bấm vào tên kênh hay thân clip. Nhấn ↑ hoặc ↓ để chọn kênh liền kề. Hàng được chọn sẽ cuộn vào tầm nhìn mà không dịch thời gian hay đổi mức phóng. Ở kênh đầu hoặc cuối, nhấn tiếp theo chiều đó sẽ không quay vòng. Tab vẫn đến các điều khiển trong hàng, mũi tên trên thanh âm lượng vẫn chỉnh âm lượng.
 - Sau khi dựng thử, phóng vùng cần nghe rồi nhấn **Tua đầu vùng** dưới Tổng quan. Mốc cạnh nút là mép trái của vùng đang xem. Nếu đang phát thì tiếp tục từ mốc đó, nếu đang dừng thì bấm Phát khi muốn nghe. Nhạc không tự dừng ở mép phải. Tua không tự dựng, xuất tệp hay chỉnh bản phối.
@@ -37,7 +37,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Khi bản dựng còn khớp, clip WAV được chọn có đường Fade clip chỉ đọc, riêng với sóng nguồn và cuộn/phóng theo timeline. Mức fade hiện theo phần mẫu thật còn lại sau cắt; không thêm điều khiển trùng với mép cắt, không đoán nếu báo cáo thiếu hoặc đã cũ.
 
-- Xuất riêng đoạn timeline đang hiển thị từ bản nghe thử còn khớp, WAV 48 kHz/24-bit stereo của bản phối mọi kênh, giữ đúng mẫu và tách khỏi bản xuất đầy đủ. Không tự dựng bù khi bản nghe thử thay đổi và không mở thêm quyền MCP.
+- Xuất riêng đoạn timeline đang hiển thị từ bản nghe thử còn khớp, WAV 48 kHz/24-bit stereo của bản phối hiện tại, giữ Tắt tiếng và Solo, đúng mẫu và tách khỏi bản xuất đầy đủ. Không xuất riêng kênh đang chọn. Không tự dựng bù khi bản nghe thử thay đổi và không mở thêm quyền MCP.
 
 - Khi đổi giữa Dòng thời gian và Bàn mix, đưa hàng kênh đang chọn vào khung một lần nếu cần; không đổi focus, đầu phát, vùng thời gian hay dữ liệu dự án.
 - Bàn mix hiện số thứ tự hai chữ số ngay cạnh tên để đối chiếu với Dòng thời gian, kể cả khi trùng tên và vị trí. Sau khi thêm/gỡ kênh, số theo thứ tự mới; thao tác vẫn nhắm đúng ID kênh, không dùng số hiển thị làm ID. Nhãn trợ năng của đỉnh mẫu từng kênh cũng nêu số thứ tự và tên, giữ ngữ cảnh sau EQ/pan, trước vang và đơn vị dBFS. Không biến số đo của bản dựng thành đồng hồ trực tiếp.
