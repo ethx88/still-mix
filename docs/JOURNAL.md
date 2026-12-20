@@ -446,3 +446,8 @@
 - Nguồn WAV hiển thị cảnh báo trước thao tác. Tên trợ năng của nút Gỡ kênh ở cả hàng trong và ngoài danh sách nêu đúng kênh, giữ WAV gốc nhưng không thể khôi phục kênh đã gỡ bằng Hoàn tác. Thêm lại WAV vẫn tạo kênh mới ở thiết lập mặc định. Không thêm bước xác nhận, thay đường tín hiệu, lịch sử hay quyền.
 - Tham khảo sự phân biệt giữa gỡ mục và giữ tệp ở [Sweep v1.3.1](https://github.com/Lunarion31/Sweep/blob/v1.3.1/README.md#highlights) (GPL-3.0) chỉ ở mức ý tưởng. Không sao chép mã, hình thức hay thao tác giữ nút.
 - Luồng đối chiếu dùng Guitar/Piano tổng hợp, giao diện NSH 0.10 Web/Linux và cầu nối thật. Chưa kiểm macOS native, VoiceOver hay phát trên thiết bị thật.
+
+## 20/12/2026 · 0.1.95, lý do nút đọc dạng sóng nguồn bị tắt
+- Ngay cạnh nút trong Dòng thời gian, ghi rõ kênh đang tắt tiếng hay không thuộc nhóm Solo. Lời nhắc cho clip ngoài bản phối, đang đọc và lỗi đọc vẫn riêng. Không đổi điều kiện hoặc tự đọc nguồn, cache, quyền truy cập hay âm thanh.
+- Tham khảo cách tách hiển thị dạng sóng khỏi tín hiệu của [Ardour 8.12](https://github.com/Ardour/ardour/blob/8.12/gtk2_ardour/audio_region_view.cc#L1349-L1365) (GPL-2.0-or-later) ở mức khái niệm; không sao chép mã hay thay định tuyến.
+- So luồng Dòng thời gian với WAV tổng hợp qua NSH 0.10 Web/Linux, giữ tệp gốc và bản WAV đã xuất. Chưa kiểm macOS native, VoiceOver hay phát trên thiết bị thật.
