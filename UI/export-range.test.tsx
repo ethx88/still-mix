@@ -35,7 +35,8 @@ test("only an explicit zoomed export: exact non-ms bounds and scope fit with all
   expect(app.shows("04:14,400 – 04:15,400")).toBe(true);
   expect(app.shows(exact)).toBe(true);
   expect(app.shows("Xuất đoạn")).toBe(true);
-  expect(app.shows("Mọi kênh")).toBe(true);
+  expect(app.shows("Bản phối")).toBe(true);
+  expect(app.accessibility(button)?.label).toContain("Xuất đoạn WAV của bản phối");
   expect(app.accessibility(button)?.label).toContain("từ mẫu 12211201 đến trước mẫu 12259201");
   for(const [width,height] of [[1024,660],[1440,960]]) {
     await app.setViewport(width,height);
@@ -77,7 +78,7 @@ test("only one POST, lock while pending and running, pan does not relabel a save
   await app.press("id:pan-left");
   expect(app.shows(exact)).toBe(false);
   next=done;
-  await app.waitFor("Đã xuất đoạn · mọi kênh · 04:14,400 – 04:15,400 · "+exact);
+  await app.waitFor("Đã xuất đoạn bản phối · 04:14,400 – 04:15,400 · "+exact);
   expect(app.enabled(button)).toBe(true);
   expect(app.enabled("id:undo")).toBe(false);
   expect(app.audio()).toEqual([]);
@@ -295,10 +296,13 @@ test("bars 2 through 4 at 96 BPM: non-zoom interval, compact, one explicit expor
   const label="00:02,500 – 00:10,000 · Mẫu [120000, 480000)";
   expect(app.shows(label)).toBe(true);
   expect(app.enabled(barButton)).toBe(true);
+  expect(app.shows("Xuất đoạn bản phối")).toBe(true);
+  expect(app.shows("Lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo.")).toBe(true);
+  expect(app.accessibility(barButton)?.label).toContain("Giữ nguyên Tắt tiếng và Solo.");
   expect(app.accessibility(barButton)?.label).toContain("Mẫu [120000, 480000)");
   for(const [width,height] of [[1440,960],[1024,660]]) {
     await app.setViewport(width,height);
-    for(const id of [panel,from,through,"id:excerpt-info",barButton,"id:measure-lufs","id:measure-truepeak"]) {
+    for(const id of [panel,from,through,"id:excerpt-info","id:excerpt-note",barButton,"id:measure-lufs","id:measure-truepeak"]) {
       const r=app.layout(id)!;
       expect(r.clipped).toBe(false);
       expect(r.x>=0 && r.y>=0 && r.x+r.width<width && r.y+r.height<=height).toBe(true);
@@ -311,6 +315,7 @@ test("bars 2 through 4 at 96 BPM: non-zoom interval, compact, one explicit expor
   expect(app.enabled(barButton)).toBe(false);
   expect(app.enabled("id:export")).toBe(false);
   await app.waitFor(saved);
+  expect(app.shows("Đoạn WAV của bản phối")).toBe(true);
   await app.waitUntil(()=>app.enabled(barButton));
   await app.clear(from);
   await app.type(from,"3");

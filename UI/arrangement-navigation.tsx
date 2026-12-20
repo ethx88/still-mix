@@ -89,13 +89,14 @@ export function ZoomBar(p:{nav:Navigation;m:Session;width:number}) {
         </Text>}>
         <Button testID="export-range" disabled={m.locked() || m.starting() || m.peaksBusy()}
           onPress={()=>{void m.run("export-range",v());}}
-          accessibilityLabel={"Xuất đoạn WAV · mọi kênh, "+rangeText(v())+", từ mẫu "+v().first+" đến trước mẫu "+v().end}
+          accessibilityLabel={"Xuất đoạn WAV của bản phối, "+rangeText(v())+", từ mẫu "+v().first+" đến trước mẫu "+v().end}
+          accessibilityHint="Lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo."
           focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#504139"}} disabledStyle={{opacity:.45}}
           style={{...row,gap:7,height:32,paddingHorizontal:10,borderRadius:5,backgroundColor:"#40362f"}}>
           <Mark name="output" color={accent} size={17}/>
           <View>
             <Text style={{fontSize:13,fontWeight:620,color:accent}}>Xuất đoạn</Text>
-            <Text style={{fontSize:11,color:"#f6cbad"}}>Mọi kênh</Text>
+            <Text style={{fontSize:11,color:"#f6cbad"}}>Bản phối</Text>
           </View>
         </Button>
       </If>

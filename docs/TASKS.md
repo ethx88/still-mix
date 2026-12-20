@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.92 thêm số thứ tự vào nhãn trợ năng của đỉnh mẫu riêng từng kênh trong Bàn mix.
-- **Phạm vi hồi quy:** Hai kênh trùng tên/mức vẫn phân biệt; sau lần chỉnh chỉ nhận số đo mới khi dựng lại. Không đổi chỉ báo Master, pha trộn hoặc WAV.
+- **Hiện tại:** Stillmix 0.1.93 gọi WAV xuất đoạn là đoạn của bản phối hiện tại và nêu rõ giữ Tắt tiếng/Solo.
+- **Phạm vi hồi quy:** Xuất theo ô nhịp hoặc vùng đang xem giữ nguyên khoảng mẫu và bản nghe thử. Không đổi đường tín hiệu, WAV, tệp nguồn hoặc quyền MCP.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 

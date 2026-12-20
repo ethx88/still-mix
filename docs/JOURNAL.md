@@ -436,3 +436,8 @@
 - Nhãn trợ năng chỉ báo đỉnh mẫu thêm số kênh hiện tại, phân biệt hai kênh cùng tên và cùng mức dBFS. Vẫn giữ ngữ cảnh sau EQ/pan, trước vang; không đổi chỉ báo Master, đường tín hiệu hay bộ đo.
 - Tham khảo [Ardour 8.12 GainMeter](https://github.com/Ardour/ardour/blob/8.12/gtk2_ardour/gain_meter.cc) (GPL-2.0-or-later) về gắn số đo với từng kênh. Stillmix dùng số đo tĩnh từ bản dựng, không thêm peak hold, sao chép mã hay đổi âm thanh.
 - Bài đối chiếu Chromium/NSH 0.10 Web/Linux dùng hai WAV tổng hợp cùng tên và mức đỉnh, rồi chỉnh riêng kênh 2. Kiểm nhãn, lần mất/khôi phục số đo, các tệp WAV trước/sau và giữ nguyên bản xuất cũ. Không suy ra cách trình đọc màn hình phát âm hoặc hành vi native macOS.
+
+## 20/12/2026 · 0.1.93, làm rõ phạm vi WAV xuất đoạn
+- Nút xuất theo ô nhịp, nút xuất vùng đang xem, biên nhận và trạng thái hoàn tất gọi tệp là đoạn của bản phối. Ghi rõ dùng bản nghe thử hiện tại và giữ Tắt tiếng/Solo; chọn một kênh không biến WAV thành tệp của riêng kênh đó.
+- [Hộp thoại xuất của Ardour](https://manual.ardour.org/exporting/export-dialog/) tách khoảng thời gian và định tuyến. Đối chiếu [mã Ardour 8.12](https://github.com/Ardour/ardour/tree/8.12/gtk2_ardour) và [giấy phép GPL-2.0-or-later](https://github.com/Ardour/ardour/blob/8.12/COPYING) chỉ để học khái niệm; không sao chép mã hoặc thêm tuỳ chọn đường tín hiệu.
+- Ca đối chiếu Chromium/NSH 0.10 Web/Linux dùng Guitar, Piano, Trống tổng hợp ở 137 BPM. Kiểm ô nhịp 2 khi cả ba kênh hoạt động và khi chỉ Piano còn tín hiệu do Tắt tiếng/Solo, dù đang chọn Trống. Khoảng mẫu, WAV và tệp cũ không đổi vì lần chỉnh này chỉ sửa nội dung hiển thị. Chưa xác minh native macOS, VoiceOver hoặc thiết bị phát thật.

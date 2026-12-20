@@ -1,4 +1,4 @@
-# Stillmix 0.1.92 · bản thử NSH
+# Stillmix 0.1.93 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -89,7 +89,7 @@ Khi chuyển giữa **Dòng thời gian** và **Bàn mix** trong cùng phiên, v
 
 ## Xuất đoạn theo ô nhịp
 
-Sau **Dựng thử**, mở **Bản xuất → Xuất theo ô nhịp**. Nhập **Từ ô** và **Đến hết ô**, xem lại mốc giờ và mẫu rồi bấm **Xuất đoạn · mọi kênh**. Ví dụ, từ ô 2 đến hết ô 4 ở 96 BPM sẽ lấy từ 2,5 đến 10 giây, dài 7,5 giây. Không cần phóng dòng thời gian. Nếu muốn lấy đúng một ô, nhập cùng số ở hai ô nhập. Để lấy cả bài, dùng **Xuất WAV**.
+Sau **Dựng thử**, mở **Bản xuất → Xuất theo ô nhịp**. Nhập **Từ ô** và **Đến hết ô**, xem lại mốc giờ và mẫu rồi bấm **Xuất đoạn bản phối**. Ví dụ, từ ô 2 đến hết ô 4 ở 96 BPM sẽ lấy từ 2,5 đến 10 giây, dài 7,5 giây. Không cần phóng dòng thời gian. Nếu muốn lấy đúng một ô, nhập cùng số ở hai ô nhập. Để lấy cả bài, dùng **Xuất WAV**.
 
 ## Xuất đoạn đang xem
 
@@ -97,7 +97,7 @@ Sau **Dựng thử**, khi đã phóng timeline, bấm **Tua đầu vùng** để
 
 Nếu bấm thước khi **Tua đầu vùng** đang kiểm tra bản nghe thử, Stillmix dùng cú bấm cuối khi vẫn ở cùng lượt mở **Dòng thời gian**, cùng vùng và cùng bản nghe thử. Tạm dừng, dừng, đổi vùng, rời màn hình hoặc không xác minh được bản nghe thử sẽ hủy lệnh tua đang chờ.
 
-Sau khi **Dựng thử**, phóng timeline tới đoạn cần lấy và bấm **Xuất đoạn · Mọi kênh**. Cạnh nút có khoảng giờ và mốc mẫu chính xác: điểm đầu lấy, điểm cuối không lấy. File WAV stereo mới chứa mọi kênh đã phối trong đoạn, không phải tệp riêng của clip đang chọn. Không dựng lại nếu bản nghe thử đã cũ; hãy dựng lại trước. Bản xuất đầy đủ và các số đo của nó không đổi. Không ghi đè file. Nếu ứng dụng báo không xác minh được kết quả sau khi lưu, kiểm tra thư mục Exports trước khi thử lại.
+Sau khi **Dựng thử**, phóng timeline tới đoạn cần lấy và bấm **Xuất đoạn · Bản phối**. Cạnh nút có khoảng giờ và mốc mẫu chính xác: điểm đầu lấy, điểm cuối không lấy. WAV stereo mới lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo. Đây không phải WAV riêng của clip đang chọn. Không dựng lại nếu bản nghe thử đã cũ; hãy dựng lại trước. Bản xuất đầy đủ và các số đo của nó không đổi. Không ghi đè file. Nếu ứng dụng báo không xác minh được kết quả sau khi lưu, kiểm tra thư mục Exports trước khi thử lại.
 
 Nếu bản nghe thử không còn hiệu lực, xuất đoạn nhắc anh **Dựng thử** lại thay vì dùng bản cũ. Khi chưa xác nhận được kết quả xuất, kiểm tra Exports trước khi thử lại. App không tự gửi lại lệnh xuất.
 
