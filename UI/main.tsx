@@ -105,6 +105,8 @@ function SourceName(p:{name:string}) {
 }
 
 const inputWavFormat="WAV PCM số nguyên 16/24/32-bit · mono/stereo · 44,1 / 48 / 96 kHz. Không hỗ trợ 32-bit float.";
+const removeChannelWarning="Gỡ kênh sẽ mất các chỉnh sửa của kênh. WAV gốc vẫn còn; Hoàn tác không khôi phục kênh.";
+const removeChannelSuffix=" khỏi bản phối. WAV gốc vẫn còn; mất các chỉnh sửa của kênh. Hoàn tác không khôi phục kênh.";
 
 function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const m=p.m;
@@ -116,7 +118,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const imported=(name:string)=>m.tracks().find(t=>t.file==="Inputs/"+name);
   const listedRemoveLabel=(name:string)=>{
     const i=m.tracks().findIndex(t=>t.file==="Inputs/"+name);
-    return i<0?"Gỡ kênh":"Gỡ kênh "+(i+1)+" · "+name+" khỏi bản phối, không xoá tệp gốc";
+    return i<0?"Gỡ kênh":"Gỡ kênh "+(i+1)+" · "+name+removeChannelSuffix;
   };
   const available=computed(()=>inputs().filter(name=>!imported(name)));
   // Inputs is a capped snapshot, not proof of deletion. Match exact names
@@ -210,8 +212,11 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
           {"Đặt WAV vào Inputs/ rồi nhấn Làm mới. Tên tệp tối đa 180 ký tự. "+inputWavFormat+" Bản dựng luôn ở 48 kHz."}
         </Text>
         <Text style={{color:soft,fontSize:14,lineHeight:21}}>
-          Mặc định kênh vào từ đầu bản phối. Chọn kênh WAV trên dòng thời gian để chỉnh thời điểm vào, cắt clip hoặc đặt fade. Gỡ kênh không xoá tệp gốc.
+          Mặc định kênh vào từ đầu bản phối. Chọn kênh WAV trên dòng thời gian để chỉnh thời điểm vào, cắt clip hoặc đặt fade.
         </Text>
+        <If when={m.tracks().some(t=>t.instrument==="wav" && t.file?.startsWith("Inputs/"))}>
+          <Text testID="remove-warning" style={{color:accent,fontSize:13,lineHeight:19}}>{removeChannelWarning}</Text>
+        </If>
       </View>
     </If>
     <View style={{...row,gap:8}}>
@@ -271,7 +276,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
               <Text style={{...mono,color:soft}}>{"Kênh "+t().number}</Text>
               <Text testID={"unlisted-file-"+t().id} style={{flex:1,color:ink,fontSize:14,userSelect:"text"}}>{t().file}</Text>
               <Action id={"unlisted-remove-"+t().id} title="Gỡ kênh" disabled={m.locked()}
-                hint={"Gỡ kênh "+t().number+" · "+t().name+" · "+t().file+" khỏi bản phối, không xoá tệp gốc"}
+                hint={"Gỡ kênh "+t().number+" · "+t().name+" · "+t().file+removeChannelSuffix}
                 run={()=>unlink(t().id,t().file)}/>
             </View>
           }</Each>
