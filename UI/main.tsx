@@ -525,6 +525,13 @@ function App() {
   const snap=signal(false); // Local option, never a project edit.
   const editing=()=>page()==="mix" || page()==="arrange";
   const workspace=()=>editing() && m.tracks().length>0;
+  const sourcePeaksRoutingNote=()=>{
+    const t=m.current();
+    if(!t || m.locked() || m.peaksBusy() || m.sourcePeaksOutside()) return "";
+    if(t.mute) return "Kênh đang tắt tiếng. Bật tiếng để đọc dạng sóng.";
+    return !t.solo && m.tracks().some(track=>track.solo)?
+      "Kênh không nằm trong nhóm Solo. Bật Solo cho kênh hoặc tắt Solo ở các kênh khác.":"";
+  };
   function navigate(id:string) {
     if(page()==="sources" && id!=="sources") m.endBatchReadback();
     // The arrangement and mixer are two views of the same transport.
@@ -623,6 +630,10 @@ function App() {
                         <Text testID="source-peaks-outside" style={{color:soft,fontSize:11}}>
                           Đưa clip vào bản phối để đọc dạng sóng.
                         </Text>
+                      </If>
+                      <If when={sourcePeaksRoutingNote()}>
+                        <Text testID="source-peaks-routing" accessibilityLiveRegion="polite"
+                          style={{color:soft,fontSize:11,lineHeight:16}}>{sourcePeaksRoutingNote()}</Text>
                       </If>
                       <If when={m.sourcePeaksNote()}>
                         <Text testID="source-peaks-note" accessibilityLiveRegion="polite"

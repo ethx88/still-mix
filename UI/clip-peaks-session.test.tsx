@@ -78,6 +78,7 @@ test("one remaining frame can be read; a clip starting on or after EOF cannot re
   await app.press("id:select-bass");
   expect(app.enabled("id:load-source-peaks")).toBe(false);
   expect(app.shows("id:source-peaks-outside")).toBe(true);
+  expect(app.shows("id:source-peaks-routing")).toBe(false);
   expect(app.shows("id:start-warning")).toBe(true);
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
   await app.press("id:select-keys");
@@ -92,4 +93,37 @@ test("one remaining frame can be read; a clip starting on or after EOF cannot re
   expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
     {revision:7,trackId:good.id},{revision:8,trackId:other.id},
   ]);
+});
+
+test("source waveform explains Mute precedence and solo exclusion without reading",async()=>{
+  let current=empty;
+  const app=await open("./main.tsx",{width:1024,height:660,platform:"web",network:{
+    "GET */api/state":()=>({body:current})
+  }});
+  const control="id:load-source-peaks", note="id:source-peaks-routing";
+  const muted="Kênh đang tắt tiếng. Bật tiếng để đọc dạng sóng.";
+  const excluded="Kênh không nằm trong nhóm Solo. Bật Solo cho kênh hoặc tắt Solo ở các kênh khác.";
+  await app.waitFor(control);
+  await app.waitUntil(()=>app.enabled(control));
+  expect(app.shows(note)).toBe(false);
+  const route=async(tracks:Track[],text?:string)=>{
+    current={...empty,revision:current.revision+1,project:{...project,tracks}};
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+    if(text) {
+      await app.waitFor(text);
+      expect(app.shows(note)).toBe(true);
+      expect(app.enabled(control)).toBe(false);
+    } else {
+      await app.waitUntil(()=>app.enabled(control));
+      expect(app.shows(note)).toBe(false);
+    }
+  };
+  await route([{...key,mute:true},bass],muted);
+  await route([{...key,mute:true,solo:true},bass],muted);
+  expect(app.shows(excluded)).toBe(false);
+  await route([key,{...bass,solo:true}],excluded);
+  expect(app.shows(muted)).toBe(false);
+  await route([key,bass]);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
 });

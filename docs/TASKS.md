@@ -1,7 +1,7 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.94 báo trước khi gỡ kênh: WAV còn, chỉnh sửa của kênh mất và Hoàn tác không khôi phục kênh.
-- **Phạm vi hồi quy:** Với cả hai cách gỡ từ Nguồn WAV, giữ đúng kênh đích, WAV gốc, WAV đã xuất và kênh khác. Chỉ đổi nội dung hiển thị và trợ năng, không đổi hành vi gỡ, Hoàn tác, đường tín hiệu hay quyền MCP. Xuất theo ô nhịp hoặc vùng đang xem vẫn giữ Tắt tiếng/Solo.
+- **Hiện tại:** Stillmix 0.1.95 giải thích cạnh nút đọc dạng sóng khi kênh đang tắt tiếng hoặc không thuộc nhóm Solo.
+- **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
