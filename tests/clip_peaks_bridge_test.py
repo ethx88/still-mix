@@ -84,6 +84,43 @@ class ClipPeaksBridge(unittest.TestCase):
 
 
 class ClipPeaksConcurrency(unittest.TestCase):
+    def test_unsupported_long_clip_keeps_last_completed_row(self):
+        from service.httpd import Session
+        from service.project import Store
+
+        with tempfile.TemporaryDirectory(prefix="Stillmix-wave-limit-") as directory:
+            store = Store(pathlib.Path(directory), initialize=True, new_empty=True)
+            for name, count in (("Short.wav", 192), ("Long.wav", 40 * 48000 + 1)):
+                with wave.open(str(store.inputs / name), "wb") as out:
+                    out.setparams((1, 2, 48000, 0, "NONE", ""))
+                    out.writeframes(struct.pack("<h", 8192) * count)
+            session = Session(store, "test-only", 0)
+            try:
+                state = session.api("mix", {"revision": 0, "trackId": "master",
+                                            "changes": {"bars": 21, "bpm": 120}})
+                state = session.api("import-batch", {"revision": state["revision"],
+                                                     "names": ["Short.wav", "Long.wav"]})
+                ids = {t["file"]: t["id"] for t in state["project"]["tracks"]}
+                a, b = ids["Inputs/Short.wav"], ids["Inputs/Long.wav"]
+                revision = state["revision"]
+                measured = session.source_peaks({"revision": revision, "trackId": a})
+                self.assertEqual(measured["sourcePeaks"]["bins"], (.25,) * 96)
+                declined = session.source_peaks({"revision": revision, "trackId": b})
+                self.assertEqual(declined, {"revision": revision, "sourcePeaks": None})
+                after = session.api()
+                self.assertEqual(after["sourcePeaks"], measured["sourcePeaks"])
+                self.assertEqual(after["revision"], revision)
+                self.assertIsNone(after["previewUrl"])
+                # Retention does not override ordinary invalidation.
+                replacement = store.inputs / ".replacement.wav"
+                with wave.open(str(replacement), "wb") as out:
+                    out.setparams((1, 2, 48000, 0, "NONE", ""))
+                    out.writeframes(struct.pack("<h", 4096) * 192)
+                replacement.replace(store.inputs / "Short.wav")
+                self.assertNotIn("sourcePeaks", session.api())
+            finally:
+                session.close()
+
     def test_pending_source_replacement_never_publishes_old_waveform(self):
         import threading
         from unittest.mock import patch

@@ -296,7 +296,10 @@ class Session:
                 self.refresh()
                 if cancelled():
                     raise Conflict("Phiên đang bận hoặc dự án đã đổi.")
-                self.peaks, self.peaks_track = result, track_id if result else None
+                # An unsupported span has nothing new to publish. Keep the
+                # last completed row; api() still verifies it against the snapshot.
+                if result is not None:
+                    self.peaks, self.peaks_track = result, track_id
                 return {"revision": snap.revision,
                         "sourcePeaks": result.wire(item) if result else None}
         finally:

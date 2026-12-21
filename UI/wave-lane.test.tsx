@@ -14,7 +14,7 @@ function fixture(total:number) {
       clippedSamples:0,peaks:Array(96).fill(.4),tracks:tracks.map(t=>({id:t.id,active:true,peakDb:-12,
         startFrame:t.startFrame,fadeInFrames:9600,sourceFrames:240000,placedFrames:240000,paddedFrames:240000}))}};
 }
-async function launch(total=5,manualClock=false) {
+async function launch(total=5,manualClock=false,declined?:string) {
   const state=fixture(total);
   let next:object=state;
   const app=await open("./main.tsx",{platform:"linux",width:1440,height:960,colorScheme:"dark",
@@ -22,6 +22,7 @@ async function launch(total=5,manualClock=false) {
     "GET */api/state":()=>({body:next}),
     "POST */api/clip-peaks":q=>{
       const {trackId,revision}=JSON.parse(q.body!);
+      if(trackId===declined) return {body:{revision,sourcePeaks:null}};
       const sourcePeaks=row(trackId);
       next={...state,sourcePeaks};
       return {body:{revision,sourcePeaks}};
@@ -69,6 +70,28 @@ test("manual reads only: four recent original waveforms, fifth evicts oldest, ne
   await app.press("id:zoom-in");
   await app.press("id:zoom-all");
   expect(posts()).toEqual([0,1,2,3,4].map(i=>({revision:7,trackId:"stem"+i})));
+  expect(app.audio()).toEqual([]);
+});
+
+test("waveform no-result keeps other measured rows and reports only the requested clip",async()=>{
+  const {app,read,select,visible,posts}=await launch(3,false,"stem2");
+  await read(0);await read(1);
+  await select(2);
+  await app.press("id:load-source-peaks");
+  const note="id:source-peaks-note";
+  await app.waitUntil(()=>app.shows(note) && app.enabled("id:load-source-peaks"));
+  expect(visible(0)).toBe(true);
+  expect(visible(1)).toBe(true);
+  expect(visible(2)).toBe(false);
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.enabled("id:refresh"));
+  expect(visible(0)).toBe(true);
+  expect(visible(1)).toBe(true);
+  await select(0);
+  expect(app.shows(note)).toBe(false);
+  await select(2);
+  expect(app.shows(note)).toBe(true);
+  expect(posts()).toEqual([0,1,2].map(i=>({revision:7,trackId:"stem"+i})));
   expect(app.audio()).toEqual([]);
 });
 

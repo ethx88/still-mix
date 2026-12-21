@@ -768,7 +768,8 @@ export function session() {
       const next=await request("state");
       if(!stillCurrent()) return;
       apply(next);
-      if(next.revision===initial.revision && !next.sourcePeaks)
+      // A declined read can leave a different track's last verified row.
+      if(next.revision===initial.revision && next.sourcePeaks?.id!==track.id)
         peaksError.set({id:track.id,revision:initial.revision,message:"Chỉ đọc clip có mẫu nguồn, dài tối đa 40 giây."});
     } catch {
       if(stillCurrent()) peaksError.set({id:track.id,revision:initial.revision,message:"Chưa đọc được dạng sóng. Thử lại khi phiên rảnh."});

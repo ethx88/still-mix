@@ -451,3 +451,7 @@
 - Ngay cạnh nút trong Dòng thời gian, ghi rõ kênh đang tắt tiếng hay không thuộc nhóm Solo. Lời nhắc cho clip ngoài bản phối, đang đọc và lỗi đọc vẫn riêng. Không đổi điều kiện hoặc tự đọc nguồn, cache, quyền truy cập hay âm thanh.
 - Tham khảo cách tách hiển thị dạng sóng khỏi tín hiệu của [Ardour 8.12](https://github.com/Ardour/ardour/blob/8.12/gtk2_ardour/audio_region_view.cc#L1349-L1365) (GPL-2.0-or-later) ở mức khái niệm; không sao chép mã hay thay định tuyến.
 - So luồng Dòng thời gian với WAV tổng hợp qua NSH 0.10 Web/Linux, giữ tệp gốc và bản WAV đã xuất. Chưa kiểm macOS native, VoiceOver hay phát trên thiết bị thật.
+
+## 21/12/2026 · 0.1.96, giữ các dạng sóng khi clip khác không đọc được
+- Lần đọc không có kết quả, ví dụ clip dài hơn 40 giây, không thay dạng sóng đã xác minh của các clip khác. Cảnh báo vẫn thuộc clip vừa yêu cầu; đổi nguồn hoặc bản nghe thử vẫn loại dữ liệu cũ.
+- Đối chiếu trên NSH 0.10 Web/Linux bằng hai clip ngắn và một clip dài hơn giới hạn đúng một mẫu. Giữ giới hạn, tệp nguồn, bản WAV đã xuất, quyền và xử lý âm thanh; chưa kiểm macOS native hay phát trên thiết bị.
