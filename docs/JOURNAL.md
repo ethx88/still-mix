@@ -455,3 +455,7 @@
 ## 21/12/2026 · 0.1.96, giữ các dạng sóng khi clip khác không đọc được
 - Lần đọc không có kết quả, ví dụ clip dài hơn 40 giây, không thay dạng sóng đã xác minh của các clip khác. Cảnh báo vẫn thuộc clip vừa yêu cầu; đổi nguồn hoặc bản nghe thử vẫn loại dữ liệu cũ.
 - Đối chiếu trên NSH 0.10 Web/Linux bằng hai clip ngắn và một clip dài hơn giới hạn đúng một mẫu. Giữ giới hạn, tệp nguồn, bản WAV đã xuất, quyền và xử lý âm thanh; chưa kiểm macOS native hay phát trên thiết bị.
+
+## 22/12/2026 · 0.1.97, phân biệt WAV im lặng số với kết quả chưa xác minh
+- Chỉ sau khi đo đúng bản xuất hiện hành, ghi riêng WAV toàn mẫu 0, không có LUFS hay true peak hữu hạn. WAV rất nhỏ nhưng vẫn có tín hiệu tiếp tục hiển thị số đo riêng hoặc “Chưa xác minh”. Không đổi phép đo, quy trình xuất, quyền hay PCM.
+- [FFmpeg n7.1.6](https://github.com/FFmpeg/FFmpeg/blob/n7.1.6/libavfilter/f_ebur128.c#L46-L49) (LGPL-2.1-or-later cho phần lõi) phân biệt ngưỡng tuyệt đối của độ lớn với mức đỉnh mẫu. Đối chiếu trên NSH 0.10 Web/Linux ba trường hợp có tín hiệu, toàn số 0 và có tín hiệu dưới ngưỡng. Chưa kiểm macOS native, VoiceOver hay phát trên thiết bị.

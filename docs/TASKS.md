@@ -1,6 +1,6 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.96 giữ các dạng sóng nguồn còn khớp khi lượt đọc clip khác không cho kết quả, kể cả khi clip dài hơn giới hạn 40 giây. Kênh tắt tiếng hoặc ngoài nhóm Solo vẫn có lý do riêng.
+- **Hiện tại:** Stillmix 0.1.97 ghi rõ bản WAV im lặng số sau khi đo thành công đúng bản xuất; không gọi tệp có tín hiệu rất nhỏ là im lặng. Các dạng sóng nguồn đã xác minh vẫn được giữ khi lượt đọc clip khác không có kết quả.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
