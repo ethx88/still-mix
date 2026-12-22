@@ -2019,6 +2019,44 @@ test("export meter: stale revision, wrong file, cleared measurement and independ
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
 });
 
+test("export meter: measured digital silence is distinct from unverified or under-gate audio",async()=>{
+  const zero={...meterExport.report,peakDb:null,prePeakDb:null,peaks:Array(96).fill(0)};
+  const unknown={...readingA,integratedLufs:null,truePeakDbtp:null};
+  let data:object={...meterExport,report:zero,measurement:null};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,
+    network:{"GET */api/state":()=>({body:data})}});
+  await app.press("id:nav-output");
+  const silence="id:measure-silence";
+  const sync=async(overrides:object)=>{
+    data={...meterExport,...overrides};
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+  };
+  expect(app.shows(silence)).toBe(false);
+  await sync({report:zero,measurement:unknown,job:measureJob("done")});
+  await app.waitFor("WAV im lặng số: mọi mẫu bằng 0. Không có mức LUFS hay true peak hữu hạn.");
+  expect(app.shows(silence)).toBe(true);
+  expect(app.layout(silence)?.clipped).toBe(false);
+  expect(app.shows("id:measure-lufs")).toBe(false);
+  expect(app.shows("id:measure-truepeak")).toBe(false);
+  expect(app.shows("id:true-peak-guidance")).toBe(false);
+
+  await sync({report:{...meterExport.report,peakDb:-87},measurement:unknown,job:measureJob("done")});
+  expect(app.shows(silence)).toBe(false);
+  expect(app.texts()).toContain("Độ lớn tích hợp: Chưa xác minh");
+  expect(app.texts()).toContain("True peak ước tính: Chưa xác minh");
+  await sync({report:{...zero,peakDb:undefined},measurement:unknown,job:measureJob("done")});
+  expect(app.shows(silence)).toBe(false);
+  expect(app.shows("id:measure-lufs")).toBe(true);
+  await sync({report:zero,measurement:unknown,job:measureJob("error","Không đo được")});
+  expect(app.shows(silence)).toBe(false);
+  expect(app.shows("id:measure-lufs")).toBe(false);
+  await sync({revision:8,exportPath:"Exports/Second.wav",exportId:secondId,report:zero,measurement:unknown});
+  expect(app.shows(silence)).toBe(false);
+  expect(app.shows("id:measure-lufs")).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
+
 test("export meter: errors keep the file, retry explicitly and never rewrite audio",async()=>{
   let attempts=0;
   const app=await open("./main.tsx",{...desktop,network:{

@@ -403,6 +403,13 @@ function Output(p:{m:Session}) {
     // Warn for the value we display, not a value that would read 0.0 dBTP.
     return typeof value==="number" && Number.isFinite(value) && Number(value.toFixed(1))>0;
   };
+  // A current measured WAV with an all-zero PCM peak has no finite meter
+  // readings. Missing or under-gate readings alone do not prove silence.
+  const measuredSilence=()=>{
+    const values=m.measurement();
+    return values?.integratedLufs===null && values?.truePeakDbtp===null &&
+      m.currentBounce() && m.report()?.peakDb===null;
+  };
   // Read the measured pre-protection peak, not the rounded WAV peak plus gain.
   const before=()=>{
     const r=m.report();
@@ -446,12 +453,20 @@ function Output(p:{m:Session}) {
         <If when={!!m.measurement()}>
           <View accessibilityLiveRegion="polite" style={{...row,gap:18,backgroundColor:"#101013",
             borderRadius:8,paddingHorizontal:12,paddingVertical:9}}>
-            <Text testID="measure-lufs" style={{...mono,flex:1}}>
-              {"Độ lớn tích hợp: "+reading(m.measurement()?.integratedLufs,"LUFS")}
-            </Text>
-            <Text testID="measure-truepeak" style={{...mono,flex:1}}>
-              {"True peak ước tính: "+reading(m.measurement()?.truePeakDbtp,"dBTP")}
-            </Text>
+            <If when={measuredSilence()} else={
+              <>
+                <Text testID="measure-lufs" style={{...mono,flex:1}}>
+                  {"Độ lớn tích hợp: "+reading(m.measurement()?.integratedLufs,"LUFS")}
+                </Text>
+                <Text testID="measure-truepeak" style={{...mono,flex:1}}>
+                  {"True peak ước tính: "+reading(m.measurement()?.truePeakDbtp,"dBTP")}
+                </Text>
+              </>
+            }>
+              <Text testID="measure-silence" style={{...mono,flex:1}}>
+                WAV im lặng số: mọi mẫu bằng 0. Không có mức LUFS hay true peak hữu hạn.
+              </Text>
+            </If>
           </View>
           <If when={aboveTruePeak()}>
             <Text testID="true-peak-guidance" accessibilityLiveRegion="polite"

@@ -10,6 +10,7 @@ import subprocess as sp
 import tempfile
 
 from session import ROOT, await_port, require_nsh, stage_ui, start_service, stop
+from check_keyboard_hold import browser_path, check as check_held_keyboard
 
 
 def check(*, build_only, browser=None):
@@ -23,9 +24,13 @@ def check(*, build_only, browser=None):
                    "trim-geometry.test.tsx", "clip-trim.test.tsx",
                    "clip-wave.test.tsx", "clip-peaks-session.test.tsx", "wave-lane.test.tsx", "seek-window.test.tsx", "arrangement-view.test.tsx", "clip-fade.test.tsx", "export-range.test.tsx",
                    "mixer.test.tsx", "live.test.tsx"), build_only=build_only,
-                  web_tests=("fade-keyboard.test.tsx", "inspector-keyboard.test.tsx", "placement-keyboard.test.tsx",
-                             "fader-routing.test.tsx"), browser=browser)
+                  web_tests=("placement-keyboard.test.tsx", "fader-routing.test.tsx"), browser=browser)
         if not build_only:
+            # A real local bridge holds each acknowledgment until the test
+            # has inspected the busy slider and tried an extra key.
+            held = temp / "held-keyboard"
+            held.mkdir()
+            check_held_keyboard(nsh, browser_path(browser), held)
             run_stage(nsh, temp / "empty", ("blank.test.tsx",), new_empty=True)
             run_stage(nsh, temp / "zoom", ("zoom-live.test.tsx",), new_empty=True)
     print("NSH checks complete; native device playback and Mac app launch not tested.")
