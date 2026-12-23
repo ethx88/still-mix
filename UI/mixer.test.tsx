@@ -1275,6 +1275,31 @@ test("trim: compact WAV-only controls apply both endpoints once; reset preserves
   expect(edits().length).toBe(2);
 });
 
+test("trim: submitting either input invokes the same guarded edit as Save",async()=>{
+  const data=withStem(480);
+  const app=await fixture(data);
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  await app.press("id:select-stem");
+  await app.press("id:wav-trim");
+  await app.clear("id:trim-in");
+  await app.type("id:trim-in","0,05");
+  await app.type("id:trim-out","0.02");
+  await app.submit("id:trim-out");
+  expect(edits()).toEqual([]);
+  await app.clear("id:trim-out");
+  await app.type("id:trim-out","0.300021");
+  await app.submit("id:trim-out");
+  await app.waitUntil(()=>!app.enabled("id:trim-cancel"));
+  expect(edits()).toEqual([{revision:7,trackId:"stem",changes:{trimInFrame:2400,trimOutFrame:14401}}]);
+  await app.submit("id:trim-out");
+  expect(edits().length).toBe(1);
+  await app.clear("id:trim-in");
+  await app.type("id:trim-in","0,052083");
+  await app.submit("id:trim-in");
+  await app.waitUntil(()=>!app.enabled("id:trim-cancel"));
+  expect(edits()[1]).toEqual({revision:8,trackId:"stem",changes:{trimInFrame:2500,trimOutFrame:14401}});
+});
+
 test("trim: rejects invalid ranges, protects sub-frame EOF, allows 180 seconds and exact untouched endpoints",async()=>{
   const data=withStem();
   Object.assign(data.project.tracks[1],{trimInFrame:1,trimOutFrame:1200});
