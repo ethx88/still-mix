@@ -1,6 +1,6 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.101 cho phép gỡ đúng từng kênh khi nhiều ID cùng liên kết một WAV trong Nguồn WAV, giữ nguyên tệp. Hàng chỉ một kênh và cách nhập vẫn như trước.
+- **Hiện tại:** Stillmix 0.1.102 cho nhập BPM trực tiếp 60–200 với một lần lưu và Hoàn tác; giữ mốc WAV tuyệt đối và không kéo giãn WAV.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
@@ -130,3 +130,6 @@
 - [x] 0.1.100: giải thích vang stereo khi pan hết một phía, so WAV có dấu và kiểm lời nhắc theo kênh/vùng chỉnh; không đổi DSP hoặc quyền.
 
 - [x] 0.1.101: nhóm cùng tên tệp nhưng gỡ theo ID kênh, kiểm bàn phím, xung đột và WAV/master cũ; không đổi quyền hoặc DSP.
+
+- [x] 0.1.102: nhập tempo nguyên trực tiếp, kiểm Enter/Lưu, nháp lỗi/cũ/hủy, Hoàn tác và WAV cùng thông số; giữ nút +/− và số ô nhịp.
+- [ ] Kiểm thao tác nhập BPM, tiêu điểm bàn phím và VoiceOver trên NSH native macOS ở cửa sổ tối thiểu; không suy từ kiểm Web.

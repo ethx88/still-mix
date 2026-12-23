@@ -117,11 +117,16 @@ function Waveform(p:{m:Session}) {
   </View>;
 }
 
-function Stepper(p:{title:string;id:string;value:number;low:number;high:number;disabled:boolean;apply:(n:number)=>void}) {
+function Stepper(p:{title:string;id:string;value:number;low:number;high:number;disabled:boolean;apply:(n:number)=>void;edit?:()=>void;editDisabled?:boolean}) {
   return <View style={{...row,gap:5}}>
     <Action id={p.id+"-down"} icon="back" title={"Giảm "+p.title} hiddenLabel
       run={()=>p.apply(p.value-1)} disabled={p.disabled||p.value<=p.low}/>
-    <Text testID={p.id+"-value"} style={{...mono,minWidth:58,textAlign:"center"}}>{p.value+" "+p.title}</Text>
+    {p.edit?<Button testID={p.id+"-edit"} accessibilityLabel={"Nhập "+p.title+", hiện tại "+p.value}
+      disabled={p.editDisabled} onPress={()=>p.edit?.()} focusVisibleStyle={focus}
+      hoverStyle={{backgroundColor:"#404047"}} disabledStyle={{opacity:.44}}
+      style={{height:32,minWidth:62,paddingHorizontal:4,borderRadius:5,backgroundColor:"#2b2b31",justifyContent:"center"}}>
+      <Text testID={p.id+"-value"} style={{...mono,textAlign:"center"}}>{p.value+" "+p.title}</Text>
+    </Button>:<Text testID={p.id+"-value"} style={{...mono,minWidth:58,textAlign:"center"}}>{p.value+" "+p.title}</Text>}
     <Action id={p.id+"-up"} icon="next" title={"Tăng "+p.title} hiddenLabel
       run={()=>p.apply(p.value+1)} disabled={p.disabled||p.value>=p.high}/>
   </View>;
@@ -136,22 +141,29 @@ function barBeat(m:Session) {
 }
 export function Transport(p:{m:Session;panel:boolean;toggle:()=>void}) {
   const m=p.m, compact=signal(false);
-  const draft=signal<{revision:number;text:string}|null>(null);
+  type Field="bpm"|"bars";
+  const draft=signal<{revision:number;text:string;field:Field}|null>(null);
   const bars=()=>m.project()?.bars||4;
+  const bpm=()=>m.project()?.bpm||96;
+  const editingBpm=()=>draft()?.field==="bpm";
+  const editingBars=()=>draft()?.field==="bars";
   const proposed=()=>{
     const text=draft()?.text.trim()||"";
-    return /^\d{1,2}$/.test(text)?Number(text):0;
+    return (editingBpm()?/^\d{1,3}$/:/^\d{1,2}$/).test(text)?Number(text):0;
   };
   const stale=()=>!!draft() && draft()?.revision!==m.state()?.revision;
-  const valid=()=>!stale() && proposed()>=1 && proposed()<=maxBars;
-  function editBars() {
+  const valid=()=>!stale() && (editingBpm()?proposed()>=60 && proposed()<=200:proposed()>=1 && proposed()<=maxBars);
+  function editNumber(field:Field) {
     const current=m.state();
-    if(current && !m.locked() && !draft()) draft.set({revision:current.revision,text:""});
+    if(current && !m.locked() && !draft()) draft.set({revision:current.revision,text:"",field});
   }
-  async function applyBars() {
-    if(m.locked() || !draft() || !valid()) return;
-    const count=proposed();
-    if(count===bars() || await m.mix("master",{bars:count})) draft.set(null);
+  async function applyNumber(field:Field) {
+    const own=draft();
+    if(m.locked() || !own || own.field!==field || !valid()) return;
+    const value=proposed();
+    if(value===(field==="bpm"?bpm():bars()) || await m.mix("master",{[field]:value})) {
+      if(draft()===own) draft.set(null);
+    }
   }
   return <View onLayout={e=>compact.set(e.bounds.size.width<1110)}
     style={{paddingHorizontal:14,paddingVertical:10,gap:10,backgroundColor:"#202126",borderBottomWidth:1,borderColor:edge}}>
@@ -168,29 +180,46 @@ export function Transport(p:{m:Session;panel:boolean;toggle:()=>void}) {
         style={{...mono,color:accent,minWidth:53,fontSize:15}}>{barBeat(m)}</Text>
       <Text style={{...mono,color:soft}}>4 / 4</Text>
       <View style={{flex:1}}/>
-      <Stepper id="bpm" title="BPM" value={m.project()?.bpm||96} low={60} high={200} disabled={m.locked()}
-        apply={bpm=>{void m.mix("master",{bpm});}}/>
-      <Stepper id="bars" title="ô nhịp" value={bars()} low={1} high={maxBars} disabled={m.locked() || !!draft()}
+      <Stepper id="bpm" title="BPM" value={bpm()} low={60} high={200} disabled={m.locked() || editingBpm()}
+        edit={()=>editNumber("bpm")} editDisabled={m.locked() || !!draft()} apply={bpm=>{void m.mix("master",{bpm});}}/>
+      <Stepper id="bars" title="ô nhịp" value={bars()} low={1} high={maxBars} disabled={m.locked() || editingBars()}
         apply={bars=>{void m.mix("master",{bars});}}/>
-      <Action id="bars-edit" title="Nhập" hint="Nhập số ô nhịp" run={editBars} disabled={m.locked() || !!draft()}/>
+      <Action id="bars-edit" title="Nhập" hint="Nhập số ô nhịp" run={()=>editNumber("bars")} disabled={m.locked() || !!draft()}/>
       <View style={{height:23,width:1,backgroundColor:"#3e4047",marginHorizontal:6}}/>
       <Action id="inspector" title="Chỉnh kênh" icon="panel" selected={p.panel}
         hint={p.panel?"Thu gọn bảng chỉnh kênh":"Mở bảng chỉnh kênh"} run={p.toggle}/>
     </View>
-    <If when={!!draft()}>
+    <If when={editingBpm()}>
+      <View style={{...row,gap:9}}>
+        <Text style={mono}>Tempo BPM</Text>
+        <Input testID="bpm-input" accessibilityLabel="Tempo BPM từ 60 đến 200" autoFocus
+          value={draft()?.text??""} placeholder={String(bpm())} autoCorrect={false} autoCapitalize="none"
+          readonly={m.locked() || stale()} submitBehavior="submit" onSubmit={()=>{void applyNumber("bpm");}}
+          onChange={({value})=>{const d=draft();if(d?.field==="bpm" && !m.locked() && !stale()) draft.set({...d,text:value});}}
+          style={{...mono,width:76,height:32,borderRadius:8,paddingHorizontal:10,backgroundColor:"#101013",
+            borderWidth:1,borderColor:edge,placeholderColor:soft,caretColor:accent}} focusStyle={{borderColor:accent}}/>
+        <Text testID="bpm-hint" accessibilityLiveRegion="polite"
+          style={{flex:1,fontSize:13,color:stale() || (draft()?.text && !valid())?accent:soft}}>
+          {stale()?"Dự án đã thay đổi. Nhấn Hủy rồi nhập lại.":"60–200, số nguyên. WAV giữ mốc giây, không kéo giãn."}
+        </Text>
+        <Action id="bpm-apply" title="Lưu" hint="Lưu tempo BPM" primary disabled={m.locked() || !valid()} run={()=>{void applyNumber("bpm");}}/>
+        <Action id="bpm-cancel" title="Hủy" hint="Hủy nhập tempo BPM" disabled={m.pending()} run={()=>draft.set(null)}/>
+      </View>
+    </If>
+    <If when={editingBars()}>
       <View style={{...row,gap:9}}>
         <Text style={mono}>Số ô nhịp</Text>
         <Input testID="bars-input" accessibilityLabel="Số ô nhịp từ 1 đến 64" autoFocus
           value={draft()?.text??""} placeholder={String(bars())} autoCorrect={false} autoCapitalize="none"
-          readonly={m.locked() || stale()} submitBehavior="submit" onSubmit={()=>{void applyBars();}}
-          onChange={({value})=>{const d=draft();if(d && !m.locked() && !stale()) draft.set({...d,text:value});}}
+          readonly={m.locked() || stale()} submitBehavior="submit" onSubmit={()=>{void applyNumber("bars");}}
+          onChange={({value})=>{const d=draft();if(d?.field==="bars" && !m.locked() && !stale()) draft.set({...d,text:value});}}
           style={{...mono,width:76,height:32,borderRadius:8,paddingHorizontal:10,backgroundColor:"#101013",
             borderWidth:1,borderColor:edge,placeholderColor:soft,caretColor:accent}} focusStyle={{borderColor:accent}}/>
         <Text testID="bars-hint" accessibilityLiveRegion="polite"
           style={{flex:1,fontSize:13,color:stale() || (draft()?.text && !valid())?accent:soft}}>
           {stale()?"Dự án đã thay đổi. Nhấn Hủy rồi nhập lại.":"Nhập số nguyên từ 1 đến 64."}
         </Text>
-        <Action id="bars-apply" title="Lưu" hint="Lưu số ô nhịp" primary disabled={m.locked() || !valid()} run={()=>{void applyBars();}}/>
+        <Action id="bars-apply" title="Lưu" hint="Lưu số ô nhịp" primary disabled={m.locked() || !valid()} run={()=>{void applyNumber("bars");}}/>
         <Action id="bars-cancel" title="Hủy" hint="Hủy nhập số ô nhịp" disabled={m.pending()} run={()=>draft.set(null)}/>
       </View>
     </If>
