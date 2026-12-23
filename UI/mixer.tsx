@@ -421,6 +421,11 @@ export function Inspector(p:{m:Session;t:Track;scope:string}) {
       color={color()} format={v=>db(v)+" dB"} disabled={m.locked()} commit={n=>edit("highDb",n)}/>
     <Fader keepKeyFocus id="send" scope={scope()} revision={m.state()?.revision} title="Độ vang" min={0} max={1} step={.01} value={t().send}
       color={color()} format={percent} disabled={m.locked()} commit={n=>edit("send",n)}/>
+    <If when={t().send>0 && Math.abs(t().pan)===1}>
+      <Text testID="send-stereo-note" accessibilityLiveRegion="polite" style={{color:soft,fontSize:12,lineHeight:16}}>
+        Tín hiệu khô chỉ một bên; vang stereo có thể sang bên kia. Đặt Độ vang 0% để riêng kênh này chỉ ở một bên.
+      </Text>
+    </If>
     <Action id="flat" title="Đặt lại pan, EQ và vang" disabled={m.locked()}
       run={()=>{void m.mix(t().id,{pan:0,lowDb:0,highDb:0,send:0});}}/>
   </View>;
