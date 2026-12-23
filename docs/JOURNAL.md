@@ -459,3 +459,8 @@
 ## 22/12/2026 · 0.1.97, phân biệt WAV im lặng số với kết quả chưa xác minh
 - Chỉ sau khi đo đúng bản xuất hiện hành, ghi riêng WAV toàn mẫu 0, không có LUFS hay true peak hữu hạn. WAV rất nhỏ nhưng vẫn có tín hiệu tiếp tục hiển thị số đo riêng hoặc “Chưa xác minh”. Không đổi phép đo, quy trình xuất, quyền hay PCM.
 - [FFmpeg n7.1.6](https://github.com/FFmpeg/FFmpeg/blob/n7.1.6/libavfilter/f_ebur128.c#L46-L49) (LGPL-2.1-or-later cho phần lõi) phân biệt ngưỡng tuyệt đối của độ lớn với mức đỉnh mẫu. Đối chiếu trên NSH 0.10 Web/Linux ba trường hợp có tín hiệu, toàn số 0 và có tín hiệu dưới ngưỡng. Chưa kiểm macOS native, VoiceOver hay phát trên thiết bị.
+
+## 23/12/2026 · 0.1.98, nhắc Solo trước khi xuất WAV toàn bài
+- Khi dự án đã xác nhận có Solo, ghi **WAV giữ Solo** cạnh **Xuất WAV** và đưa cùng thông tin vào tên trợ năng của nút, ở cả ba màn có thao tác. Kênh Solo đã Tắt tiếng vẫn không góp tín hiệu. Không thêm bước xác nhận, đổi trạng thái, quyền, cách xuất WAV hay câu nhắc khi xuất đoạn.
+- Tham khảo [Ardour: Muting and Soloing](https://manual.ardour.org/mixing/muting-and-soloing/) và [Ardour 8.12](https://github.com/Ardour/ardour/blob/8.12/gtk2_ardour/ardour_ui.cc) (GPL-2.0-or-later) về việc làm rõ Solo trên bản phối khác với chỉ nghe kiểm tra. Không sao chép mã hoặc thay cơ chế nghe của Stillmix.
+- Đối chiếu NSH 0.10 Web/Linux ở 1024 × 660 và 1440 × 900 với Guitar/Piano tổng hợp. Kiểm chờ xác nhận, Solo, Tắt tiếng cùng Solo và Hoàn tác; đối chiếu WAV từng byte và giữ bản xuất cũ. Chưa kiểm macOS native, VoiceOver hay thiết bị phát.

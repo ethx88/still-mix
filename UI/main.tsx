@@ -540,6 +540,8 @@ function App() {
   const snap=signal(false); // Local option, never a project edit.
   const editing=()=>page()==="mix" || page()==="arrange";
   const workspace=()=>editing() && m.tracks().length>0;
+  // Solo affects a new full export, not just monitoring or a prior receipt.
+  const exportKeepsSolo=()=>!m.offline() && m.tracks().some(track=>track.solo);
   const sourcePeaksRoutingNote=()=>{
     const t=m.current();
     if(!t || m.locked() || m.peaksBusy() || m.sourcePeaksOutside()) return "";
@@ -601,7 +603,15 @@ function App() {
               run={()=>{m.stop();void m.run("preview");}}/>
           </If>
           <If when={editing() || page()==="output"}>
-            <Action id="export" title="Xuất WAV" icon="output" primary disabled={!m.canExport()} run={()=>{void m.run("export");}}/>
+            <View style={{alignItems:"stretch",gap:1}}>
+              <Action id="export" title="Xuất WAV" icon="output" primary
+                hint={exportKeepsSolo()?"Xuất WAV · Giữ trạng thái Solo của bản phối":undefined}
+                disabled={!m.canExport()} run={()=>{void m.run("export");}}/>
+              <If when={exportKeepsSolo()}>
+                <Text testID="export-solo-cue" accessibilityElementsHidden
+                  style={{textAlign:"center",color:accent,fontSize:11,lineHeight:13}}>WAV giữ Solo</Text>
+              </If>
+            </View>
           </If>
         </View>
       </View>

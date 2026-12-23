@@ -32,6 +32,41 @@ async function fixture(data=state()) {
   return app;
 }
 
+test("full WAV discloses acknowledged Solo across all export surfaces, even when its channel is muted",async()=>{
+  const initial=state();
+  let current=initial;
+  const app=await open("./main.tsx",{...desktop,platform:"web",width:1024,height:660,network:{
+    "GET */api/state":()=>({body:current})
+  }});
+  await app.waitFor("id:ruler");
+  const check=async(solo:boolean)=>{
+    for(const view of ["arrange","mix","output"]) {
+      await app.press("id:nav-"+view);
+      expect(app.enabled("id:export")).toBe(true);
+      expect(app.accessibility("id:export")?.name).toBe(
+        solo?"Xuất WAV · Giữ trạng thái Solo của bản phối":"Xuất WAV");
+      expect(app.shows("id:export-solo-cue")).toBe(solo);
+      if(solo) {
+        expect(app.texts()).toContain("WAV giữ Solo");
+        expect(app.layout("id:export-solo-cue")?.clipped).toBe(false);
+      }
+    }
+  };
+  const acknowledge=async(solo:boolean,mute:boolean)=>{
+    current={...current,revision:current.revision+1,project:{...current.project,
+      tracks:current.project.tracks.map(t=>t.id==="guitar"?{...t,solo,mute}:t)}};
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh") &&
+      app.shows("id:export-solo-cue")===solo &&
+      app.texts().some(text=>text.endsWith("r"+current.revision)));
+  };
+  await check(false);
+  await acknowledge(true,false);await check(true);
+  await acknowledge(true,true);await check(true);
+  await acknowledge(false,true);await check(false);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
+
 test("layout: all controls fit at the default size; compact window can scroll",async()=>{
   const app=await fixture();
   for(const id of ["wave","gain-guitar","master","solo-drums","channel-name","low","row-bass","flat","nav-tasks","status"]) {
