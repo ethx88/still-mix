@@ -1,6 +1,6 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.97 ghi rõ bản WAV im lặng số sau khi đo thành công đúng bản xuất; không gọi tệp có tín hiệu rất nhỏ là im lặng. Các dạng sóng nguồn đã xác minh vẫn được giữ khi lượt đọc clip khác không có kết quả.
+- **Hiện tại:** Stillmix 0.1.98 nhắc **WAV giữ Solo** trước lần xuất toàn bài khi Solo đã được xác nhận. Tình trạng im lặng số sau khi đo và các dạng sóng nguồn đã xác minh vẫn giữ nguyên.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
@@ -122,3 +122,5 @@
 - [x] 0.1.91: phân biệt thân clip trùng tên bằng số kênh trên Dòng thời gian, không ghi dự án khi điều hướng hoặc đổi xử lý WAV.
 
 - [x] 0.1.92: phân biệt chỉ báo đỉnh mẫu từng kênh trùng tên trong Bàn mix; không đổi WAV hay phép đo.
+
+- [x] 0.1.98: nhắc phạm vi Solo khi xuất WAV toàn bài; kiểm giao diện nhỏ/rộng, trạng thái chờ lưu, Tắt tiếng và Hoàn tác, so WAV và tệp nguồn trước/sau.
