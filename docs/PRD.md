@@ -59,6 +59,8 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Trong bảng Cắt clip, Enter từ một trong hai ô áp dụng cùng cặp mốc như nút Lưu. Không áp dụng khi mốc chưa hợp lệ, không đổi, đang bận hoặc bản nháp không còn khớp.
 
+- Khi Trái / phải đã xác nhận ở một cực và Độ vang khác 0, bảng chỉnh nhắc vang stereo có thể sang bên còn lại dù tín hiệu khô chỉ một bên. Đặt Độ vang 0% nếu cần riêng kênh đó chỉ ở một bên; không đổi thiết lập tự động. Vang được gửi sau EQ, âm lượng và pan; chỉ dựng trong thời lượng bản phối.
+
 ## Tiêu chí nghiệm thu
 1. Tạo dự án demo và nghe được bản mix thực. Khi giảm gain, đổi pan hoặc mute/solo, waveform hoặc các phép đo trên bản xuất phản ánh đúng thay đổi. Track không solo/mute hoạt động theo luật thống nhất.
 2. File xuất đọc được bằng công cụ độc lập; kiểm sample rate, bit depth, stereo, thời lượng, peak, và trạng thái khi render lỗi. Render lặp lại giữ kết quả trong kiểm thử xác định. Không thay dữ liệu nguồn.

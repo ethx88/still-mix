@@ -470,3 +470,9 @@
 - Enter ở ô Từ hoặc Đến dùng cùng thao tác với nút Lưu. Cặp mốc vẫn được lưu cùng nhau; không gửi lệnh với nháp lỗi, chưa đổi, đã cũ hay khi đang chờ lưu. Không đổi định dạng mốc, DSP hoặc quyền MCP.
 - Tham khảo [Editing Clocks của Ardour](https://manual.ardour.org/introducing-ardour/basic-gui-operations/editing-clocks/) và [giấy phép tag 8.12](https://github.com/Ardour/ardour/blob/8.12/COPYING) (GPL-2.0-or-later) về Enter để xác nhận số nhập. Không sao chép mã, không dùng Tab để lưu hay Esc để hủy.
 - Ca đối chiếu NSH 0.10 Web/Linux dùng WAV stereo PCM24 có dấu. Khi giữ nguyên cặp mốc, file từ Enter và từ nút Lưu khớp từng byte; nguồn và bản xuất trước đó không đổi. Chưa kiểm macOS native, VoiceOver hoặc thiết bị phát.
+
+
+## 24/12/2026 · 0.1.100, nhắc vang stereo khi pan hết một bên
+- Khi kênh đã xác nhận pan hết trái hoặc phải và Độ vang khác 0, bảng chỉnh nêu khả năng phần vang xuất hiện bên còn lại và cách đưa Độ vang về 0% nếu cần tín hiệu của riêng kênh chỉ ở một bên. Tắt tiếng/Solo, thanh điều khiển, định tuyến, cách xử lý DSP, quyền và giới hạn thời lượng không đổi.
+- Tham khảo [Aux Sends của Ardour](https://manual.ardour.org/signal-routing/aux-sends/) và [giấy phép tag 8.12](https://github.com/Ardour/ardour/blob/8.12/COPYING) (GPL-2.0-or-later) về gửi tín hiệu tới hiệu ứng chung sau fader. Stillmix dùng đường vang stereo riêng đã có, không sao chép mã hoặc thêm bus, plugin hay tham số.
+- Đối chiếu NSH 0.10 Web/Linux với xung PCM có dấu qua ranh giới khối: đầu ra khô không có tín hiệu bên phải, vang có thể đến bên phải sau đoạn WAV khô; khi đổi duy nhất Độ vang, WAV tương ứng giữa hai bản app trùng từng byte. Tắt vang khôi phục WAV khô. Giữ tệp nguồn và các bản xuất trước đó. Chưa thử macOS native, VoiceOver hay thiết bị phát.

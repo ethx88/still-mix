@@ -404,6 +404,25 @@ function withStem(startFrame?:number) {
   return data;
 }
 
+test("Inspector explains stereo send only for a confirmed one-sided channel with reverb",async()=>{
+  for(const [pan,send,visible] of [[-1,1,true],[1,.3,true],[0,.3,false],[-1,0,false]] as const) {
+    const data=withStem(480);
+    Object.assign(data.project.tracks[1],{pan,send});
+    const app=await fixture(data);
+    await app.press("id:select-stem");
+    for(const [width,height] of [[1024,660],[1440,900]] as const) {
+      await app.setViewport(width,height);
+      expect(app.shows("id:send-stereo-note")).toBe(visible);
+      await app.press("id:nav-arrange");
+      expect(app.shows("id:send-stereo-note")).toBe(visible);
+      await app.press("id:nav-mix");
+    }
+    await app.press("id:select-guitar");
+    expect(app.shows("id:send-stereo-note")).toBe(false);
+    expect(app.requests().filter(q=>q.method==="POST").length).toBe(0);
+  }
+});
+
 test("WAV placement: native drag commits once, nudge is 480 frames, reset only changes start",async()=>{
   const app=await fixture(withStem());
   const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));

@@ -1,6 +1,6 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.99 cho phép nhấn Enter ở một trong hai ô **Cắt clip** để lưu cùng cặp mốc, theo đúng điều kiện của nút **Lưu**. Nhắc **WAV giữ Solo** và trạng thái im lặng số sau khi đo vẫn giữ nguyên.
+- **Hiện tại:** Stillmix 0.1.100 nhắc khả năng vang stereo sang bên còn lại khi kênh đã pan hết một phía và Độ vang khác 0. Giữ cách lưu mốc bằng Enter, nhắc WAV giữ Solo và trạng thái im lặng số đã đo.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
@@ -126,3 +126,5 @@
 - [x] 0.1.98: nhắc phạm vi Solo khi xuất WAV toàn bài; kiểm giao diện nhỏ/rộng, trạng thái chờ lưu, Tắt tiếng và Hoàn tác, so WAV và tệp nguồn trước/sau.
 
 - [x] 0.1.99: Enter ở cả hai ô Cắt clip áp dụng cặp mốc qua cùng điều kiện với Lưu; kiểm WAV từng byte và kiểm các ca không được ghi.
+
+- [x] 0.1.100: giải thích vang stereo khi pan hết một phía, so WAV có dấu và kiểm lời nhắc theo kênh/vùng chỉnh; không đổi DSP hoặc quyền.
