@@ -116,10 +116,24 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const missing=signal<string[]|null>(null);
   const inputs=()=>m.state()?.inputs||[];
   const imported=(name:string)=>m.tracks().find(t=>t.file==="Inputs/"+name);
-  const listedRemoveLabel=(name:string)=>{
-    const i=m.tracks().findIndex(t=>t.file==="Inputs/"+name);
-    return i<0?"Gỡ kênh":"Gỡ kênh "+(i+1)+" · "+name+removeChannelSuffix;
-  };
+  // One file row can own several channel IDs in an existing project.
+  type ListedLink={id:string;number:number;name:string};
+  const linksByFile=computed(()=>{
+    const map=new Map<string,ListedLink[]>();
+    m.tracks().forEach((t,i)=>{
+      if(t.instrument!=="wav" || !t.file?.startsWith("Inputs/")) return;
+      const file=t.file.slice(7), links=map.get(file)??[];
+      links.push({id:t.id,number:i+1,name:t.name});
+      map.set(file,links);
+    });
+    return map;
+  });
+  const listedLinks=(name:string)=>linksByFile().get(name)??[];
+  function unlinkListed(id:string,name:string) {
+    if(multi() || m.locked() || !inputs().includes(name) ||
+       !listedLinks(name).some(t=>t.id===id)) return;
+    void m.run("remove",{trackId:id});
+  }
   const available=computed(()=>inputs().filter(name=>!imported(name)));
   // Inputs is a capped snapshot, not proof of deletion. Match exact names
   // (including case and Unicode) and keep separate references by track ID.
@@ -286,24 +300,43 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
         <Text style={{color:soft}}>{multi()?"Không còn WAV phù hợp để thêm trong danh sách.":"Chưa thấy WAV phù hợp trong Inputs/."}</Text>
       </If>
       <Each of={visible()} key={name=>name}>{name=>
-        <View style={{...card,...row,padding:12,gap:12,borderColor:numberOf(name())?"#a55d41":card.borderColor}}>
-          <Capsule title="wav" color="#e790be"/>
-          <SourceName name={name()}/>
-          <If when={multi()} else={
-            <If when={!!imported(name())} else={
-              <Action title="Thêm kênh" id={"import-"+name()} primary disabled={m.locked() || !slots()}
-                hint={"Thêm kênh từ "+name()}
-                run={()=>{void addOne(name());}}/>}>
-              <Action title="Gỡ kênh" id={"remove-"+name()} disabled={m.locked()}
-                hint={listedRemoveLabel(name())}
-                run={()=>{void m.run("remove",{trackId:imported(name())?.id});}}/>
-            </If>}>
-            <Action id={"batch-toggle-"+name()} selected={!!numberOf(name())}
-              hint={(numberOf(name())?"Bỏ chọn ":"Chọn ")+name()}
-              title={numberOf(name())?numberOf(name())+" · Đã chọn":"Chọn"}
-              disabled={m.pending() || (!numberOf(name()) && full())} run={()=>toggle(name())}/>
-          </If>
-        </View>
+        <If when={!multi() && listedLinks(name()).length>1} else={
+          <View style={{...card,...row,padding:12,gap:12,borderColor:numberOf(name())?"#a55d41":card.borderColor}}>
+            <Capsule title="wav" color="#e790be"/>
+            <SourceName name={name()}/>
+            <If when={multi()} else={
+              <If when={!!imported(name())} else={
+                <Action title="Thêm kênh" id={"import-"+name()} primary disabled={m.locked() || !slots()}
+                  hint={"Thêm kênh từ "+name()}
+                  run={()=>{void addOne(name());}}/>}>
+                <Each of={listedLinks(name())} key={t=>t.id}>{t=>
+                  <Action title="Gỡ kênh" id={"remove-"+name()} disabled={m.locked()}
+                    hint={"Gỡ kênh "+t().number+" · "+name()+removeChannelSuffix}
+                    run={()=>unlinkListed(t().id,name())}/>
+                }</Each>
+              </If>}>
+              <Action id={"batch-toggle-"+name()} selected={!!numberOf(name())}
+                hint={(numberOf(name())?"Bỏ chọn ":"Chọn ")+name()}
+                title={numberOf(name())?numberOf(name())+" · Đã chọn":"Chọn"}
+                disabled={m.pending() || (!numberOf(name()) && full())} run={()=>toggle(name())}/>
+            </If>
+          </View>}>
+          <View testID={"shared-source-"+name()} style={{...card,padding:12,gap:8}}>
+            <View style={{...row,gap:12}}>
+              <Capsule title="wav" color="#e790be"/>
+              <SourceName name={name()}/>
+              <Text style={{...mono,color:soft}}>{listedLinks(name()).length+" kênh"}</Text>
+            </View>
+            <Each of={listedLinks(name())} key={t=>t.id}>{t=>
+              <View style={{...row,gap:12,borderTopWidth:1,borderColor:edge,paddingTop:7}}>
+                <Text style={{flex:1,fontSize:14,color:ink}}>{"Kênh "+t().number+" · "+t().name}</Text>
+                <Action id={"listed-remove-"+t().id} title="Gỡ kênh" disabled={m.locked()}
+                  hint={"Gỡ kênh "+t().number+" · "+t().name+" · "+name()+removeChannelSuffix}
+                  run={()=>unlinkListed(t().id,name())}/>
+              </View>
+            }</Each>
+          </View>
+        </If>
       }</Each>
     </Scroll>
   </View>;

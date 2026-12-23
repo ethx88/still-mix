@@ -1179,6 +1179,70 @@ test("listed WAV controls describe their distinct file and current channel while
   ]);
 });
 
+test("listed shared WAV: remove a specific channel, then retain the singleton controls",async()=>{
+  const stem={...withStem().project.tracks[1],name:"Jazz",file:"Inputs/Shared.wav"};
+  const a={...stem,id:"take-a",pan:-1},b={...stem,id:"take-b",pan:1};
+  const base=state();
+  let data={...base,inputs:["Shared.wav","Spare.wav"],project:{...base.project,tracks:[a,b]}};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/remove":q=>{
+      const {revision,trackId}=JSON.parse(q.body!);
+      expect(revision).toBe(data.revision);
+      data={...data,revision:data.revision+1,project:{...data.project,tracks:data.project.tracks.filter(t=>t.id!==trackId)}};
+      return {body:data,delay:300};
+    }
+  }});
+  const first="id:listed-remove-take-a",second="id:listed-remove-take-b",single="id:remove-Shared.wav";
+  await app.press("id:nav-sources");await app.waitFor(second);
+  expect(app.shows("id:shared-source-Shared.wav")).toBe(true);
+  expect(app.shows(single)).toBe(false);
+  expect(app.accessibility(first)?.label).toContain("Gỡ kênh 1 · Jazz · Shared.wav");
+  expect(app.accessibility(second)?.label).toContain("Gỡ kênh 2 · Jazz · Shared.wav");
+  expect(app.layout(second)?.clipped).toBe(false);
+  await app.setViewport(1440,900);
+  expect(app.layout(first)?.clipped).toBe(false);
+  expect(app.layout(second)?.clipped).toBe(false);
+  await app.press("id:batch-start");
+  expect(app.shows(first)).toBe(false);expect(app.shows(second)).toBe(false);
+  expect(app.shows("id:batch-toggle-Shared.wav")).toBe(false);expect(app.shows("id:batch-toggle-Spare.wav")).toBe(true);
+  await app.press("id:batch-cancel");await app.press(second);
+  expect(app.enabled(first)).toBe(false);expect(app.enabled(second)).toBe(false);
+  await app.waitFor(single);
+  expect(app.shows("id:shared-source-Shared.wav")).toBe(false);expect(app.shows("id:import-Shared.wav")).toBe(false);
+  expect(app.accessibility(single)?.label).toContain("Gỡ kênh 1 · Shared.wav");
+  await app.press(single);await app.waitFor("id:import-Shared.wav");
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!)))
+    .toEqual([{revision:7,trackId:"take-b"},{revision:8,trackId:"take-a"}]);
+});
+
+test("listed shared WAV: update the ordinal after conflict, never retry by file or index",async()=>{
+  const stem={...withStem().project.tracks[1],name:"Jazz",file:"Inputs/Shared.wav"};
+  const a={...stem,id:"take-a",pan:-1},b={...stem,id:"take-b",pan:1};
+  const base=state();let data={...base,inputs:["Shared.wav"],project:{...base.project,tracks:[a,b]}};
+  let count=0;
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/remove":()=>{
+      if(++count===1) {
+        data={...data,revision:8,project:{...data.project,tracks:[b,a]}};
+        return {status:409};
+      }
+      data={...data,revision:9,project:{...data.project,tracks:[a]}};
+      return {body:data};
+    }
+  }});
+  const second="id:listed-remove-take-b";
+  await app.press("id:nav-sources");await app.waitFor(second);
+  await app.press(second);
+  await app.waitFor("Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.");
+  expect(app.accessibility(second)?.label).toContain("Gỡ kênh 1 · Jazz · Shared.wav");
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
+  await app.press(second);await app.waitFor("id:remove-Shared.wav");
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!)))
+    .toEqual([{revision:7,trackId:"take-b"},{revision:8,trackId:"take-b"}]);
+});
+
 test("unlisted WAV: scan restores the exact name without writes, duplicated rows or stale batch actions",async()=>{
   const data=withStem();
   const original="Stem.wav", alternative="stem.wav";
