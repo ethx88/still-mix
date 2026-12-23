@@ -1436,6 +1436,79 @@ test("trim: rejected edits stay local to their track and cancel does not write",
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
 });
 
+test("tempo: direct BPM entry saves once, restores in one Undo, retains stepper and bars",async()=>{
+  const app=await fixture();
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  await app.setViewport(1024,660);
+  expect(app.accessibility("id:bpm-edit")?.name).toBe("Nhập BPM, hiện tại 96");
+  await app.press("id:bpm-edit");
+  expect(app.enabled("id:bars-edit")).toBe(false);
+  expect(app.enabled("id:bpm-down")).toBe(false);
+  expect(app.enabled("id:bpm-up")).toBe(false);
+  for(const id of ["bpm-edit","bpm-input","bpm-hint","bpm-apply","bpm-cancel","play","clock","inspector","bars-edit"])
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  for(const invalid of ["0","59","201","137.5","1e2","+96","1370"]) {
+    await app.clear("id:bpm-input");
+    await app.type("id:bpm-input",invalid);
+    expect(app.enabled("id:bpm-apply")).toBe(false);
+    await app.submit("id:bpm-input");
+    expect(edits()).toEqual([]);
+  }
+  await app.clear("id:bpm-input"); await app.type("id:bpm-input","137");
+  await app.keyboard.press("tab");
+  expect(edits()).toEqual([]);
+  await app.press("id:bpm-cancel");
+  expect(app.shows("id:bpm-input")).toBe(false);
+  await app.press("id:bpm-edit");
+  await app.type("id:bpm-input","96");
+  await app.submit("id:bpm-input");
+  expect(edits()).toEqual([]);
+  expect(app.shows("id:bpm-input")).toBe(false);
+  await app.press("id:bpm-edit");
+  await app.type("id:bpm-input","137");
+  await app.submit("id:bpm-input");
+  expect(edits()).toEqual([{revision:7,trackId:"master",changes:{bpm:137}}]);
+  expect(app.shows("137 BPM")).toBe(true);
+  expect(app.shows("id:bpm-input")).toBe(false);
+  expect(app.texts()).toContain("00:00 / 00:07");
+  await app.press("id:undo");
+  expect(app.shows("96 BPM")).toBe(true);
+  await app.press("id:redo");
+  expect(app.shows("137 BPM")).toBe(true);
+  await app.press("id:bpm-up");
+  expect(app.shows("138 BPM")).toBe(true);
+  await app.press("id:bpm-down");
+  expect(app.shows("137 BPM")).toBe(true);
+  await app.press("id:bpm-edit"); await app.type("id:bpm-input","200"); await app.press("id:bpm-apply");
+  expect(app.enabled("id:bpm-up")).toBe(false);
+  await app.press("id:bpm-edit"); await app.type("id:bpm-input","60"); await app.press("id:bpm-apply");
+  expect(app.enabled("id:bpm-down")).toBe(false);
+  await app.press("id:bars-edit"); await app.type("id:bars-input","2"); await app.press("id:bars-apply");
+  expect(edits().map(e=>e.changes)).toEqual([{bpm:137},{bpm:96},{bpm:137},{bpm:138},{bpm:137},{bpm:200},{bpm:60},{bars:2}]);
+});
+
+test("tempo: a concurrent revision rejects stale draft, cancel and choose new value explicitly",async()=>{
+  const data=state();
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":()=>{data.revision++;data.project.bpm=120;return {status:409};}
+  }});
+  await app.press("id:bpm-edit");
+  await app.type("id:bpm-input","137");
+  await app.submit("id:bpm-input");
+  await app.waitFor("120 BPM");
+  expect(app.value("id:bpm-input")).toBe("137");
+  expect(app.enabled("id:bpm-apply")).toBe(false);
+  expect(app.texts()).toContain("Dự án đã thay đổi. Nhấn Hủy rồi nhập lại.");
+  // NSH test.submit requires an editable Input. Use the keyboard for the
+  // stale readonly input and retain the no-extra-POST assertion.
+  await app.keyboard.press("enter");
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
+  await app.press("id:bpm-cancel");
+  expect(app.enabled("id:bpm-up")).toBe(true);
+  expect(app.enabled("id:bpm-edit")).toBe(true);
+});
+
 test("bars: explicit compact numeric entry rejects 65, writes 64 once and keeps both arrows working",async()=>{
   const data=state();
   data.project.bpm=60;
