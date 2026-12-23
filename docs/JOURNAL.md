@@ -464,3 +464,9 @@
 - Khi dự án đã xác nhận có Solo, ghi **WAV giữ Solo** cạnh **Xuất WAV** và đưa cùng thông tin vào tên trợ năng của nút, ở cả ba màn có thao tác. Kênh Solo đã Tắt tiếng vẫn không góp tín hiệu. Không thêm bước xác nhận, đổi trạng thái, quyền, cách xuất WAV hay câu nhắc khi xuất đoạn.
 - Tham khảo [Ardour: Muting and Soloing](https://manual.ardour.org/mixing/muting-and-soloing/) và [Ardour 8.12](https://github.com/Ardour/ardour/blob/8.12/gtk2_ardour/ardour_ui.cc) (GPL-2.0-or-later) về việc làm rõ Solo trên bản phối khác với chỉ nghe kiểm tra. Không sao chép mã hoặc thay cơ chế nghe của Stillmix.
 - Đối chiếu NSH 0.10 Web/Linux ở 1024 × 660 và 1440 × 900 với Guitar/Piano tổng hợp. Kiểm chờ xác nhận, Solo, Tắt tiếng cùng Solo và Hoàn tác; đối chiếu WAV từng byte và giữ bản xuất cũ. Chưa kiểm macOS native, VoiceOver hay thiết bị phát.
+
+
+## 24/12/2026 · 0.1.99, lưu mốc Cắt clip bằng Enter
+- Enter ở ô Từ hoặc Đến dùng cùng thao tác với nút Lưu. Cặp mốc vẫn được lưu cùng nhau; không gửi lệnh với nháp lỗi, chưa đổi, đã cũ hay khi đang chờ lưu. Không đổi định dạng mốc, DSP hoặc quyền MCP.
+- Tham khảo [Editing Clocks của Ardour](https://manual.ardour.org/introducing-ardour/basic-gui-operations/editing-clocks/) và [giấy phép tag 8.12](https://github.com/Ardour/ardour/blob/8.12/COPYING) (GPL-2.0-or-later) về Enter để xác nhận số nhập. Không sao chép mã, không dùng Tab để lưu hay Esc để hủy.
+- Ca đối chiếu NSH 0.10 Web/Linux dùng WAV stereo PCM24 có dấu. Khi giữ nguyên cặp mốc, file từ Enter và từ nút Lưu khớp từng byte; nguồn và bản xuất trước đó không đổi. Chưa kiểm macOS native, VoiceOver hoặc thiết bị phát.

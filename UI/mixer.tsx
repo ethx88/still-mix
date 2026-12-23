@@ -286,16 +286,18 @@ function ClipTrim(p:{m:Session;t:Track}) {
       <Text style={{color:soft,fontSize:13}}>Từ (giây)</Text>
       <Input testID="trim-in" accessibilityLabel="Từ giây thứ" value={inText()} placeholder="0"
         autoCapitalize="none" autoCorrect={false} readonly={m.locked()} selectTextOnFocus
+        submitBehavior="submit" onSubmit={()=>{void save(false);}}
         style={field} focusStyle={{borderColor:accent}} onChange={e=>type("inText",e.value)}/>
     </View>
     <View style={{...row,justifyContent:"space-between"}}>
       <Text style={{color:soft,fontSize:13}}>Đến (giây)</Text>
       <Input testID="trim-out" accessibilityLabel="Đến trước giây thứ" value={outText()} placeholder="Cuối tệp"
         autoCapitalize="none" autoCorrect={false} readonly={m.locked()} selectTextOnFocus
+        submitBehavior="submit" onSubmit={()=>{void save(false);}}
         style={field} focusStyle={{borderColor:accent}} onChange={e=>type("outText",e.value)}/>
     </View>
     <Text testID="trim-hint" accessibilityLiveRegion="polite" style={{fontSize:12,lineHeight:16,color:issue()?accent:soft}}>
-      {issue()||"Từ đầu WAV, không lấy mốc đến. Đến trống hoặc 0: hết tệp."}
+      {issue()||"Từ đầu WAV, không lấy mốc đến. Đến trống/0: hết tệp. Enter để lưu."}
     </Text>
     <View style={{...row,justifyContent:"space-between"}}>
       <Action id="trim-save" title="Lưu" primary disabled={m.locked() || !!issue() || !dirty()} run={()=>{void save(false);}}/>
