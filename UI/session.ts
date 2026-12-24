@@ -775,7 +775,7 @@ export function session() {
       if(stillCurrent()) peaksError.set({id:track.id,revision:initial.revision,message:"Chưa đọc được dạng sóng. Thử lại khi phiên rảnh."});
     } finally { if(!disposed) peaksBusy.set(false); }
   }
-  const mix=(trackId:string,changes:Record<string,number|boolean>)=>run("mix",{},{trackId,changes});
+  const mix=(trackId:string,changes:Record<string,number|boolean|string>)=>run("mix",{},{trackId,changes});
   function replay(direction:"undo"|"redo") {
     if(locked() || starting()) return;
     const command=history.replay(direction);

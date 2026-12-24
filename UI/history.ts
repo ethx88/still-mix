@@ -3,7 +3,7 @@
 import { signal } from "nsh";
 import type { Project } from "./session";
 
-type Patch=Record<string,number|boolean>;
+type Patch=Record<string,number|boolean|string>;
 type Entry={trackId:string; before:Patch; after:Patch};
 type Snapshot={revision:number;project:Project};
 type Direction="undo"|"redo";
@@ -24,6 +24,7 @@ function read(project:Project,trackId:string,keys:string[]):Patch|null {
       if(value!==undefined && typeof value!=="boolean") return null;
       values[key]=value===true;
     } else if(value===undefined && optional.has(key)) values[key]=0;
+    else if(key==="name" && trackId!=="master" && typeof value==="string") values[key]=value;
     else if(typeof value==="number" || typeof value==="boolean") values[key]=value;
     else return null;
   }

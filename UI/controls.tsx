@@ -77,6 +77,9 @@ export function Mark(p:{name:string; color:string; size?:number}) {
         c.beginPath(); c.moveTo(6,3); c.lineTo(21,12); c.lineTo(6,21); c.closePath(); c.fill(); break;
       case "pause": c.fillRect(5,4,5,16); c.fillRect(14,4,5,16); break;
       case "stop": c.fillRect(5,5,14,14); break;
+      case "edit":
+        path(4,16,15,5,19,9,8,20,3,21,4,16);
+        path(13,7,17,11); break;
       case "refresh":
         c.beginPath(); c.arc(12,12,8,0,1.76*Math.PI); c.stroke(); path(14,7,19,7,19,2); break;
       case "loop":

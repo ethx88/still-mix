@@ -276,13 +276,15 @@ def run(nsh, browser, work, kind):
                     if kind=="fade":
                         tab.click("wav-fades")
                         tab.click("select-stem2")
-                        count=7
+                        # The channel heading's rename button is an
+                        # additional keyboard stop before the inspector fields.
+                        count=8
                         steps=(("Fade vào","fadeInFrames",(13824,13872)),
                                ("Fade ra","fadeOutFrames",(13248,13296)))
                     else:
                         # Two explicit one-sample nudge buttons are now
                         # additional stops after the coarse placement controls.
-                        count=14
+                        count=15
                         steps=(("Âm trầm","lowDb",(.5,1)),
                                ("Âm cao","highDb",(.5,1)),
                                ("Độ vang","send",(.01,.02)))
