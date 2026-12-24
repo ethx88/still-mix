@@ -529,3 +529,110 @@ test("draft: a new explicit selection after a failure survives refresh of that s
   expect(app.enabled(barButton)).toBe(true);
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
 });
+
+const samplePanel="id:sample-excerpt-open", sampleFrom="id:sample-excerpt-from",
+  sampleThrough="id:sample-excerpt-through", sampleButton="id:sample-excerpt-export";
+
+test("sample input: exact last sample, zero-based limits, only explicit range export and master intact",async()=>{
+  const last={previewId,startFrame:total-1,endFrame:total,path:"/Test/Exports/OneSample.wav"};
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":{body:state},
+    "POST */api/export-range":{body:{...state,job:job("done"),rangeExport:last},delay:220}
+  }});
+  await app.waitFor(zoom);
+  await app.press("id:nav-output");
+  await app.press(samplePanel);
+  expect(app.enabled(sampleButton)).toBe(false);
+  for(const [a,b] of [["","1"],["0",""],["-1","2"],["3","3"],["4","3"],["0","1.5"],
+    ["1e0","2"],[" 1","2"],["0","12288001"],["12288000","12288000"],["0","12288000"],
+    ["9007199254740992","12288000"]]) {
+    await app.clear(sampleFrom);if(a) await app.type(sampleFrom,a);
+    await app.clear(sampleThrough);if(b) await app.type(sampleThrough,b);
+    expect(app.enabled(sampleButton)).toBe(false);
+  }
+  await app.clear(sampleFrom);await app.type(sampleFrom,"0");
+  await app.clear(sampleThrough);await app.type(sampleThrough,"1");
+  expect(app.enabled(sampleButton)).toBe(true);
+  expect(app.accessibility(sampleButton)?.label).toContain("Mẫu [0, 1) · 1 mẫu/kênh");
+  await app.clear(sampleFrom);await app.type(sampleFrom,String(total-1));
+  await app.clear(sampleThrough);await app.type(sampleThrough,String(total));
+  expect(app.accessibility(sampleButton)?.label).toContain("Mẫu [12287999, 12288000) · 1 mẫu/kênh");
+  for(const [width,height] of [[1024,660],[1440,960]]) {
+    await app.setViewport(width,height);
+    for(const id of [panel,samplePanel,sampleFrom,sampleThrough,sampleButton,"id:sample-excerpt-info","id:measure-lufs"]) {
+      const r=app.layout(id)!;
+      expect(r.clipped).toBe(false);
+      expect(r.x>=0 && r.y>=0 && r.x+r.width<=width && r.y+r.height<=height).toBe(true);
+    }
+    expect(app.layout(sampleThrough)!.x+app.layout(sampleThrough)!.width<=app.layout(sampleButton)!.x).toBe(true);
+  }
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  await app.press(sampleButton);
+  expect(app.enabled(sampleButton)).toBe(false);
+  await app.waitFor(saved);
+  expect(app.texts()).toContain(last.path);
+  expect(app.texts()).toContain(master);
+  expect(app.shows("Độ lớn tích hợp: -16.0 LUFS")).toBe(true);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,previewId,startFrame:total-1,endFrame:total}]);
+  expect(app.audio()).toEqual([]);
+});
+
+test("sample draft: explicit range with odd tempo, tab/collapse/switch and lost receipt never revive stale text",async()=>{
+  let next:object=odd;
+  const app=await open("./main.tsx",{...small,network:{"GET */api/state":()=>({body:next})}});
+  await app.waitFor("id:zoom-in");
+  await app.press("id:nav-output");await app.press(samplePanel);
+  const fill=async()=>{
+    await app.type(sampleFrom,"8191");await app.type(sampleThrough,"8193");
+    expect(app.accessibility(sampleButton)?.label).toContain("Mẫu [8191, 8193) · 2 mẫu/kênh");
+  };
+  const blank=()=>{
+    expect(app.value(sampleFrom)).toBe("");expect(app.value(sampleThrough)).toBe("");
+    expect(app.enabled(sampleButton)).toBe(false);
+  };
+  const sync=async(value:object)=>{
+    next=value;
+    await app.press("id:refresh");
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+  };
+  await fill();
+  await sync({...odd,job:{kind:"export",state:"running",message:""}});
+  expect(app.shows("id:sample-excerpt-unavailable")).toBe(true);
+  await sync({...odd,job:{kind:"export",state:"done",message:""}});
+  expect(app.value(sampleFrom)).toBe("8191");expect(app.value(sampleThrough)).toBe("8193");
+  expect(app.enabled(sampleButton)).toBe(true);
+  await app.press(panel);
+  expect(app.value(from)).toBe("");expect(app.value(through)).toBe("");
+  await app.type(from,"2");await app.type(through,"2");
+  await app.press(samplePanel);blank();
+  await fill();
+  await sync({...odd,rangePreviewId:"4".repeat(32),previewUrl:url.replace("aaaaaaaaaaaa","bbbbbbbbbbbb")});blank();
+  await sync(odd);blank();
+  await fill();await sync({...odd,previewUrl:null,rangePreviewId:null,report:null});
+  expect(app.shows(sampleButton)).toBe(false);
+  await sync(odd);blank();
+  await fill();await app.press(samplePanel);await app.press(samplePanel);blank();
+  await fill();await app.press("id:nav-mix");await app.press("id:nav-output");await app.press(samplePanel);blank();
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);expect(app.audio()).toEqual([]);
+});
+
+test("sample range conflict: one attempted POST and refresh, no replay against replacement preview",async()=>{
+  let conflict=false;
+  const renewed={...odd,rangePreviewId:"4".repeat(32),previewUrl:url.replace("aaaaaaaaaaaa","bbbbbbbbbbbb")};
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":()=>({body:conflict?renewed:odd}),
+    "POST */api/export-range":()=>{conflict=true;return {status:409,body:{error:staleDetail}};}
+  }});
+  await app.waitFor("id:zoom-in");
+  await app.press("id:nav-output");await app.press(samplePanel);
+  await app.type(sampleFrom,"57888");await app.type(sampleThrough,"57891");await app.press(sampleButton);
+  await app.waitFor(generic);
+  expect(app.value(sampleFrom)).toBe("");expect(app.value(sampleThrough)).toBe("");
+  expect(app.enabled(sampleButton)).toBe(false);
+  expect(app.shows(saved)).toBe(false);
+  expect(app.requests().map(q=>q.method)).toEqual(["GET","POST","GET"]);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,previewId,startFrame:57888,endFrame:57891}]);
+  expect(app.audio()).toEqual([]);
+});

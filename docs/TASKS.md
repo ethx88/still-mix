@@ -1,8 +1,8 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.104 cho đổi tên hiển thị kênh WAV/Synth từ bảng chỉnh, giữ ID, WAV nguồn, master cũ và quyền MCP.
+- **Hiện tại:** Stillmix 0.1.105 thêm xuất đoạn bản phối theo cặp mẫu 48 kHz tuyệt đối, giữ xuất theo ô nhịp/vùng phóng, tệp nguồn, master cũ và quyền MCP.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
-- **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
+- **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; kiểm mở lại và phản hồi muộn của đoạn đã xuất. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
 ## Đã hoàn thành trong 0.1.0
@@ -139,3 +139,6 @@
 
 - [x] 0.1.104: đổi tên đúng ID, Unicode/nháp lỗi, Hoàn tác, xác thực local, MCP không có quyền; kiểm WAV và master cũ.
 - [ ] Trên Mac, kiểm nhập tên tiếng Việt, IME, tiêu điểm và VoiceOver native.
+
+- [x] 0.1.105: nhập khoảng mẫu chính xác để xuất đoạn, kiểm một mẫu ở đầu/cuối, qua biên ô/khối, nháp lỗi, bận, preview mới cùng revision, WAV có dấu và master/số đo cũ.
+- [ ] Trên Mac, kiểm nhập mốc mẫu, tiêu điểm và VoiceOver ở màn Bản xuất.
