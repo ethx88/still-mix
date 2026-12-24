@@ -1,6 +1,6 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.105 thêm xuất đoạn bản phối theo cặp mẫu 48 kHz tuyệt đối, giữ xuất theo ô nhịp/vùng phóng, tệp nguồn, master cũ và quyền MCP.
+- **Hiện tại:** Stillmix 0.1.106 giảm công xử lý khối đệm sau EOF của WAV EQ phẳng có gửi vang, giữ đuôi vang, PCM và báo cáo, tệp nguồn, master cũ và quyền MCP.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; kiểm mở lại và phản hồi muộn của đoạn đã xuất. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
@@ -142,3 +142,6 @@
 
 - [x] 0.1.105: nhập khoảng mẫu chính xác để xuất đoạn, kiểm một mẫu ở đầu/cuối, qua biên ô/khối, nháp lỗi, bận, preview mới cùng revision, WAV có dấu và master/số đo cũ.
 - [ ] Trên Mac, kiểm nhập mốc mẫu, tiêu điểm và VoiceOver ở màn Bản xuất.
+
+- [x] 0.1.106: bỏ phép cộng của kênh WAV EQ phẳng sau hết mẫu dù có send, giữ Room chạy toàn bản phối, kiểm các điểm vang có dấu, EQ khác 0, cắt/mờ/đổi tần số và hủy; đo A/B trên Linux và so WAV/báo cáo.
+- [ ] Trên Mac, đo cùng bộ fixture nhiều stem ngắn có vang, tách thời gian dựng khỏi độ trễ phát thiết bị.
