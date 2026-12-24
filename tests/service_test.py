@@ -423,6 +423,94 @@ class Workspace(unittest.TestCase):
             self.assertEqual(wav.getnframes(), data["report"]["frames"])
         self.assertFalse((self.path.parent / "bad.wav").exists())
 
+    def test_ui_only_track_name_validation_auth_and_receipts(self):
+        source = self.store.inputs / "Takes.wav"
+        write_stem(source)
+        imported = self.store.edit("import", {"revision": 0, "name": source.name})
+        stem = imported.project["tracks"][-1]
+        track = stem["id"]
+        self.store.edit("mix", mix(1, "master", bars=1, bpm=200))
+        self.store.edit("mix", mix(2, track, solo=True))
+        session, request, auth = self.live_http()
+
+        def edit(body, expected=200, **headers):
+            code, raw, _ = request("/api/mix", method="POST", body=body, **headers)
+            self.assertEqual(code, expected, raw)
+            return json.loads(raw)
+
+        for kind in ("preview", "export"):
+            self.assertEqual(request("/api/" + kind, method="POST", body={"revision": 3}, **auth)[0], 200)
+            session.worker.join(timeout=20)
+            self.assertEqual(session.api()["job"]["state"], "done")
+        old = session.api()
+        old_master = Path(old["exportPath"])
+        old_master_bytes = old_master.read_bytes()
+        old_source = source.read_bytes()
+        before = self.store.path.read_bytes()
+        old_media = session.media
+        label = "Đàn đệm 🎸"
+        body = mix(3, track, name=label)
+        edit(body, 401)
+        edit(body, 401, **{"X-Stillmix": "wrong"})
+        edit(body, 403, Origin="https://outside.invalid", **auth)
+        edit(body, 403, Host="outside.invalid", **auth)
+        for invalid in ("", "   ", "X" * 97, "line\n", "name\u200b", "name\u00a0",
+                        None, 123, True, ["name"]):
+            edit(mix(3, track, name=invalid), 400, **auth)
+        for invalid in (mix(3, track, name=label, gainDb=0),
+                        mix(3, track, name=label, file="Inputs/no.wav"),
+                        mix(3, "master", name=label),
+                        mix(3, "unknown", name=label),
+                        {**body, "allow_track_name": True}):
+            edit(invalid, 400, **auth)
+        edit(mix(2, track, name=label), 409, **auth)
+        with self.assertRaises(ValueError):
+            self.store.edit("mix", body)
+        unchanged = edit(mix(3, track, name=stem["name"]), **auth)
+        self.assertEqual(unchanged["revision"], 3)
+        self.assertEqual(unchanged["previewUrl"], old["previewUrl"])
+        self.assertEqual(unchanged["exportId"], old["exportId"])
+        self.assertEqual(self.store.path.read_bytes(), before)
+
+        # Duplicate labels are intentionally permitted by the project model;
+        # the UI edits the exact ID, not the display name.
+        renamed = edit(body, **auth)
+        self.assertEqual(renamed["revision"], 4)
+        now = self.store.read().project["tracks"][-1]
+        self.assertEqual(now["name"], label)
+        self.assertEqual({k: v for k, v in now.items() if k != "name"},
+                         {k: v for k, v in stem.items() if k not in ("name", "solo")} | {"solo": True})
+        self.assertIsNone(renamed["previewUrl"])
+        self.assertIsNone(renamed["exportId"])
+        self.assertIsNone(session.open_media(old_media))
+        self.assertEqual(old_master.read_bytes(), old_master_bytes)
+        self.assertEqual(source.read_bytes(), old_source)
+        duplicate = edit(mix(4, track, name="Guitar"), **auth)
+        self.assertEqual(duplicate["revision"], 5)
+        self.assertEqual([t["name"] for t in duplicate["project"]["tracks"]].count("Guitar"), 2)
+        self.assertEqual(edit(mix(5, track, name="🎸"*96), **auth)["revision"], 6)
+        edit(mix(6, track, name="🎸"*97), 400, **auth)
+        self.assertEqual(self.store.read().revision, 6)
+
+    def test_mcp_never_grants_track_rename_even_with_all_flags(self):
+        before = self.store.path.read_bytes()
+        body = mix(0, "guitar", name="Agent Rename")
+        call = self.call("set_mix", body)
+        for flags in ((), ("--allow-render",)):
+            replies = self.mcp([*self.handshake(), call], *flags)
+            self.assertEqual(replies[-1]["error"]["code"], -32602)
+        for flags in (("--allow-edits",), ("--allow-edits", "--allow-render")):
+            replies = self.mcp([*self.handshake(), call,
+                                self.call("set_mix", {**body, "allow_track_name": True}, 4),
+                                self.call("set_mix", mix(0, "guitar", name="Agent Rename", gainDb=-20), 5),
+                                self.call("inspect_project", {}, 6)], *flags)
+            tools = {tool["name"]: tool for tool in replies[1]["result"]["tools"]}
+            self.assertNotIn("name", tools["set_mix"]["inputSchema"]["properties"]["changes"]["properties"])
+            self.assertTrue(all(reply["result"]["isError"] for reply in replies[2:5]))
+            self.assertEqual(replies[5]["result"]["structuredContent"]["revision"], 0)
+        self.assertEqual(self.store.path.read_bytes(), before)
+        self.assertEqual(self.store.read().project["tracks"][0]["name"], "Guitar")
+
     def test_mcp_position_scope_schema_and_preview_revocation(self):
         track_id = self.import_stem()
         session = Session(self.store, secrets.token_hex(32), 12345)

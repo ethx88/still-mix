@@ -423,6 +423,88 @@ test("Inspector explains stereo send only for a confirmed one-sided channel with
   }
 });
 
+test("rename channel: one explicit Unicode name change and one Undo/Redo by ID, with duplicate names",async()=>{
+  const data=withStem(8191), tracks=data.project.tracks as Track[];
+  const first=tracks.find(t=>t.id==="stem")!;
+  first.name="Jazz";
+  tracks.push({...first,id:"second",file:"Inputs/Second.wav"});
+  const app=await fixture(data);
+  await app.setViewport(1024,660);
+  await app.press("id:select-second");
+  expect(app.accessibility("id:rename-channel")?.name).toBe("Đổi tên Kênh 6 · Jazz");
+  await app.press("id:rename-channel");
+  for(const id of ["channel-name","rename-input","rename-hint","rename-save","rename-cancel"])
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  expect(app.value("id:rename-input")).toBe("Jazz");
+  await app.clear("id:rename-input");await app.type("id:rename-input","Đàn đệm 🎸");
+  expect(app.enabled("id:rename-save")).toBe(true);
+  await app.submit("id:rename-input");
+  expect(app.shows("id:rename-input")).toBe(false);
+  expect(app.accessibility("id:channel-name")?.name).toBe("Kênh 6 · Đàn đệm 🎸");
+  expect(app.accessibility("id:select-stem")?.name).toContain("Jazz");
+  await app.press("id:nav-arrange");
+  expect(app.accessibility("id:region-second")?.name).toContain("Đàn đệm 🎸");
+  await app.press("id:undo");
+  expect(app.accessibility("id:channel-name")?.name).toBe("Kênh 6 · Jazz");
+  await app.press("id:redo");
+  expect(app.accessibility("id:channel-name")?.name).toBe("Kênh 6 · Đàn đệm 🎸");
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,trackId:"second",changes:{name:"Đàn đệm 🎸"}},
+    {revision:8,trackId:"second",changes:{name:"Jazz"}},
+    {revision:9,trackId:"second",changes:{name:"Đàn đệm 🎸"}}
+  ]);
+  expect(tracks[1].name).toBe("Jazz");
+  const second=tracks.find(t=>t.id==="second")!;
+  expect(second.file).toBe("Inputs/Second.wav");expect(second.startFrame).toBe(8191);
+});
+
+test("rename channel: invalid, no-op, cancel, Tab or leaving the view/target never writes",async()=>{
+  const app=await fixture();
+  const posts=()=>app.requests().filter(q=>q.method==="POST");
+  await app.press("id:rename-channel");
+  expect(app.value("id:rename-input")).toBe("GUITAR");
+  await app.submit("id:rename-input");
+  expect(app.shows("id:rename-input")).toBe(false);
+  await app.press("id:rename-channel");
+  for(const invalid of [""," ","x".repeat(97),"Tên\u200b","Tên\u00a0"]) {
+    await app.clear("id:rename-input");if(invalid)await app.type("id:rename-input",invalid);
+    expect(app.enabled("id:rename-save")).toBe(false);
+    await app.submit("id:rename-input");expect(posts()).toEqual([]);
+  }
+  await app.clear("id:rename-input");await app.type("id:rename-input","Guitar phụ");
+  await app.keyboard.press("tab");
+  expect(posts()).toEqual([]);
+  await app.press("id:rename-cancel");
+  await app.press("id:rename-channel");await app.clear("id:rename-input");await app.type("id:rename-input","Abandoned");
+  await app.press("id:select-piano");await app.press("id:select-guitar");
+  expect(app.shows("id:rename-input")).toBe(false);
+  await app.press("id:rename-channel");expect(app.value("id:rename-input")).toBe("GUITAR");
+  await app.clear("id:rename-input");await app.type("id:rename-input","Abandoned again");
+  await app.press("id:nav-arrange");await app.press("id:nav-mix");
+  expect(app.shows("id:rename-input")).toBe(false);
+  expect(posts()).toEqual([]);
+});
+
+test("rename channel: stale revision leaves draft read-only, no automatic reapply",async()=>{
+  const data=state();
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":()=>{data.revision++;data.project.tracks[0].name="External";return {status:409};}
+  }});
+  await app.press("id:rename-channel");await app.clear("id:rename-input");await app.type("id:rename-input","My draft");
+  await app.press("id:rename-save");
+  await app.waitUntil(()=>app.accessibility("id:channel-name")?.name==="Kênh 1 · External" && app.shows("Dự án đã thay đổi. Nhấn Hủy rồi mở lại."));
+  expect(app.value("id:rename-input")).toBe("My draft");
+  expect(app.enabled("id:rename-save")).toBe(false);
+  await app.keyboard.press("enter");
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,trackId:"guitar",changes:{name:"My draft"}}
+  ]);
+  expect(app.enabled("id:undo")).toBe(false);
+  await app.press("id:rename-cancel");await app.press("id:rename-channel");
+  expect(app.value("id:rename-input")).toBe("External");
+});
+
 test("WAV placement: native drag commits once, nudge is 480 frames, reset only changes start",async()=>{
   const app=await fixture(withStem());
   const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));

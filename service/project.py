@@ -66,10 +66,18 @@ def check_revision(value):
         raise ValueError("revision must be a non-negative integer")
 
 
-def check_changes(track_id, changes):
+def check_changes(track_id, changes, *, allow_track_name=False):
     rules = MASTER if track_id == "master" else TRACK
     if not isinstance(track_id, str) or not isinstance(changes, dict) or not changes:
         raise ValueError("Provide trackId and at least one mixer change")
+    # Display names are editable only through the authenticated app session.
+    # The MCP schema and default Store.edit permission remain unchanged.
+    # Do not combine a metadata rename with other mixer fields.
+    if allow_track_name and track_id != "master" and set(changes) == {"name"}:
+        value = changes["name"]
+        if not isinstance(value, str) or not 1 <= len(value) <= 96 or not value.strip() or not value.isprintable():
+            raise ValueError("Tên kênh phải có 1–96 ký tự in được.")
+        return
     for key, value in changes.items():
         if key not in rules:
             raise ValueError("Unknown mixer parameter")
@@ -396,7 +404,7 @@ class Store:
         if not start < end <= length:
             raise ValueError(f"Điểm cắt phải thỏa 0 ≤ đầu < cuối ≤ {length} khung ở 48 kHz.")
 
-    def edit(self, op, body, *, cancel=None):
+    def edit(self, op, body, *, cancel=None, allow_track_name=False):
         # Interrupt only acquisition. An already-running edit finishes atomically.
         with self.locked(cancel=cancel):
             snap = self._read()
@@ -406,7 +414,7 @@ class Store:
                 fields(body, "revision", "trackId", "changes")
                 self._expect(snap, body["revision"])
                 track_id, changes = body["trackId"], body["changes"]
-                check_changes(track_id, changes)
+                check_changes(track_id, changes, allow_track_name=allow_track_name)
                 target = project if track_id == "master" else next(
                     (t for t in project["tracks"] if t["id"] == track_id), None)
                 if target is None:

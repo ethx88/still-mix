@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, cleanup, computed, signal, type ViewRef } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, computed, effect, signal, type ViewRef } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Action, Capsule, Fader, Mark, TrackToggle, accent, card, channelLabel, db, edge, faint, focus, green,
   ink, label, mono, number, panText, percent, revealOnEntry, row, soft, time, tint } from "./controls";
@@ -442,8 +442,10 @@ function Strip(p:{index:number;reveal:ReturnType<typeof revealOnEntry>;m:Session
 
 // Keep the edit target visible even when both the track list and its controls
 // are scrolled. Derive the displayed number from the current ID, not a name.
-export function InspectorHeading(p:{m:Session}) {
+export function InspectorHeading(p:{m:Session;scope:string}) {
   const m=p.m;
+  type Rename={id:string;scope:string;revision:number;base:string;text:string};
+  const draft=signal<Rename|null>(null);
   const title=computed(()=>{
     const t=m.current();
     if(!t) return "";
@@ -451,10 +453,59 @@ export function InspectorHeading(p:{m:Session}) {
     return channelLabel(index,t.name);
   });
   const instrument=()=>m.current()?.instrument??"wav";
-  return <View style={{...row,height:36,gap:8,paddingHorizontal:15,borderBottomWidth:1,borderColor:edge}}>
-    <Mark name={instrument()} color={tint(instrument())} size={18}/>
-    <Text testID="channel-name" role="header" accessibilityLabel={title()}
-      style={{flex:1,fontWeight:650,fontSize:16,color:ink,numberOfLines:1}}>{title()}</Text>
+  function own(d:Rename) {return m.current()?.id===d.id && p.scope===d.scope;}
+  const stale=()=>{const d=draft();return !!d && (!own(d) || m.state()?.revision!==d.revision || m.current()?.name!==d.base);};
+  const validName=(text:string)=>{
+    const chars=Array.from(text);
+    return chars.length>=1 && chars.length<=96 && !!text.trim() &&
+      chars.every(ch=>ch===" " || !/[\p{C}\p{Z}]/u.test(ch));
+  };
+  const valid=()=>!stale() && validName(draft()?.text??"");
+  const dirty=()=>draft()?.text!==draft()?.base;
+  effect(()=>{
+    const d=draft();
+    // Leaving a channel or editor view discards its local unsaved text,
+    // even if the user later comes back to the same channel.
+    if(d && !own(d)) draft.set(null);
+  });
+  function open() {
+    const t=m.current(), s=m.state();
+    if(t && s && !m.locked() && !draft())
+      draft.set({id:t.id,scope:p.scope,revision:s.revision,base:t.name,text:t.name});
+  }
+  async function save() {
+    const d=draft();
+    if(!d || !own(d) || m.locked() || !valid()) return;
+    if(d.text===d.base || await m.mix(d.id,{name:d.text})) {
+      if(draft()===d) draft.set(null);
+    }
+  }
+  return <View style={{borderBottomWidth:1,borderColor:edge}}>
+    <View style={{...row,height:36,gap:8,paddingHorizontal:15}}>
+      <Mark name={instrument()} color={tint(instrument())} size={18}/>
+      <Text testID="channel-name" role="header" accessibilityLabel={title()}
+        style={{flex:1,fontWeight:650,fontSize:16,color:ink,numberOfLines:1}}>{title()}</Text>
+      <Action id="rename-channel" title="Đổi tên" hint={"Đổi tên "+title()} icon="edit" hiddenLabel
+        disabled={m.locked() || !!draft()} run={open}/>
+    </View>
+    <If when={!!draft()}>
+      <View style={{paddingHorizontal:15,paddingBottom:8,gap:6}}>
+        <Input testID="rename-input" accessibilityLabel="Tên hiển thị của kênh" autoFocus autoCorrect={false}
+          autoCapitalize="none" submitBehavior="submit" onSubmit={()=>{void save();}}
+          value={draft()?.text??""} readonly={m.locked() || stale()}
+          onChange={({value})=>{const d=draft();if(d && own(d) && !m.locked() && !stale()) draft.set({...d,text:value});}}
+          style={{...mono,height:32,borderRadius:7,paddingHorizontal:8,backgroundColor:"#101013",
+            borderWidth:1,borderColor:edge,caretColor:accent}} focusStyle={{borderColor:accent}}/>
+        <Text testID="rename-hint" accessibilityLiveRegion="polite"
+          style={{fontSize:11,lineHeight:15,color:stale() || !valid()?accent:soft}}>
+          {stale()?"Dự án đã thay đổi. Nhấn Hủy rồi mở lại.":!valid()?"Tên từ 1 đến 96 ký tự in được.":"Chỉ đổi tên hiển thị. Dựng thử lại sau khi lưu."}
+        </Text>
+        <View style={{...row,gap:6,justifyContent:"flex-end"}}>
+          <Action id="rename-save" title="Lưu" hint="Lưu tên kênh" primary disabled={m.locked() || !valid() || !dirty()} run={()=>{void save();}}/>
+          <Action id="rename-cancel" title="Hủy" hint="Hủy đổi tên kênh" disabled={m.pending()} run={()=>draft.set(null)}/>
+        </View>
+      </View>
+    </If>
   </View>;
 }
 

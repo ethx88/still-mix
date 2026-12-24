@@ -311,7 +311,8 @@ class Session:
                 raise Conflict("Session closing")
             committed = None
             if op in ("mix", "import", "import-batch", "remove"):
-                committed = self.store.edit(op, body, cancel=self.closing.is_set)
+                committed = self.store.edit(op, body, cancel=self.closing.is_set,
+                                            allow_track_name=op == "mix")
             self.refresh(committed=committed)
             if op in ("preview", "export", "measure", "export-range"):
                 if op == "export-range":

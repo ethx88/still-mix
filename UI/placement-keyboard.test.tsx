@@ -33,7 +33,8 @@ test("placement on Web: consecutive keyboard steps preserve focus through their 
   }});
   await app.press("id:nav-mix");
   await app.press("id:select-stem2");
-  for(let i=0;i<7;i++) await app.keyboard.press("tab");
+  // The channel heading's rename button precedes the placement controls.
+  for(let i=0;i<8;i++) await app.keyboard.press("tab");
   await app.keyboard.press("left"); // At the lower bound: no write.
   expect(edits).toEqual([]);
   for(const value of ["0,01 s","0,02 s"]) {

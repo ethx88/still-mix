@@ -673,7 +673,7 @@ function App() {
         <If when={!!m.project() && (workspace()?panel():page()==="output" || m.empty())}>
           <View testID="side-panel" style={{width:246,borderLeftWidth:1,borderColor:edge,backgroundColor:"#1b1c21"}}>
             <If when={workspace() && !!m.current()}>
-              <InspectorHeading m={m}/>
+              <InspectorHeading m={m} scope={page()}/>
               <Scroll testID="inspector-scroll" style={{flex:1}} contentStyle={{paddingBottom:14}}>
                 <Inspector m={m} t={m.current()!} scope={page()}/>
                 <If when={page()==="arrange"}>

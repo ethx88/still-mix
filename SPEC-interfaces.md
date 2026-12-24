@@ -27,6 +27,7 @@ Tất cả endpoint `/api/` cần header `X-Stillmix` đúng token; POST cần `
 | `POST /api/mix` | `{"revision":2,"trackId":"<id-stem>","changes":{"startFrame":24000}}` |
 | `POST /api/mix` | `{"revision":3,"trackId":"<id-stem>","changes":{"fadeInFrames":480,"fadeOutFrames":960}}` (mờ đầu 10 ms, mờ cuối 20 ms) |
 | `POST /api/mix` | `{"revision":4,"trackId":"<id-stem>","changes":{"trimInFrame":9600,"trimOutFrame":14400}}` (giữ 0,2 đến trước 0,3 giây của nguồn) |
+| `POST /api/mix` | `{"revision":5,"trackId":"<id-kênh>","changes":{"name":"Đàn đệm"}}` (chỉ phiên ứng dụng có xác thực, đổi tên hiển thị, không đổi tên tệp) |
 | `POST /api/import` | `{"revision":2,"name":"Take 1.wav"}`, chọn từ `inputs` |
 | `POST /api/import-batch` | `{"revision":2,"names":["Piano.wav","Guitar.wav"]}`, theo thứ tự lựa chọn, chỉ tệp trực tiếp trong `inputs` |
 | `POST /api/remove` | `{"revision":3,"trackId":"<id-stem>"}`, không xóa file hay nhạc cụ mẫu |
@@ -34,6 +35,8 @@ Tất cả endpoint `/api/` cần header `X-Stillmix` đúng token; POST cần `
 | `POST /api/measure` | `{"revision":4,"exportId":"<mã của lần xuất hiện tại>"}` |
 
 Nếu một WAV đã chọn không qua kiểm tra định dạng trước khi ghi, nhánh nhập nhóm trả 400 với {"error":"…","code":"invalid-import-wav","filename":"Take 1.wav"}. Tên là basename trực tiếp trong Inputs; giao diện đối chiếu với nhóm đã gửi, chỉ hiện gợi ý trong màn nhập và không hiển thị nội dung lỗi thô. Chưa có kênh nào được thêm. Các phản hồi khác và nhập một tệp giữ nguyên.
+
+Đổi tên hiển thị chỉ chấp nhận đúng trường `changes.name` đứng riêng, 1–96 ký tự Unicode in được, không rỗng/toàn khoảng trắng, và `trackId` của kênh tồn tại (không phải master). Có thể trùng tên, giữ ID/tệp/đường tín hiệu. Không thay revision hoặc thu hồi receipt khi tên không đổi. Đổi thật tăng revision một lần, thu hồi xác nhận preview/master hiện hành như chỉnh mix, giữ WAV nguồn và master đã xuất. Mọi cơ chế xác thực và giới hạn HTTP hiện có giữ nguyên; không có trường yêu cầu nào cấp quyền. MCP `set_mix` không nhận `name` ở bất kỳ cấu hình quyền nào.
 
 `masterComp` bật hoặc tắt bộ nén động cho toàn bộ bản phối stereo. Cả `POST /api/mix` và `set_mix` của MCP (khi có `--allow-edits`) chỉ nhận `true` hoặc `false` với `trackId: "master"`, không nhận số 0/1 hay chuỗi. Thiếu trường này nghĩa là tắt; khi tắt không lưu trường. Đặt lại giá trị hiện tại với đúng `revision` không ghi dự án, tăng phiên bản hay làm mất bản nghe thử. Bật hoặc tắt thực sự làm hết hiệu lực bản nghe thử trước đó.
 
@@ -69,7 +72,7 @@ Kiểm thử bổ sung bằng FFmpeg tại chỗ: `STILLMIX_CHECK_TRUE_PEAK=1 py
 
 ## MCP
 
-[Hướng dẫn cài đặt, quyền và skill](agent/README.md). JSON-RPC stdio UTF-8, một dòng ≤64 KiB mỗi thông điệp. `initialize` → `notifications/initialized` → `tools/list`, `tools/call`; hỗ trợ `ping`. Mặc định chỉ `inspect_project`. MCP không mở socket và không đọc URL phiên. Chỉ UI có quyền thêm/gỡ stem. Hai giao diện gọi chung Store và cùng bộ trộn offline; MCP không điều khiển phát trên thiết bị.
+[Hướng dẫn cài đặt, quyền và skill](agent/README.md). JSON-RPC stdio UTF-8, một dòng ≤64 KiB mỗi thông điệp. `initialize` → `notifications/initialized` → `tools/list`, `tools/call`; hỗ trợ `ping`. Mặc định chỉ `inspect_project`. MCP không mở socket và không đọc URL phiên. Chỉ UI có quyền thêm/gỡ stem và đổi tên hiển thị kênh. Hai giao diện gọi chung Store và cùng bộ trộn offline; MCP không điều khiển phát trên thiết bị.
 
 Kiểm tra Linux: [test dịch vụ](tests/service_test.py) và [luồng desktop](tests/check-desktop-bridge.py). Chưa xác nhận phần cứng Mac, phát NSH thực, hệ thống file ngoài ổ cục bộ hay tương thích mọi client MCP.
 
