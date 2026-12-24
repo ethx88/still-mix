@@ -153,18 +153,29 @@ def blocks(stream, info, frames, chunk, *, first_output=0, isolate_start=False):
                     if right is not None:
                         out_r[:count] = evaluate(right, first, count, origin)
                 except (ValueError, TypeError, ArithmeticError, RuntimeError):
-                    # Both channels are recomputed below if either path fails.
+                    # Discard either partial result before the scalar fallback,
+                    # including an output whose entire input buffer is silent.
                     evaluate = None
+                    out_l = [0.] * n
+                    out_r = [0.] * n if right is not None else None
             if evaluate is None:
-                for i in range(count):
-                    # Absolute integer coordinates avoid restarting phase at block edges.
-                    center, phase = divmod((first + i) * step, phases)
-                    start = center - origin - _RADIUS
-                    stop = start + _WIDTH
-                    weights = rows[phase]
-                    out_l[i] = _dot(weights, left[start:stop])
-                    if right is not None:
-                        out_r[i] = _dot(weights, right[start:stop])
+                # Include the retained FIR overlap and the new lookahead, not
+                # merely samples within the output block. Exactly zero support
+                # cannot contribute to a dot product. Keep the reads, phase,
+                # overlap, output length and all downstream filter state.
+                live_l = any(left)
+                live_r = right is not None and any(right)
+                if live_l or live_r:
+                    for i in range(count):
+                        # Absolute integer coordinates avoid restarting phase at block edges.
+                        center, phase = divmod((first + i) * step, phases)
+                        start = center - origin - _RADIUS
+                        stop = start + _WIDTH
+                        weights = rows[phase]
+                        if live_l:
+                            out_l[i] = _dot(weights, left[start:stop])
+                        if live_r:
+                            out_r[i] = _dot(weights, right[start:stop])
             # 44.1 kHz may use the same center twice. Retain a whole row.
             left = left[-_WIDTH:]
             if right is not None:
