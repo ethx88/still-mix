@@ -453,6 +453,96 @@ test("WAV placement: native drag commits once, nudge is 480 frames, reset only c
   expect(edits().length).toBe(4);
 });
 
+test("WAV placement: explicit one-sample nudge is exact, scoped and undoable at both song bounds",async()=>{
+  const data=withStem(0);
+  data.project.bpm=137; data.project.bars=1;
+  const tracks=data.project.tracks as Track[];
+  const first=tracks.find(t=>t.id==="stem")!;
+  first.name="Jazz";
+  const last=84_087;
+  tracks.push({...first,id:"late",file:"Inputs/Late.wav",name:"Jazz",startFrame:last-1});
+  const app=await fixture(data);
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  await app.setViewport(1024,660);
+  await app.press("id:select-stem");
+  expect(app.accessibility("id:start-sample")?.name).toBe("Mốc bắt đầu: 0 mẫu trên bản phối 48 kHz");
+  expect(app.enabled("id:start-earlier-sample")).toBe(false);
+  expect(app.enabled("id:start-later-sample")).toBe(true);
+  for(const id of ["start-earlier-sample","start-sample","start-later-sample","start-earlier","start-zero","start-later"])
+    expect(app.layout("id:"+id)?.clipped).toBe(false);
+  await app.press("id:start-later-sample");
+  expect(app.accessibility("id:start-sample")?.name).toBe("Mốc bắt đầu: 1 mẫu trên bản phối 48 kHz");
+  await app.press("id:start-later");
+  expect(app.accessibility("id:start-sample")?.name).toBe("Mốc bắt đầu: 481 mẫu trên bản phối 48 kHz");
+  await app.press("id:start-earlier");
+  await app.press("id:start-earlier-sample");
+  expect(app.enabled("id:start-earlier-sample")).toBe(false);
+  await app.press("id:select-late");
+  expect(app.accessibility("id:start-later-sample")?.name).toContain("Jazz");
+  expect(app.accessibility("id:start-later-sample")?.name).toContain("Kênh 6");
+  await app.press("id:start-later-sample");
+  expect(app.accessibility("id:start-sample")?.name).toBe("Mốc bắt đầu: 84087 mẫu trên bản phối 48 kHz");
+  expect(app.enabled("id:start-later-sample")).toBe(false);
+  expect(app.enabled("id:start-later")).toBe(false);
+  await app.press("id:undo");
+  expect(app.accessibility("id:start-sample")?.name).toBe("Mốc bắt đầu: 84086 mẫu trên bản phối 48 kHz");
+  await app.press("id:redo");
+  expect(app.accessibility("id:start-sample")?.name).toBe("Mốc bắt đầu: 84087 mẫu trên bản phối 48 kHz");
+  await app.press("id:start-earlier-sample");
+  expect(posts()).toEqual([
+    {revision:7,trackId:"stem",changes:{startFrame:1}},
+    {revision:8,trackId:"stem",changes:{startFrame:481}},
+    {revision:9,trackId:"stem",changes:{startFrame:1}},
+    {revision:10,trackId:"stem",changes:{startFrame:0}},
+    {revision:11,trackId:"late",changes:{startFrame:last}},
+    {revision:12,trackId:"late",changes:{startFrame:last-1}},
+    {revision:13,trackId:"late",changes:{startFrame:last}},
+    {revision:14,trackId:"late",changes:{startFrame:last-1}}
+  ]);
+  expect(first.startFrame).toBe(0);
+  await app.press("id:select-guitar");
+  expect(app.shows("id:start-sample")).toBe(false);
+  expect(app.shows("id:start-later-sample")).toBe(false);
+});
+
+test("WAV placement: a one-sample nudge on an older out-of-song position cannot move later",async()=>{
+  const data=withStem(84_088);data.project.bpm=137;data.project.bars=1;
+  const app=await fixture(data);
+  await app.press("id:select-stem");
+  expect(app.shows("id:start-warning")).toBe(true);
+  expect(app.enabled("id:start-later-sample")).toBe(false);
+  await app.press("id:start-earlier-sample");
+  expect(app.shows("id:start-warning")).toBe(false);
+  expect(app.enabled("id:start-later-sample")).toBe(false);
+  expect(app.accessibility("id:start-sample")?.name).toBe("Mốc bắt đầu: 84087 mẫu trên bản phối 48 kHz");
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,trackId:"stem",changes:{startFrame:84087}}
+  ]);
+});
+
+test("WAV placement: fine nudge conflict does not replay at refreshed revision or another channel",async()=>{
+  const data=withStem(8191);
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":()=>{
+      data.revision=8;
+      (data.project.tracks.find(t=>t.id==="stem") as Track).startFrame=7201;
+      return {status:409};
+    }
+  }});
+  await app.press("id:select-stem");
+  await app.press("id:start-later-sample");
+  await app.waitUntil(()=>app.enabled("id:start-later-sample") &&
+    app.accessibility("id:start-sample")?.name==="Mốc bắt đầu: 7201 mẫu trên bản phối 48 kHz");
+  expect(app.enabled("id:undo")).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,trackId:"stem",changes:{startFrame:8192}}
+  ]);
+  await app.press("id:select-guitar");
+  expect(app.shows("id:start-later-sample")).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
+});
+
 test("shortening a song warns, preserves exact sample position, and never rewrites the stem",async()=>{
   const app=await fixture(withStem(360_001));
   await app.press("id:select-stem");

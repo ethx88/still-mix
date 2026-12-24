@@ -1,6 +1,6 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.102 cho nhập BPM trực tiếp 60–200 với một lần lưu và Hoàn tác; giữ mốc WAV tuyệt đối và không kéo giãn WAV.
+- **Hiện tại:** Stillmix 0.1.103 cho tinh chỉnh mốc WAV ±1 mẫu trên đồng hồ 48 kHz, giữ bước 10 ms và thao tác Hoàn tác; không thay nguồn hoặc DSP.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
@@ -133,3 +133,6 @@
 
 - [x] 0.1.102: nhập tempo nguyên trực tiếp, kiểm Enter/Lưu, nháp lỗi/cũ/hủy, Hoàn tác và WAV cùng thông số; giữ nút +/− và số ô nhịp.
 - [ ] Kiểm thao tác nhập BPM, tiêu điểm bàn phím và VoiceOver trên NSH native macOS ở cửa sổ tối thiểu; không suy từ kiểm Web.
+
+- [x] 0.1.103: nudge 1 mẫu đúng kênh, kiểm mốc 0, cuối bài, Hoàn tác và WAV đã xuất.
+- [ ] Kiểm tiêu điểm và thao tác nudge từng mẫu trong NSH native macOS; không suy từ kiểm Web.

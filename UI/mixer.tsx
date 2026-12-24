@@ -243,6 +243,15 @@ function Placement(p:{m:Session;t:Track;scope:string}) {
     if(p.t.instrument!=="wav" || !Number.isInteger(frame) || frame<0 || frame>lastFrame || frame===start()) return;
     return m.mix(p.t.id,{startFrame:frame});
   }
+  // Fine nudges use the absolute project clock, not the source rate,
+  // timeline zoom, beat snap or the slider's 480-frame grid.
+  const earlier=()=>!m.locked() && start()>0;
+  const later=()=>!m.locked() && start()+1<end() && start()+1<=lastFrame;
+  const who=()=>channelLabel(m.tracks().findIndex(t=>t.id===p.t.id),p.t.name);
+  function nudge(delta:-1|1) {
+    if(m.current()?.id!==p.t.id || !(delta===-1?earlier():later())) return;
+    return place(start()+delta);
+  }
   return <View style={{gap:5}}>
     <Fader keepKeyFocus id="wav-start" scope={p.scope} revision={m.state()?.revision} title="Vào lúc" min={0} max={max()} step={stepFrames} value={start()}
       color={tint("wav")} format={startText} disabled={m.locked()} commit={place}/>
@@ -253,6 +262,19 @@ function Placement(p:{m:Session;t:Track;scope:string}) {
       <Action id="start-later" title="+10 ms" hint="Vào muộn hơn 10 mili giây"
         disabled={m.locked() || start()+stepFrames>=end() || start()+stepFrames>lastFrame}
         run={()=>{void place(start()+stepFrames);}}/>
+    </View>
+    <View style={{...row,justifyContent:"space-between",gap:3}}>
+      <Action id="start-earlier-sample" title="−1 mẫu"
+        hint={"Dịch sớm "+who()+" một mẫu trên bản phối 48 kHz"}
+        disabled={!earlier()} run={()=>{void nudge(-1);}}/>
+      <View style={{alignItems:"center",flex:1,gap:1}}>
+        <Text style={{fontSize:10,color:soft}}>48 kHz</Text>
+        <Text testID="start-sample" accessibilityLabel={"Mốc bắt đầu: "+start()+" mẫu trên bản phối 48 kHz"}
+          style={{...mono,fontSize:12,numberOfLines:1}}>{String(start())}</Text>
+      </View>
+      <Action id="start-later-sample" title="+1 mẫu"
+        hint={"Dịch muộn "+who()+" một mẫu trên bản phối 48 kHz"}
+        disabled={!later()} run={()=>{void nudge(1);}}/>
     </View>
     <If when={outside(m,p.t)}>
       <Text testID="start-warning" accessibilityLiveRegion="polite" style={{fontSize:12,lineHeight:17,color:accent}}>
