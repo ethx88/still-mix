@@ -259,7 +259,9 @@ export function session() {
   const tracks=()=>project()?.tracks ?? [];
   const empty=()=>!!project() && tracks().length===0;
   const current=()=>tracks().find(t=>t.id===selected()) ?? tracks()[0];
-  const report=()=>mixReadback()?null:state()?.report;
+  // Keep the last acknowledged snapshot for readback/history, but never
+  // present its render measurements as current while the bridge is offline.
+  const report=()=>offline() || mixReadback()?null:state()?.report;
   // The source read only covers samples placed in the song. An off-song
   // request has no useful row and would replace unrelated cached waveforms.
   const sourcePeaksOutside=()=>{
@@ -282,7 +284,7 @@ export function session() {
   // unavailable or checking whether an unacknowledged export replaced it.
   const exportUnverified=()=>offline() || fullExportReadback()==="checking";
   const exportPath=()=>!exportUnverified()?state()?.exportPath:null;
-  const preview=()=>empty() || mixReadback()?null:state()?.previewUrl;
+  const preview=()=>offline() || empty() || mixReadback()?null:state()?.previewUrl;
   // A successful export owns a fresh opaque ID. A path alone (including a
   // legacy bridge's path) must never authorize, or be submitted for, a scan.
   let exportOwner:{id:string;revision:number;path:string}|undefined;

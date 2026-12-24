@@ -85,7 +85,7 @@ function Ruler(p:{m:Session;add:()=>void;snap:boolean;toggleSnap:()=>void;view:T
         disabled={m.tracks().length>=16} run={p.add}/>
     </View>
     <Canvas testID="ruler" accessibilityLabel={"Thước ô nhịp và thời gian · "+m.project()!.bars+" ô, "+
-      seconds(total(m.project()!))+(p.view.scale>1?". Khung "+rangeText(p.view):"")+(m.needsPlaybackSync()?". Cần đồng bộ để tua.":m.preview()?". Nhấn để tua.":". Dựng thử để bật tua.")}
+      seconds(total(m.project()!))+(p.view.scale>1?". Khung "+rangeText(p.view):"")+(m.offline()?". Cần đồng bộ để tua.":m.preview()?". Nhấn để tua.":". Dựng thử để bật tua.")}
       style={{flex:1}} onLayout={e=>{width=e.bounds.size.width;}}
       onPress={e=>{if(width>0 && m.preview()) {
         const v=p.view;
@@ -260,7 +260,7 @@ function Lane(p:{reveal:ReturnType<typeof revealOnEntry>;refs:Map<string,LaneRef
           }
           const hint=wave?"Dạng sóng nguồn · "+seconds(r.start)+(inView?" · Kéo vạch để đặt":"") :
             r.outside?"Ngoài bản phối  ·  "+seconds(r.start):r.count===null?
-            "Vào "+seconds(r.start)+(m.needsPlaybackSync()?"  ·  Chưa xác minh độ dài":"  ·  Dựng thử để xem độ dài"):seconds(r.start)+"  ·  "+seconds(r.count);
+            "Vào "+seconds(r.start)+(m.offline()?"  ·  Chưa xác minh độ dài":"  ·  Dựng thử để xem độ dài"):seconds(r.start)+"  ·  "+seconds(r.count);
           if(inView) {
             c.fillStyle=fg; c.fillRect(x,top,1,area);
             c.fillRect(x<w/2?x:x-6,top,7,5);
@@ -399,7 +399,7 @@ function Overview(p:{m:Session;mixer:()=>void;nav:Navigation}) {
         <View style={{flex:1}}/><Mark name="next" color={soft} size={14}/>
       </View>
       <Text style={{...mono,color:soft,fontSize:11}}>
-        {m.needsPlaybackSync()?"Chờ đồng bộ":m.preview()?"Nghe thử · r"+m.state()!.revision:m.state()?.exportPath?"Bản xuất · r"+m.state()!.revision:"Chưa có bản nghe thử cho r"+(m.state()?.revision??0)}
+        {m.offline()?"Chờ đồng bộ":m.preview()?"Nghe thử · r"+m.state()!.revision:m.exportPath()?"Bản xuất · r"+m.state()!.revision:"Chưa có bản nghe thử cho r"+(m.state()?.revision??0)}
       </Text>
       <Text style={{...mono,color:soft,fontSize:11}}>{"Giảm đều "+(m.report()?.reductionDb.toFixed(1)??"—")+" dB"}</Text>
     </Button>
@@ -442,7 +442,7 @@ function Overview(p:{m:Session;mixer:()=>void;nav:Navigation}) {
         }}/>
       <If when={peaks().length===0}>
         <Text style={{fontSize:13,color:soft,textAlign:"center",pointerEvents:"none"}}>
-          {m.needsPlaybackSync()?"Đồng bộ để kiểm tra bản nghe thử.":m.running()?"Đang dựng âm thanh…":p.nav.view().scale>1?"Nhấn để chuyển khung nhìn":"Dựng thử để xem dạng sóng và nghe bản phối."}
+          {m.offline()?"Đồng bộ để kiểm tra bản nghe thử.":m.running()?"Đang dựng âm thanh…":p.nav.view().scale>1?"Nhấn để chuyển khung nhìn":"Dựng thử để xem dạng sóng và nghe bản phối."}
         </Text>
       </If>
     </View>
