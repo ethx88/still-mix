@@ -3,7 +3,7 @@ import { Button, Input } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { Action, Capsule, Fader, Mark, TrackToggle, accent, card, db, edge, focus, green, ink,
   label, mono, number, row, soft } from "./controls";
-import { session, type BarSpan, type Session } from "./session";
+import { session, type BarSpan, type SampleSpan, type Session } from "./session";
 import { Mixer, Inspector, InspectorHeading, Transport } from "./mixer";
 import { Arrangement, SelectionInfo } from "./arrangement";
 import { ClipWarning } from "./clip-warning";
@@ -355,8 +355,9 @@ function savedRange(m:Session) {
   return r?rangeText({first:r.startFrame,end:r.endFrame})+" · "+rangeFrames(r.startFrame,r.endFrame):"";
 }
 
-function BarExport(p:{m:Session}) {
+function RangeExportForm(p:{m:Session;samples?:boolean}) {
   const m=p.m, empty={from:"",through:"",key:""};
+  const samples=p.samples===true, prefix=samples?"sample-excerpt":"excerpt";
   const draft=signal(empty);
   // Keep only local text across a temporary suspension of the zoom reader.
   // This identity is never permission to export: rangeReady/rangeTarget still
@@ -387,47 +388,69 @@ function BarExport(p:{m:Session}) {
     if(!busy() && m.rangeReady()) draft.set({...fields(),key:key(),[field]:value});
   }
   const number=(s:string)=>/^[0-9]{1,2}$/.test(s)?Number(s):0;
-  const span=():BarSpan=>({fromBar:number(fields().from),throughBar:number(fields().through),
-    revision:m.state()!.revision,previewId:m.state()!.rangePreviewId!,bpm:m.project()!.bpm,bars:bars()});
+  const sampleNumber=(s:string)=>/^[0-9]{1,8}$/.test(s)?Number(s):NaN;
+  const total=()=>m.report()?.frames??0;
+  const span=():BarSpan|SampleSpan=>{
+    const identity={revision:m.state()!.revision,previewId:m.state()!.rangePreviewId!};
+    return samples?{...identity,firstSample:sampleNumber(fields().from),endSample:sampleNumber(fields().through),total:total()}:
+      {...identity,fromBar:number(fields().from),throughBar:number(fields().through),bpm:m.project()!.bpm,bars:bars()};
+  };
   const target=()=>m.rangeTarget(span());
   const detail=()=>{
     const t=target();
-    if(t) return rangeText({first:t.startFrame,end:t.endFrame})+" · "+rangeFrames(t.startFrame,t.endFrame);
-    const {fromBar:a,throughBar:b}=span();
+    if(t) {
+      // Sub-ms excerpts may share both formatted millisecond endpoints.
+      // Lead with exact sample positions/count and label the finer time as approximate.
+      const seconds=(frame:number)=>(frame/48_000).toFixed(6).replace(".",",");
+      return samples?rangeFrames(t.startFrame,t.endFrame)+" · "+(t.endFrame-t.startFrame)+" mẫu/kênh · ≈ "+
+        seconds(t.startFrame)+" – "+seconds(t.endFrame)+" s":
+        rangeText({first:t.startFrame,end:t.endFrame})+" · "+rangeFrames(t.startFrame,t.endFrame);
+    }
+    const selection=span();
+    if("firstSample" in selection) {
+      const a=selection.firstSample, b=selection.endSample, n=selection.total;
+      if(a===0 && b===n) return "Để xuất toàn bài, dùng Xuất WAV.";
+      if(!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a<0 || b>n || a>=n)
+        return "Nhập hai số nguyên từ 0 đến "+n+". Không lấy mẫu ở mốc đến.";
+      if(b<=a) return "Mốc đến phải sau mốc từ.";
+      return "Chưa xác minh được khoảng mẫu.";
+    }
+    const {fromBar:a,throughBar:b}=selection;
     if(bars()===1 || (a===1 && b===bars())) return "Để xuất toàn bài, dùng Xuất WAV.";
     if(!a || !b || a>bars() || b>bars()) return "Nhập số ô từ 1 đến "+bars()+". Tính cả ô cuối.";
     return "Ô cuối phải bằng hoặc sau ô đầu.";
   };
-  const field={...mono,width:56,height:32,paddingHorizontal:8,borderRadius:5,borderWidth:1,
+  const field={...mono,width:samples?108:56,height:32,paddingHorizontal:8,borderRadius:5,borderWidth:1,
     borderColor:edge,backgroundColor:"#101013",placeholderColor:soft,caretColor:accent};
   return <If when={m.rangeReady()} else={
-    <Text testID="excerpt-unavailable" style={{fontSize:13,color:soft}}>
-      {m.locked()?"Chờ đồng bộ bản nghe thử.":"Nhấn Dựng thử ở Dòng thời gian để xuất theo ô nhịp."}
+    <Text testID={prefix+"-unavailable"} style={{fontSize:13,color:soft}}>
+      {m.locked()?"Chờ đồng bộ bản nghe thử.":"Nhấn Dựng thử ở Dòng thời gian để xuất theo "+(samples?"mẫu.":"ô nhịp.")}
     </Text>}>
   <View style={{gap:9,padding:12,borderRadius:6,backgroundColor:"#16171b"}}>
     <View style={{...row,gap:10}}>
-      <Text style={{fontSize:13,color:ink}}>Từ ô</Text>
-      <Input testID="excerpt-from" accessibilityLabel="Từ ô nhịp" value={fields().from} placeholder="1"
+      <Text style={{fontSize:13,color:ink}}>{samples?"Từ mẫu":"Từ ô"}</Text>
+      <Input testID={prefix+"-from"} accessibilityLabel={samples?"Từ mẫu trên bản phối 48 kHz":"Từ ô nhịp"} value={fields().from} placeholder={samples?"0":"1"}
         onChange={e=>type("from",e.value)} autoCorrect={false} autoCapitalize="none" selectTextOnFocus
         readonly={busy()} style={field} focusStyle={{borderColor:accent}}/>
-      <Text style={{fontSize:13,color:ink}}>Đến hết ô</Text>
-      <Input testID="excerpt-through" accessibilityLabel="Đến hết ô nhịp" value={fields().through} placeholder={String(bars())}
+      <Text style={{fontSize:13,color:ink}}>{samples?"Đến trước mẫu":"Đến hết ô"}</Text>
+      <Input testID={prefix+"-through"} accessibilityLabel={samples?"Đến trước mẫu trên bản phối 48 kHz":"Đến hết ô nhịp"} value={fields().through} placeholder={String(samples?total():bars())}
         onChange={e=>type("through",e.value)} autoCorrect={false} autoCapitalize="none" selectTextOnFocus
         readonly={busy()} style={field} focusStyle={{borderColor:accent}}/>
       <View style={{flex:1}}/>
-      <Action id="excerpt-export" title="Xuất đoạn bản phối" primary icon="output"
+      <Action id={prefix+"-export"} title="Xuất đoạn bản phối" primary icon="output"
         disabled={busy() || !target()} hint={"Xuất đoạn WAV của bản phối. Giữ nguyên Tắt tiếng và Solo. "+detail()}
         run={()=>{if(!busy() && target()) void m.run("export-range",span());}}/>
     </View>
-    <Text testID="excerpt-info" accessibilityLiveRegion="polite"
+    <Text testID={prefix+"-info"} accessibilityLiveRegion="polite"
       style={{...mono,color:target()?accent:soft,fontSize:12}}>{detail()}</Text>
-    <Text testID="excerpt-note" style={{fontSize:12,color:soft}}>Lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo.</Text>
+    <Text testID={prefix+"-note"} style={{fontSize:12,color:soft}}>Lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo.</Text>
+    <If when={samples}><Text style={{fontSize:12,color:soft}}>Mốc 48 kHz tuyệt đối từ 0; không lấy mẫu ở mốc đến. Không phụ thuộc Bám phách hay mức phóng.</Text></If>
   </View>
   </If>;
 }
 
 function Output(p:{m:Session}) {
-  const expanded=signal(false);
+  const expanded=signal<"bars"|"samples"|null>(null);
   const m=p.m;
   let mounted=true;
   cleanup(()=>{mounted=false;});
@@ -454,12 +477,19 @@ function Output(p:{m:Session}) {
       <View style={{...row,justifyContent:"space-between"}}>
         <Text style={{fontWeight:640,color:ink,fontSize:19}}>Master WAV</Text>
         <If when={m.state()?.rangeExportAvailable===true}>
-          <Action id="excerpt-open" title="Xuất theo ô nhịp" selected={expanded()}
-            run={()=>expanded.set(!expanded())}/>
+          <View style={{...row,gap:8}}>
+            <Action id="excerpt-open" title="Xuất theo ô nhịp" selected={expanded()==="bars"}
+              run={()=>expanded.set(expanded()==="bars"?null:"bars")}/>
+            <Action id="sample-excerpt-open" title="Xuất theo mẫu" selected={expanded()==="samples"}
+              run={()=>expanded.set(expanded()==="samples"?null:"samples")}/>
+          </View>
         </If>
       </View>
-      <If when={expanded() && m.state()?.rangeExportAvailable===true}>
-        <BarExport m={m}/>
+      <If when={expanded()==="bars" && m.state()?.rangeExportAvailable===true}>
+        <RangeExportForm m={m}/>
+      </If>
+      <If when={expanded()==="samples" && m.state()?.rangeExportAvailable===true}>
+        <RangeExportForm m={m} samples/>
       </If>
       <Text style={{fontSize:14,color:soft}}>PCM stereo · 48 kHz · 24-bit · Tạo tệp mới trong Exports/</Text>
       <If when={!!m.exportPath()} else={

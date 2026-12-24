@@ -22,6 +22,7 @@ export type Report = {
     placedFrames?:number; paddedFrames?:number}[];
 };
 export type SourcePeaks = {id:string;frames:number;bins:number[]};
+export type SampleSpan={firstSample:number;endSample:number;total:number;revision:number;previewId:string};
 export type BarSpan={fromBar:number;throughBar:number;revision:number;previewId:string;bars:number;bpm:number};
 type RangeRequest={previewId:string;startFrame:number;endFrame:number};
 type State = {
@@ -333,8 +334,16 @@ export function session() {
     if(!otherId && s.sourcePeaks?.id===id) return s.sourcePeaks;
     return rangeReady()?summaries.get(id)??null:null;
   };
-  const rangeTarget=(v:TimeView|BarSpan)=>{
+  const rangeTarget=(v:TimeView|BarSpan|SampleSpan)=>{
     if(!rangeReady() || !rangeOwner) return null;
+    if("firstSample" in v) {
+      // Explicit absolute render frames, independent of viewport and grid.
+      const a=v.firstSample, b=v.endSample, total=report()?.frames;
+      if(v.previewId!==rangeOwner.id || v.revision!==rangeOwner.revision || v.total!==total ||
+         !Number.isSafeInteger(a) || !Number.isSafeInteger(b) || total===undefined ||
+         a<0 || b<=a || b>total || (a===0 && b===total)) return null;
+      return {previewId:rangeOwner.id,startFrame:a,endFrame:b};
+    }
     if("fromBar" in v) {
       // Bar numbers are one-based and inclusive. Compute both absolute
       // boundaries independently; never multiply a rounded bar duration.
@@ -637,7 +646,7 @@ export function session() {
   async function run(path:string, params:object={}, command?:MixCommand, readFor?:"verify-playback") {
     if(pending() || disposed || (path!=="state" && locked())) return false;
     if(path==="preview" && !canRender() || path==="export" && !canExport()) return false;
-    const slice=path==="export-range"?rangeTarget(params as TimeView|BarSpan):null;
+    const slice=path==="export-range"?rangeTarget(params as TimeView|BarSpan|SampleSpan):null;
     if(path==="export-range" && (!slice || starting() || peaksBusy())) return false;
     const revision=state()?.revision;
     const exportId=path==="measure"?measureId():null;
