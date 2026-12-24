@@ -271,10 +271,12 @@ def _prepare(project, frames, stack, asset_root, cancel=None):
                 data = _fade(data, placed, fades.get("fadeInFrames", 0), fades.get("fadeOutFrames", 0))
             if start:
                 data = _place(data, start, stereo)
-            if (instrument == "wav" and not track["lowDb"] and not track["highDb"]
-                    and not track["send"]):
+            if instrument == "wav" and not track["lowDb"] and not track["highDb"]:
                 # Keep the block straddling EOF, including any non-aligned placement.
                 # Later blocks have neither dry samples nor EQ history to contribute.
+                # A flat channel's send is then zero too. The shared room is still
+                # instantiated from the channel's send and processes every block;
+                # its feedback survives independently of this channel's reader.
                 through = (start + placed + _CHUNK - 1) // _CHUNK
                 total = (frames + _CHUNK - 1) // _CHUNK
                 if through < total:
