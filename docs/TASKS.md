@@ -1,8 +1,8 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.107 bỏ phép tích chập FIR của từng kênh 44,1/96 kHz khi toàn vùng đệm kể cả phần chồng và nhìn trước đúng bằng 0; giữ tối ưu đuôi WAV ở .106, PCM, báo cáo, nguồn và master cũ, không đổi quyền MCP.
+- **Hiện tại:** Stillmix 0.1.108 ẩn số đo dựng và lời mời tua chưa xác minh khi mất kết nối; giữ thiết lập và khôi phục hiển thị từ lần đọc trạng thái hợp lệ. Giữ tối ưu FIR ở .107 và tối ưu đuôi WAV ở .106, PCM, nguồn, master cũ và quyền MCP.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
-- **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; kiểm mở lại và phản hồi muộn của đoạn đã xuất. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
+- **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; kiểm phản hồi muộn của đoạn đã xuất; đã kiểm mở lại dự án và đổi nguồn cùng tên khi dịch vụ đóng. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
 ## Đã hoàn thành trong 0.1.0
@@ -148,3 +148,5 @@
 
 - [x] 0.1.107: kiểm vùng FIR đúng bằng 0 theo từng kênh ở 44,1/96 kHz, giữ đọc/pha/overlap/cắt/mờ, PCM có dấu và dither; kiểm nguồn ngắn, biên và lỗi NumPy phải tính lại cả hai kênh, đo A/B offline với nguồn nhiều stem có khoảng 0.
 - [ ] Trên Mac, đo bộ fixture đổi tần số có khoảng 0 trên cùng thiết bị; tách thời gian dựng khỏi độ trễ phát. Không suy từ đo Linux.
+
+- [x] 0.1.108: mất kết nối ẩn số đo, waveform và lời mời tua chưa xác minh; lần Đồng bộ hợp lệ không tự dựng, ghi hay phát. Mở lại cùng revision không kế thừa chứng nhận bản xuất hoặc Hoàn tác của phiên đã đóng.

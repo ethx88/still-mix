@@ -3043,6 +3043,77 @@ test("Master labels the whole-render sample peak and hides it while its render c
   expect(app.requests().map(q=>q.method)).toEqual(["GET","GET","GET"]);
 });
 
+test("offline render readout: hide unverified waveform, seek invitation and readings; verified same revision restores them",async()=>{
+  for(const [width,height] of [[1024,660],[1440,900]]) {
+    const current={...measured,report:{...measured.report,
+      tracks:measured.project.tracks.map(t=>({id:t.id,peakDb:-22.5}))}};
+    let response:MeterReply={body:current};
+    const app=await open("./main.tsx",{...desktop,platform:"web",width,height,network:{
+      "GET */api/state":()=>response
+    }});
+    await app.waitFor("id:ruler");
+    const online=async()=>{
+      expect(app.enabled("id:play")).toBe(true);
+      expect(app.enabled("id:stop")).toBe(true);
+      expect(app.accessibility("id:ruler")?.label?.endsWith(". Nhấn để tua.")).toBe(true);
+      expect(app.texts()).toContain("Nén tối đa 3.1 dB");
+      await app.press("id:nav-mix");
+      expect(app.texts()).toContain("Nghe thử · r7   /   Nhấn để tua");
+      expect(app.texts()).toContain("Đỉnh mẫu -18.0 dBFS");
+      expect(app.texts()).toContain("Giảm đều 0.0 dB");
+      expect(app.accessibility("id:strip-peak-guitar")?.label?.endsWith("-22.5 dBFS")).toBe(true);
+      await app.press("id:nav-output");
+      expect(app.shows("id:export-path")).toBe(true);
+      expect(app.shows("id:measure-lufs")).toBe(true);
+      expect(app.shows("id:measure-truepeak")).toBe(true);
+      for(const id of ["sample-peaks","sample-compression","sample-reduction"])
+        expect(app.shows("id:"+id)).toBe(true);
+    };
+    await online();
+    response={error:"offline"};
+    await app.press("id:refresh");
+    await app.waitFor("Chưa xác minh được bản xuất. Nhấn Đồng bộ để kiểm tra.");
+    expect(app.enabled("id:export")).toBe(false);
+    for(const id of ["export-path","measure","measure-lufs","measure-truepeak","sample-peaks","sample-compression","sample-reduction"])
+      expect(app.shows("id:"+id)).toBe(false);
+    await app.press("id:nav-arrange");
+    expect(app.enabled("id:play")).toBe(false);
+    expect(app.enabled("id:stop")).toBe(false);
+    expect(app.enabled("id:preview")).toBe(false);
+    expect(app.shows("id:master-comp-reduction")).toBe(false);
+    expect(app.texts()).toContain("Chờ đồng bộ");
+    expect(app.accessibility("id:ruler")?.label?.endsWith(". Cần đồng bộ để tua.")).toBe(true);
+    await app.press("id:nav-mix");
+    expect(app.texts()).toContain("Đồng bộ để kiểm tra bản nghe thử.");
+    expect(app.texts()).toContain("Đỉnh mẫu — dBFS");
+    expect(app.texts()).toContain("Giảm đều — dB");
+    expect(app.texts()).not.toContain("Nghe thử · r7   /   Nhấn để tua");
+    expect(app.accessibility("id:strip-peak-guitar")?.label?.endsWith("— dBFS")).toBe(true);
+    expect(app.shows("id:master-comp-reduction")).toBe(false);
+    expect(app.texts()).not.toContain("Chưa xác minh được bản nghe thử. Nhấn Đồng bộ, rồi nhấn Phát nếu nút này đã bật.");
+    response={body:current};
+    await app.press("id:refresh");
+    await app.waitFor("Nghe thử · r7   /   Nhấn để tua");
+    await app.press("id:nav-arrange");
+    await online();
+    response={status:503,body:{error:"fixture outage"}};
+    await app.press("id:refresh");
+    await app.waitFor("Chưa xác minh được bản xuất. Nhấn Đồng bộ để kiểm tra.");
+    response={body:{...current,previewUrl:null,rangePreviewId:null,exportId:null,
+      exportPath:null,measurement:null,report:null,job:{state:"idle",kind:null,message:""}}};
+    await app.press("id:refresh");
+    await app.waitFor("Chưa có bản xuất khả dụng cho phiên bản này.");
+    expect(app.enabled("id:export")).toBe(true);
+    expect(app.shows("id:sample-peaks")).toBe(false);
+    await app.press("id:nav-mix");
+    expect(app.texts()).toContain("Chưa có bản nghe thử cho r7");
+    expect(app.enabled("id:play")).toBe(false);
+    expect(app.accessibility("id:strip-peak-guitar")?.label?.endsWith("— dBFS")).toBe(true);
+    expect(app.audio()).toEqual([]);
+    expect(app.requests().map(q=>q.method)).toEqual(["GET","GET","GET","GET","GET"]);
+  }
+});
+
 test("Master Copy verifies the original current artifact before copying, never redirects or replays",async()=>{
   const valid={...measured,exportPath:"/fixture/Exports/Stillmix-export-r7-aaaaaaaaaaaa.wav"};
   const replacement={...valid,revision:8,exportId:secondId,measurement:null,
