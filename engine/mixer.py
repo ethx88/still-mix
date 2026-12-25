@@ -223,8 +223,22 @@ class _Room:
         self.b = [0.] * 2311
         self.c = [0.] * 3547
         self.time = 0
+        self.pristine = True
 
     def apply(self, left, right, aux):
+        # Before the first nonzero send, every delay slot is exactly +0.
+        # A wholly zero auxiliary block (including -0) leaves that history
+        # unchanged. Still advance the absolute delay clock and preserve
+        # the original +0 additions to the dry accumulators (signed zeros).
+        # After any excitation, never infer empty feedback from its level.
+        if self.pristine:
+            if not any(aux):
+                for i in range(len(aux)):
+                    left[i] += 0.
+                    right[i] += 0.
+                self.time += len(aux)
+                return
+            self.pristine = False
         a, b, c, start = self.a, self.b, self.c, self.time
         for i, dry in enumerate(aux):
             t = start + i

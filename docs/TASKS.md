@@ -1,8 +1,8 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.113 chỉ tính lịch sử dải EQ còn tác động khi dựng offline với một dải ở 0 dB; giữ đường EQ phẳng/hai dải và kết quả WAV/báo cáo. Giữ các lớp kiểm lỗi xuất đoạn .112, tối ưu đỉnh nguồn .111, cảnh báo mất phản hồi .110, bản nghe thử/master/số đo và quyền MCP.
+- **Hiện tại:** Stillmix 0.1.114 bỏ phép tra/cập nhật ba đường trễ của Room ở khối aux đúng 0 trước lần gửi khác 0 đầu tiên; giữ đồng hồ, phép cộng +0, toàn bộ feedback sau kích hoạt và kết quả WAV/báo cáo. Giữ tối ưu EQ đơn .113, lớp kiểm lỗi xuất đoạn .112, đỉnh nguồn .111, cảnh báo mất phản hồi .110, bản nghe thử/master/số đo và quyền MCP.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
-- **Tiếp theo trên cloud:** Đã đo CPU EQ một dải với đối chứng hai dải/EQ phẳng; giữ hồ sơ đo dao động, không tối ưu đường khác nếu chưa có bằng chứng. Đã kiểm đường đọc sóng nguồn dài với nguồn nhiều khối 0 và đối chứng dày/đoạn ngắn. Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; đã kiểm lỗi đích đoạn WAV trước/sau liên kết và dọn tạm; kiểm thêm lỗi thiết bị hoặc đường dẫn đích khác khi có chứng cứ; đã kiểm mất/phản hồi muộn của đoạn, mở lại dự án và đổi nguồn cùng tên khi dịch vụ đóng. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
+- **Tiếp theo trên cloud:** Đã kiểm CPU riêng đường Room trước kích hoạt với đối chứng aux có tín hiệu, EQ/nén, vang đuôi và không Room; tiếp tục giữ hồ sơ đo, không tối ưu nếu chưa có ích lặp được. Đã đo CPU EQ một dải với đối chứng hai dải/EQ phẳng; giữ hồ sơ đo dao động, không tối ưu đường khác nếu chưa có bằng chứng. Đã kiểm đường đọc sóng nguồn dài với nguồn nhiều khối 0 và đối chứng dày/đoạn ngắn. Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; đã kiểm lỗi đích đoạn WAV trước/sau liên kết và dọn tạm; kiểm thêm lỗi thiết bị hoặc đường dẫn đích khác khi có chứng cứ; đã kiểm mất/phản hồi muộn của đoạn, mở lại dự án và đổi nguồn cùng tên khi dịch vụ đóng. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
 ## Đã hoàn thành trong 0.1.0
@@ -161,3 +161,6 @@
 
 - [x] 0.1.113: kiểm dải EQ đơn, giữ công thức và trạng thái dải hoạt động, đối chiếu hai dải/EQ phẳng, sample-rate khác, cắt/mờ/Room/nén/giới hạn đỉnh và hủy; đo CPU đường EQ khi dựng offline đối chứng A/B/A/A, kiểm WAV có dấu và điều khiển EQ/Hoàn tác qua Web thật.
 - [ ] Trên Mac, đo CPU đường EQ cùng fixture và tách độ trễ phát qua thiết bị; không suy từ đo offline Linux.
+
+- [x] 0.1.114: kiểm khối aux chính xác 0 trước lần gửi khác 0 đầu tiên, giữ signed zero, đồng hồ và feedback, mẫu khác 0 dù rất nhỏ, đối chiếu các đường dense/anti-phase/cắt/fade/EQ/nén và hủy; đo CPU Room đối chứng A/B/A/A và kiểm WAV khi đặt clip/Hoàn tác qua Web thật.
+- [ ] Trên Mac, đo cùng fixture có khoảng trước gửi vang và đoạn có feedback; không suy từ CPU offline Linux đến phát trực tiếp.
