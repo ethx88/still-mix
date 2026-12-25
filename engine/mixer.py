@@ -139,6 +139,25 @@ class _Tone:
         low, high = self.low, self.high
         if not low and not high:
             return
+        # Coefficients are fixed for this offline render. If one shelf is
+        # exactly unity, its history cannot affect the output or the other
+        # shelf. Preserve the active recurrence and operation order.
+        if not high:
+            state, a = self.lo_state, self._lo
+            for i, value in enumerate(signal):
+                lo = state + (value - state) * a
+                state = 2 * lo - state
+                signal[i] = value + low * lo
+            self.lo_state = state
+            return
+        if not low:
+            state, b = self.hi_state, self._hi
+            for i, value in enumerate(signal):
+                hi = state + (value - state) * b
+                state = 2 * hi - state
+                signal[i] = value + high * (value - hi)
+            self.hi_state = state
+            return
         lo_state, hi_state = self.lo_state, self.hi_state
         a, b = self._lo, self._hi
         for i, value in enumerate(signal):
