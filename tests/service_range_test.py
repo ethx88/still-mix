@@ -1,5 +1,6 @@
 """Export an exact, all-channel section from a verified preview. Synthetic WAVs only."""
 from dataclasses import replace
+import errno
 import fcntl
 from hashlib import sha256
 from http.client import HTTPConnection
@@ -209,6 +210,192 @@ class RangeHTTP(unittest.TestCase):
             self.assertEqual(new.read_bytes(), chunk)
         self.assertEqual(path.read_bytes(), saved)
         self.assertEqual(set(self.exports.iterdir()), {path, new})
+
+    def test_bound_precommit_storage_errors_and_deliberate_retry_keep_prior_wav(self):
+        request = self.preview()
+        full = self.settle("export")
+        previous = self.settle("export-range", request)
+        old = Path(previous["rangeExport"]["path"])
+        master = Path(full["exportPath"])
+        original = self.session.preview.read_bytes()
+        files = self.sources + [self.store.path, self.session.preview, master, old]
+        saved = [p.read_bytes() for p in files]
+        # One actual private partial write, then a bounded destination error.
+        writes = []
+        def disk_full(source, receipt, out, start, end, cancel):
+            writes.append(out.write(b"partial"))
+            out.flush()
+            raise OSError(errno.ENOSPC, "private diagnostic", out.name)
+        body = {**request, "startFrame": 21844, "endFrame": 21849}
+        with patch.object(range_export, "_copy", disk_full), patch("service.project.render") as render:
+            failed = self.settle("export-range", body, error=True)
+            render.assert_not_called()
+        self.assertEqual(writes, [7])
+        self.assertEqual(failed["job"]["message"],
+                         "Không đủ dung lượng để ghi WAV vào Exports/. Giải phóng chỗ trống rồi thử lại.")
+        self.assertEqual(set(self.exports.iterdir()), {master, old})
+
+        # A denied final commit is not a successful publication.
+        def denied(temp, final, **kwargs):
+            raise PermissionError(errno.EACCES, "private diagnostic", str(temp), None, str(final))
+        with patch.object(range_export.os, "link", denied):
+            denied_state = self.settle("export-range", body, error=True)
+        self.assertEqual(denied_state["job"]["message"],
+                         "Không ghi được vào Exports/. Kiểm tra quyền ghi của thư mục rồi thử lại.")
+        self.assertEqual(set(self.exports.iterdir()), {master, old})
+
+        # Neither a source path nor an unlocated error proves destination failure.
+        for name in (str(self.sources[0]), None):
+            with self.subTest(filename=name), patch.object(
+                    range_export, "_verify_stage",
+                    side_effect=OSError(errno.EACCES, "private diagnostic", name)):
+                unknown = self.settle("export-range", body, error=True)
+            self.assertEqual(unknown["job"]["message"],
+                             "Không xuất được đoạn WAV. Hãy kiểm tra bản nghe thử và thư mục đích.")
+            self.assertEqual(set(self.exports.iterdir()), {master, old})
+        for state in (failed, denied_state, unknown):
+            for key in ("revision", "project", "previewUrl", "rangePreviewId", "report",
+                        "exportId", "exportPath", "measurement"):
+                self.assertEqual(state[key], full[key], key)
+            self.assertNotIn(str(self.store.root), state["job"]["message"])
+        retry = self.settle("export-range", body)
+        current = Path(retry["rangeExport"]["path"])
+        self.assertNotIn(current, {master, old})
+        self.assert_section(current, 21844, 21849, original)
+        self.assertEqual([p.read_bytes() for p in files], saved)
+        self.assertEqual(set(self.exports.iterdir()), {master, old, current})
+
+    def test_post_link_cleanup_io_cannot_hide_uncertain_publication(self):
+        request = self.preview()
+        full = self.settle("export")
+        previous = self.settle("export-range", request)
+        old = Path(previous["rangeExport"]["path"])
+        master = Path(full["exportPath"])
+        original = self.session.preview.read_bytes()
+        files = self.sources + [self.store.path, self.session.preview, master, old]
+        saved = [p.read_bytes() for p in files]
+        committed, attempts = {}, []
+        link, unlink = os.link, Path.unlink
+
+        def linked(temp, final, **kwargs):
+            link(temp, final, **kwargs)  # The complete WAV really commits.
+            committed.update(temp=Path(temp), final=Path(final))
+
+        def denied_cleanup(path, *args, **kwargs):
+            if path == committed.get("temp"):
+                attempts.append(path)
+                raise PermissionError(errno.EACCES, "private cleanup diagnostic", str(path))
+            return unlink(path, *args, **kwargs)
+
+        body = {**request, "startFrame": 21844, "endFrame": 21849}
+        with patch.object(range_export.os, "link", linked), patch.object(Path, "unlink", denied_cleanup):
+            failed = self.settle("export-range", body, error=True)
+        temp, final = committed["temp"], committed["final"]
+        self.assertEqual(attempts, [temp, temp])  # Both attempts denied; no false cleanup claim.
+        self.assertEqual(failed["job"]["message"], range_export.CHECK_EXPORTS)
+        self.assertEqual(self.api()["job"]["message"], range_export.CHECK_EXPORTS)
+        self.assertNotIn(str(self.store.root), failed["job"]["message"])
+        self.assertIsNone(failed["rangeExport"])
+        for key in ("revision", "project", "previewUrl", "rangePreviewId", "report",
+                    "exportId", "exportPath", "measurement"):
+            self.assertEqual(failed[key], full[key], key)
+        self.assertTrue(temp.samefile(final))
+        self.assertEqual(final.stat().st_nlink, 2)
+        self.assertEqual(set(self.exports.iterdir()), {old, master, final, temp.parent})
+        with wave.open(str(final), "rb") as f:
+            self.assertEqual(f.getnframes(), 5)
+            self.assertEqual(f.readframes(5), original[44+6*21844:44+6*21849])
+        # Test-only cleanup of our fixture hardlink after the injected error
+        # is removed, never the committed WAV or any unrelated path.
+        temp.unlink()
+        temp.parent.rmdir()
+        self.assert_section(final, 21844, 21849, original)
+        self.assertEqual([p.read_bytes() for p in files], saved)
+        retry = self.settle("export-range", {**request, "startFrame": 21849, "endFrame": 21853})
+        new = Path(retry["rangeExport"]["path"])
+        self.assertNotIn(new, {old, master, final})
+        self.assert_section(new, 21849, 21853, original)
+        self.assert_section(final, 21844, 21849, original)
+        self.assertEqual(set(self.exports.iterdir()), {old, master, final, new})
+        self.assertEqual([p.read_bytes() for p in files], saved)
+
+    def test_cleanup_only_io_after_verified_link_is_still_uncertain(self):
+        request = self.preview()
+        original = self.session.preview.read_bytes()
+        linked, detached = {}, []
+        link, unlink, lstat = os.link, Path.unlink, Path.lstat
+
+        def remember_link(temp, final, **kwargs):
+            link(temp, final, **kwargs)
+            linked.update(temp=Path(temp), final=Path(final))
+
+        def remember_detach(path, *args, **kwargs):
+            result = unlink(path, *args, **kwargs)
+            if path == linked.get("temp"):
+                detached.append(path)
+            return result
+
+        def denied_final_cleanup(path, *args, **kwargs):
+            if detached and path == linked["temp"].parent:
+                raise OSError(errno.EIO, "private cleanup-only diagnostic", str(path))
+            return lstat(path, *args, **kwargs)
+
+        with patch.object(range_export.os, "link", remember_link), \
+                patch.object(Path, "unlink", remember_detach), \
+                patch.object(Path, "lstat", denied_final_cleanup):
+            failed = self.settle("export-range", request, error=True)
+        temp, final = linked["temp"], linked["final"]
+        self.assertEqual(detached, [temp])
+        self.assertEqual(failed["job"]["message"], range_export.CHECK_EXPORTS)
+        self.assertIsNone(failed["rangeExport"])
+        self.assertFalse(temp.exists())
+        self.assert_section(final, 0, 1, original)
+        self.assertEqual(set(self.exports.iterdir()), {final, temp.parent})
+        temp.parent.rmdir()
+
+    def test_precommit_preview_proof_failure_is_not_masked_by_cleanup_io(self):
+        request = self.preview()
+        full = self.settle("export")
+        old_range = Path(self.settle("export-range", request)["rangeExport"]["path"])
+        master = Path(full["exportPath"])
+        preview = self.session.preview
+        original = preview.read_bytes()
+        files = self.sources + [self.store.path, preview, master, old_range]
+        saved = [p.read_bytes() for p in files]
+
+        # Same file identities and bytes, but the test receipt no longer
+        # proves them. The real _copy must reject its full digest before link.
+        self.session.receipt = replace(self.session.receipt, digest=bytes(32))
+        attempts, unlink = [], Path.unlink
+        def denied_cleanup(path, *args, **kwargs):
+            if path.name == "range.wav" and path.parent.parent == self.exports:
+                attempts.append(path)
+                raise PermissionError(errno.EACCES, "private cleanup diagnostic", str(path))
+            return unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", denied_cleanup):
+            failed = self.settle("export-range", {**request, "startFrame": 21844, "endFrame": 21849},
+                                 error=True)
+        self.assertEqual(len(attempts), 1)
+        self.assertEqual(failed["job"]["message"],
+                         "Bản nghe thử không còn hợp lệ. Hãy dựng lại trước khi xuất đoạn.")
+        self.assertIsNone(failed["previewUrl"])
+        self.assertIsNone(failed["rangePreviewId"])
+        self.assertEqual(failed["exportId"], full["exportId"])
+        self.assertEqual(failed["exportPath"], full["exportPath"])
+        self.assertNotIn(str(self.store.root), failed["job"]["message"])
+        self.assertEqual([p.read_bytes() for p in files], saved)
+        # Cleanup denial may leave our private stage; no output was linked.
+        temp, = attempts
+        self.assertEqual(temp.stat().st_nlink, 1)
+        self.assertEqual(set(self.exports.iterdir()), {master, old_range, temp.parent})
+        with wave.open(str(temp), "rb") as f:
+            self.assertEqual(f.getnframes(), 5)
+            self.assertEqual(f.readframes(5), original[44+6*21844:44+6*21849])
+        temp.unlink()  # Test-owned cleanup only after the fault is removed.
+        temp.parent.rmdir()
+        self.api("export-range", request, status=409)
+        self.assertEqual(set(self.exports.iterdir()), {master, old_range})
 
     def test_wrong_header_and_undetected_flip_outside_selected_frame_revoke_only_preview(self):
         with patch("service.project.render", wraps=project.render) as dsp:

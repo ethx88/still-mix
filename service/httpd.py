@@ -228,6 +228,11 @@ class Session:
                 message = str(exc)
             elif isinstance(exc, RenderCancelled):
                 message = "Đã dừng xuất đoạn do đóng phiên hoặc bản phối thay đổi."
+            elif isinstance(exc, OSError):
+                # The range publisher preserves uncertainty once its link
+                # succeeded. Only a known, path-bound destination error
+                # before that point can use the normal export storage advice.
+                message = _export_storage_hint(exc, self.store.root / "Exports") or message
             if result is not None:
                 message = range_export.CHECK_EXPORTS
             with self.lock:

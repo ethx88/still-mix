@@ -1,8 +1,8 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.111 tránh nở/quét số nguyên chỉ cho khối PCM nguồn 16/24/32-bit đã đọc đủ và toàn byte 0; giữ 40 giây/96 cột, biên đọc/hủy/cache và kết quả đỉnh. Giữ cảnh báo xuất đoạn mất phản hồi ở .110, mono pan/stereo balance ở .109, bản nghe thử/master/số đo, engine và quyền MCP.
+- **Hiện tại:** Stillmix 0.1.112 phân biệt lỗi đích Exports/ xác định trước liên kết đoạn, giữ lỗi nguồn/chứng nhận chính qua lỗi dọn tạm, nhắc kiểm tra Exports/ nếu liên kết đã thành công nhưng thiếu chứng nhận. Không tự ghi đè/xóa/tái xuất. Giữ tối ưu đỉnh nguồn ở .111, cảnh báo mất phản hồi ở .110, bản nghe thử/master/số đo, engine và quyền MCP.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
-- **Tiếp theo trên cloud:** Đã kiểm đường đọc sóng nguồn dài với nguồn nhiều khối 0 và đối chứng dày/đoạn ngắn. Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; kiểm thêm lỗi đích/thiết bị trong lúc xuất; đã kiểm mất/phản hồi muộn của đoạn, mở lại dự án và đổi nguồn cùng tên khi dịch vụ đóng. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
+- **Tiếp theo trên cloud:** Đã kiểm đường đọc sóng nguồn dài với nguồn nhiều khối 0 và đối chứng dày/đoạn ngắn. Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; đã kiểm lỗi đích đoạn WAV trước/sau liên kết và dọn tạm; kiểm thêm lỗi thiết bị hoặc đường dẫn đích khác khi có chứng cứ; đã kiểm mất/phản hồi muộn của đoạn, mở lại dự án và đổi nguồn cùng tên khi dịch vụ đóng. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
 ## Đã hoàn thành trong 0.1.0
@@ -156,3 +156,5 @@
 - [x] 0.1.110: kiểm mất phản hồi sau khi đã lưu đoạn mới và trước khi dịch vụ nhận; Đồng bộ không nhận nhầm đoạn, giữ cảnh báo kiểm Exports/, phân biệt đoạn cũ đã xác minh, phản hồi đến muộn, xung đột 409 và lần xuất mới chủ động.
 
 - [x] 0.1.111: kiểm tối ưu khối PCM nguồn im tuyệt đối với mọi độ rộng có dấu; đối chiếu 576 cột, số khối/byte/kiểm hủy, giới hạn 40 giây, lỗi đọc ngắn, CPU đối chứng A/B và A/A, nguồn/master/preview không đổi.
+
+- [x] 0.1.112: phân biệt quyền ghi/dung lượng đã xác định và lỗi I/O chưa rõ trước liên kết, trùng tên không ghi đè; giữ cảnh báo kiểm Exports/ sau liên kết thiếu chứng nhận; giữ lỗi chứng nhận bản nghe thử nếu dọn tạm cũng lỗi, đối chiếu PCM/master/số đo/nguồn và lần xuất lại chủ động.
