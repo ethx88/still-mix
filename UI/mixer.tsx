@@ -513,10 +513,18 @@ export function Inspector(p:{m:Session;t:Track;scope:string}) {
   const m=p.m;
   const t=()=>p.t, color=()=>tint(t().instrument), scope=()=>p.scope+":"+t().id;
   const edit=(key:string,v:number)=>m.mix(t().id,{[key]:v});
-  return <View style={{paddingHorizontal:15,paddingTop:8,paddingBottom:12,gap:8}}>
-    <If when={t().instrument==="wav"}><WavTools m={m} t={t()} scope={scope()}/></If>
+  const wav=()=>t().instrument==="wav";
+  // Keep compact WAV controls within reach with the short pan/balance note.
+  return <View style={{paddingHorizontal:15,paddingTop:wav()?4:8,paddingBottom:wav()?3:12,gap:wav()?3:8}}>
+    <If when={wav()}><WavTools m={m} t={t()} scope={scope()}/></If>
     <Fader keepKeyFocus id="pan" scope={scope()} revision={m.state()?.revision} title="Trái / phải" min={-1} max={1} step={.01} value={t().pan}
       color={color()} format={panText} disabled={m.locked()} commit={n=>edit("pan",n)}/>
+    <If when={t().instrument==="wav"}>
+      <Text testID="pan-channel-note" style={{color:soft,fontSize:11,lineHeight:15}}
+        accessibilityLabel="WAV mono: phân bổ một tín hiệu giữa trái và phải. WAV stereo: cân bằng trái phải bằng cách giảm kênh đối diện, không chuyển tín hiệu sang kênh kia.">
+        {"WAV mono: phân bổ âm L/R.\nStereo: chỉ giảm phía đối diện."}
+      </Text>
+    </If>
     <Fader keepKeyFocus id="low" scope={scope()} revision={m.state()?.revision} title="Âm trầm" min={-12} max={12} step={.5} value={t().lowDb}
       color={color()} format={v=>db(v)+" dB"} disabled={m.locked()} commit={n=>edit("lowDb",n)}/>
     <Fader keepKeyFocus id="high" scope={scope()} revision={m.state()?.revision} title="Âm cao" min={-12} max={12} step={.5} value={t().highDb}
