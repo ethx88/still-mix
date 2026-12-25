@@ -578,6 +578,77 @@ test("sample input: exact last sample, zero-based limits, only explicit range ex
   expect(app.audio()).toEqual([]);
 });
 
+test("older excerpt is hidden during a new write or lost acknowledgement; a state read never claims a different request",async()=>{
+  const a={previewId,startFrame:0,endFrame:4,path:"/Test/Exports/Old-A.wav"};
+  const b={previewId,startFrame:8191,endFrame:8195,path:"/Test/Exports/New-B.wav"};
+  const retry={...b,path:"/Test/Exports/Explicit-B-Retry.wav"};
+  const nextRange={previewId,startFrame:8195,endFrame:8200,path:"/Test/Exports/Final-D.wav"};
+  const asDone=(r:typeof a)=>({...state,job:job("done"),rangeExport:r});
+  let next:object=state,calls=0;
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":()=>({body:next}),
+    "POST */api/export-range":()=>{
+      calls++;
+      switch(calls) {
+        case 1:next=asDone(a);return {body:next};
+        case 2:next=asDone(b);return {error:"offline",delay:190};
+        case 3:next=asDone(retry);return {body:next};
+        case 4:return {error:"timeout",delay:190}; // no new receipt
+        case 5:return {status:400,body:{error:"bad range"},delay:190};
+        case 6:next=asDone(nextRange);return {body:next,delay:260};
+        default:throw new Error("Unexpected range retry");
+      }
+    }
+  }});
+  await app.waitFor(zoom);
+  await app.press("id:nav-output");await app.press(samplePanel);
+  const fill=async(v:typeof a)=>{
+    await app.clear(sampleFrom);await app.type(sampleFrom,String(v.startFrame));
+    await app.clear(sampleThrough);await app.type(sampleThrough,String(v.endFrame));
+    expect(app.enabled(sampleButton)).toBe(true);
+  };
+  const invisible=()=>{
+    expect(app.shows(saved)).toBe(false);
+    expect(app.shows("id:range-path")).toBe(false);
+    expect(app.shows("id:range-title")).toBe(false);
+    expect(app.texts()).toContain(master);
+    expect(app.shows("Độ lớn tích hợp: -16.0 LUFS")).toBe(true);
+  };
+  const sync=async()=>{
+    await app.press("id:refresh");await app.waitUntil(()=>app.enabled("id:refresh"));
+  };
+  await fill(a);await app.press(sampleButton);await app.waitFor(a.path);
+  expect(app.shows("Đoạn WAV của bản phối")).toBe(true);
+  await fill(b);await app.press(sampleButton);invisible();
+  await app.waitFor(uncertain);invisible();
+  await sync();
+  expect(app.shows(uncertain)).toBe(true);invisible();expect(app.shows(b.path)).toBe(false);
+  // Navigation cannot retry the uncertain write or adopt its result.
+  await app.press("id:nav-mix");await app.press("id:nav-output");
+  expect(app.shows(uncertain)).toBe(true);invisible();
+  await app.press(samplePanel);await fill(b);
+  await app.press(sampleButton);await app.waitFor(retry.path);
+  expect(app.shows(uncertain)).toBe(false);
+  await fill(nextRange);await app.press(sampleButton);invisible();
+  await app.waitFor(uncertain);invisible();
+  // The unchanged, previously acknowledged receipt survives the state read,
+  // but must be clearly marked as earlier, not success of the new attempt.
+  await sync();await app.waitFor("Đoạn WAV đã xác minh trước đó");
+  expect(app.texts()).toContain(retry.path);expect(app.shows(uncertain)).toBe(true);
+  await app.press(sampleButton);invisible();await app.waitFor(denied);invisible();
+  expect(app.shows(uncertain)).toBe(false);
+  await sync();await app.waitFor(retry.path);
+  expect(app.shows("Đoạn WAV của bản phối")).toBe(true);
+  expect(app.shows("Đoạn WAV đã xác minh trước đó")).toBe(false);
+  expect(app.shows(uncertain)).toBe(false);
+  await app.press(sampleButton);invisible();await app.waitFor(nextRange.path);
+  expect(app.shows("Đoạn WAV của bản phối")).toBe(true);
+  expect(app.shows(uncertain)).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual(
+    [a,b,b,nextRange,nextRange,nextRange].map(v=>({revision:7,previewId,startFrame:v.startFrame,endFrame:v.endFrame})));
+  expect(app.audio()).toEqual([]);
+});
+
 test("sample draft: explicit range with odd tempo, tab/collapse/switch and lost receipt never revive stale text",async()=>{
   let next:object=odd;
   const app=await open("./main.tsx",{...small,network:{"GET */api/state":()=>({body:next})}});

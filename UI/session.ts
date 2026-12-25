@@ -298,6 +298,11 @@ export function session() {
   // path, selected track or rounded time label is never a source or a region.
   let rangeOwner:{id:string;url:string;revision:number}|undefined;
   let issued:(RangeRequest & {path?:string})|undefined;
+  // A new excerpt write hides the displayed older receipt until a reply or
+  // authenticated state read verifies it again. A lost acknowledgement does
+  // not prove a file was absent, nor authorize adopting a different receipt.
+  const rangeReadbackPending=signal(false);
+  const rangeAckUnknown=signal(false);
   const rangeBusy=()=>running() && state()?.job.kind==="export-range";
   const samePreview=(s:State)=>s.rangeExportAvailable===true && !!rangeOwner &&
     rangeOwner.id===s.rangePreviewId && s.revision===rangeOwner.revision &&
@@ -361,7 +366,7 @@ export function session() {
        v.count>=v.total || v.scale<=1 || Math.round(v.total/v.scale)!==v.count) return null;
     return {previewId:rangeOwner.id,startFrame:v.first,endFrame:v.end};
   };
-  const rangeResult=()=>rangeReady() && issued?.path?state()?.rangeExport??null:null;
+  const rangeResult=()=>!rangeReadbackPending() && rangeReady() && issued?.path?state()?.rangeExport??null:null;
   function observeRange(s:State,submitted?:RangeRequest) {
     const id=s.rangePreviewId, result=s.rangeExport;
     if(typeof id==="string" && /^[a-f0-9]{32}$/.test(id) && s.previewUrl && id!==rangeOwner?.id)
@@ -513,12 +518,14 @@ export function session() {
     }
     state.set(next);
     offline.set(false);
+    rangeReadbackPending.set(false);
     playSyncRequired.set(false);
     zoom.follow(running() && !rangeBusy()?null:preview(),next.revision,next.report);
     if(!tracks().some(t=>t.id===selected())) selected.set(tracks()[0]?.id || "");
     if(next.job.state==="error" && !missingStemJob(next.job)) problem.set(errorText(next.job.message||
       (next.job.kind==="export-range"?"Không xuất được đoạn WAV. Hãy thử lại.":
        next.job.kind==="measure"?"Không đo được bản xuất. Hãy thử lại.":"Không dựng được âm thanh.")));
+    else if(next.job.state!=="error" && rangeAckUnknown()) problem.set(uncertainRange);
   }
   function inspectBatchReadback(next:State) {
     const waiting=awaitingBatch;
@@ -598,7 +605,7 @@ export function session() {
     try {
       const next=await request("state");
       if(ticket!==serial || disposed || !inspectBatchReadback(next) || !inspectFullExport(next)) return;
-      if(running() || next.revision!==state()?.revision || next.previewUrl!==preview() ||
+      if(rangeReadbackPending() || running() || next.revision!==state()?.revision || next.previewUrl!==preview() ||
          next.job.state!==state()?.job.state || next.job.kind!==state()?.job.kind ||
          next.job.code!==state()?.job.code ||
          (missingStemJob(next.job) && next.job.message!==state()?.job.message) ||
@@ -619,7 +626,7 @@ export function session() {
       stop(); zoom.follow(null,0); offline.set(true);
       if(awaitingBatch) batchPresent.set(false);
       if(awaitingFullExport) fullExportReadback.set("uncertain");
-      problem.set(awaitingRange?uncertainRange:awaitingBatch?uncertainBatch:awaitingFullExport?"":errorText(e));
+      problem.set(awaitingRange || rangeAckUnknown()?uncertainRange:awaitingBatch?uncertainBatch:awaitingFullExport?"":errorText(e));
     } finally { if(ticket===serial) schedule(); }
   }
   function restoreMix(before:State,next:State) {
@@ -656,7 +663,8 @@ export function session() {
     const batchReadbackTicket=batchReadbackEpoch;
     const submittedBatch=path==="import-batch"?batchReadback(state(),(params as {names?:unknown}).names):null;
     const submittedExport=path==="export"?exportReadback(state()):null;
-    if(path!=="state") { clearBatchReadback(); clearFullExportReadback(); }
+    if(path!=="state") { clearBatchReadback(); clearFullExportReadback(); rangeAckUnknown.set(false); }
+    if(slice) rangeReadbackPending.set(true);
     ++serial;
     clearTimeout(timer);
     ++copyEpoch;
@@ -676,7 +684,11 @@ export function session() {
       const unconfirmed=mixReadback();
       if(path==="state" && unconfirmed) restoreMix(unconfirmed,next);
       else apply(next,command,slice??undefined);
-      if(slice && next.job.state==="done" && !rangeResult()) problem.set(uncertainRange);
+      if(slice && next.job.state==="done" && !rangeResult()) {
+        rangeAckUnknown.set(true);
+        rangeReadbackPending.set(true);
+        problem.set(uncertainRange);
+      }
       return true;
     } catch(e) {
       if(disposed) return false;
@@ -730,7 +742,11 @@ export function session() {
         return false;
       } else if(slice && !(e instanceof RangeRejected)) {
         // A lost or malformed acknowledgement cannot prove that no file
-        // was written. Do not replay the POST or start another request.
+        // was written. Keep the prior receipt hidden for verified readback,
+        // and preserve the check-Exports advice across state-only reads.
+        // Do not replay or adopt an unacknowledged new result.
+        rangeAckUnknown.set(true);
+        rangeReadbackPending.set(true);
         problem.set(uncertainRange);
         return false;
       } else if(path==="state") {
@@ -747,6 +763,10 @@ export function session() {
         if(readFor==="verify-playback" || needsPlaybackSync()) {
           playSyncRequired.set(true);
           problem.set(playbackSyncWarning);
+          return false;
+        }
+        if(rangeAckUnknown()) {
+          problem.set(uncertainRange);
           return false;
         }
       }
@@ -844,6 +864,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,exportUnverified,exportPath,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,missingStemProblem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,seekRuler,cueWindow,repeat,copyPath,copyingPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,rangeAckUnknown,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,missingStemProblem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,seekRuler,cueWindow,repeat,copyPath,copyingPath};
 }
 export type Session=ReturnType<typeof session>;
