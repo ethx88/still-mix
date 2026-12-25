@@ -62,6 +62,12 @@ def _pcm_peak(stream, channels, bits, frames):
     raw = stream.read(size)
     if len(raw) != size:
         raise ValueError("WAV data truncated during waveform read")
+    # Integer PCM silence is all-zero bytes at every supported width.
+    # The full checked read has already completed; avoid expanding and
+    # scanning signed words for that block. Boundaries and cancel checks
+    # still belong to read(), and any nonzero byte takes the original path.
+    if size and bits in (16, 24, 32) and raw == bytes(size):
+        return 0.
     if bits == 24:
         # Left-align signed little-endian PCM24 in a signed 32-bit word.
         # Dividing by 2**31 then equals the original sample / 2**23 exactly.

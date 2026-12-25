@@ -36,6 +36,40 @@ class IntegerClipPeaks(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     clip_peaks._pcm_peak(io.BytesIO(raw[:-1]), channels, bits, frames)
 
+    def test_zero_blocks_are_exact_and_cannot_hide_tiny_or_truncated_samples(self):
+        from unittest.mock import patch
+
+        for bits in (16, 24, 32):
+            width = bits // 8
+            scale = 1 << (bits - 1)
+            for channels in (1, 2):
+                for frames in (1, 95, 4095, 4096):
+                    with self.subTest(bits=bits, channels=channels, frames=frames):
+                        size = frames * channels * width
+                        # A complete all-zero integer PCM block needs no word
+                        # expansion. A short read must still fail, even if zero.
+                        with patch.object(clip_peaks.struct, "unpack",
+                                          side_effect=AssertionError("unnecessary word expansion")):
+                            self.assertEqual(
+                                clip_peaks._pcm_peak(io.BytesIO(bytes(size)), channels, bits, frames), 0.)
+                            with self.assertRaises(ValueError):
+                                clip_peaks._pcm_peak(io.BytesIO(bytes(size - 1)), channels, bits, frames)
+                        # One nonzero byte may be the quietest signed sample in
+                        # either channel, at either limit of a partial block.
+                        for offset in (0, size - width):
+                            for value in (1, -1, -scale, scale - 1):
+                                raw = bytearray(size)
+                                raw[offset:offset + width] = value.to_bytes(width, "little", signed=True)
+                                self.assertEqual(
+                                    clip_peaks._pcm_peak(io.BytesIO(raw), channels, bits, frames),
+                                    abs(value) / scale)
+        # Unsupported unsigned PCM8 and an impossible empty block do not
+        # receive the new silence shortcut.
+        with self.assertRaises(clip_peaks.struct.error):
+            clip_peaks._pcm_peak(io.BytesIO(b"\0"), 1, 8, 1)
+        with self.assertRaises(ValueError):
+            clip_peaks._pcm_peak(io.BytesIO(b""), 1, 16, 0)
+
     def test_40_second_boundary_24_bit_opposite_phase(self):
         bridge = fixture.BridgeWorkflow()
         with tempfile.TemporaryDirectory(prefix="Stillmix-measure-limit-") as root:
