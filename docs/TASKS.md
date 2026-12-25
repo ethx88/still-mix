@@ -1,6 +1,6 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.108 ẩn số đo dựng và lời mời tua chưa xác minh khi mất kết nối; giữ thiết lập và khôi phục hiển thị từ lần đọc trạng thái hợp lệ. Giữ tối ưu FIR ở .107 và tối ưu đuôi WAV ở .106, PCM, nguồn, master cũ và quyền MCP.
+- **Hiện tại:** Stillmix 0.1.109 giải thích mono pan và stereo balance cạnh thanh Trái / phải của WAV; không đoán số kênh, đổi luật pan hoặc đọc thêm nguồn. Giữ quyền MCP, cách dựng, PCM và bản xuất; giữ sửa trạng thái chưa xác minh ở .108, tối ưu FIR .107 và đuôi WAV .106.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
 - **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; kiểm phản hồi muộn của đoạn đã xuất; đã kiểm mở lại dự án và đổi nguồn cùng tên khi dịch vụ đóng. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
@@ -150,3 +150,5 @@
 - [ ] Trên Mac, đo bộ fixture đổi tần số có khoảng 0 trên cùng thiết bị; tách thời gian dựng khỏi độ trễ phát. Không suy từ đo Linux.
 
 - [x] 0.1.108: mất kết nối ẩn số đo, waveform và lời mời tua chưa xác minh; lần Đồng bộ hợp lệ không tự dựng, ghi hay phát. Mở lại cùng revision không kế thừa chứng nhận bản xuất hoặc Hoàn tác của phiên đã đóng.
+
+- [x] 0.1.109: phân biệt mono pan và stereo balance, kiểm WAV bất đối xứng, nhiều Solo gồm kênh bị Tắt tiếng, gain, Hoàn tác/Làm lại và đoạn có mẫu đúng 0 vì stereo balance giữ phía im.

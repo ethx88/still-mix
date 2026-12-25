@@ -65,6 +65,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Trong bảng Cắt clip, Enter từ một trong hai ô áp dụng cùng cặp mốc như nút Lưu. Không áp dụng khi mốc chưa hợp lệ, không đổi, đang bận hoặc bản nháp không còn khớp.
 
+- Cạnh thanh Trái / phải của WAV, phân biệt cách phân bổ tín hiệu mono giữa hai kênh và stereo balance (chỉ giảm kênh đối diện, không chuyển tín hiệu giữa hai phía). Đây là lời giải thích chung, không xác định số kênh của WAV đang chọn; nếu phần stereo được giữ vốn im thì phần khô có thể im. Giữ luật equal-power mono, cosine balance stereo và quyền hiện có.
 - Khi Trái / phải đã xác nhận ở một cực và Độ vang khác 0, bảng chỉnh nhắc vang stereo có thể sang bên còn lại dù tín hiệu khô chỉ một bên. Đặt Độ vang 0% nếu cần riêng kênh đó chỉ ở một bên; không đổi thiết lập tự động. Vang được gửi sau EQ, âm lượng và pan; chỉ dựng trong thời lượng bản phối.
 
 - Nếu một WAV có trong Nguồn WAV được liên kết từ nhiều ID kênh hiện có, chỉ liệt kê tên tệp một lần; bên dưới có số và tên từng kênh cùng nút Gỡ nhắm theo ID kênh. Không tự gỡ kênh khác, không xóa tệp, không thêm bản sao tệp hay đổi điều kiện nhập. Nếu chỉ còn một kênh liên kết, giữ hàng đơn như trước.

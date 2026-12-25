@@ -404,6 +404,46 @@ function withStem(startFrame?:number) {
   return data;
 }
 
+test("WAV Inspector distinguishes mono pan and stereo balance without claiming the source channel count",async()=>{
+  const initial=state(), base=initial.project.tracks[0];
+  const data={...initial,project:{...initial.project,tracks:[
+    {...base,id:"wav1",instrument:"wav",name:"Jazz",file:"Inputs/A.wav",pan:1,send:0},
+    {...base,id:"wav2",instrument:"wav",name:"Jazz",file:"Inputs/B.wav",pan:0,send:0},
+    {...base,id:"guitar"}
+  ]},inputs:["A.wav","B.wav"]};
+  const note="id:pan-channel-note";
+  const name="WAV mono: phân bổ một tín hiệu giữa trái và phải. WAV stereo: cân bằng trái phải bằng cách giảm kênh đối diện, không chuyển tín hiệu sang kênh kia.";
+  for(const [width,height] of [[1024,660],[1440,900]]) {
+    let online=true;
+    const app=await open("./main.tsx",{...desktop,platform:"web",width,height,network:{
+      "GET */api/state":()=>online?{body:data}:{error:"offline"}
+    }});
+    const check=async()=>{
+      await app.waitFor(note);
+      expect(app.accessibility(note)?.label).toBe(name);
+      expect(app.accessibility("label:Trái / phải")?.name).toBe("Trái / phải");
+      if(app.layout(note)?.clipped) await app.scroll("id:inspector-scroll",100);
+      expect(app.layout(note)?.clipped).toBe(false);
+      expect(app.texts().some(t=>t.includes("WAV mono: phân bổ âm L/R.")&&t.includes("Stereo: chỉ giảm phía đối diện."))).toBe(true);
+      expect(app.shows("id:send-stereo-note")).toBe(false);
+    };
+    for(const page of ["arrange","mix"]) {
+      await app.press("id:nav-"+page);
+      await app.press("id:select-wav1");await check();
+      await app.press("id:select-wav2");await check();
+      await app.press("id:select-guitar");
+      expect(app.shows(note)).toBe(false);
+      expect(app.accessibility("label:Trái / phải")?.name).toBe("Trái / phải");
+    }
+    await app.press("id:select-wav1");
+    online=false;await app.press("id:refresh");await app.waitUntil(()=>app.enabled("id:refresh")&&!app.enabled("label:Trái / phải"));
+    await check(); // Generic audio-routing help, not a claim about current data.
+    expect(app.enabled("label:Trái / phải")).toBe(false);
+    expect(app.requests().filter(q=>q.method==="POST")).toEqual([]);
+    expect(app.audio()).toEqual([]);
+  }
+});
+
 test("Inspector explains stereo send only for a confirmed one-sided channel with reverb",async()=>{
   for(const [pan,send,visible] of [[-1,1,true],[1,.3,true],[0,.3,false],[-1,0,false]] as const) {
     const data=withStem(480);
