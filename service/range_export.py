@@ -133,6 +133,7 @@ def _stage(folder, size, cancel):
     parent = Path(tempfile.mkdtemp(prefix=".mix-", dir=folder))
     parent_id = identity(parent.lstat())[:2]
     temp = parent / "range.wav"
+    primary = None
     try:
         storage.check_copy_space(parent, size)
         _check_cancel(cancel)
@@ -140,15 +141,46 @@ def _stage(folder, size, cancel):
             try:
                 os.fchmod(out.fileno(), 0o600)
                 yield temp, out
+            except BaseException as exc:
+                primary = exc
+                raise
             finally:
                 with suppress(FileNotFoundError):
                     if (identity(parent.lstat())[:2] == parent_id
                             and identity(temp.lstat()) == identity(os.fstat(out.fileno()))):
                         temp.unlink()
+    except OSError as exc:
+        # The same owned cleanup is always attempted. If unlink or close
+        # also fails, preserve an earlier primary proof/copy failure
+        # (including InvalidPreview and CHECK_EXPORTS). A cleanup-only
+        # error still propagates, and a successful link is marked outside.
+        if primary is not None and primary is not exc:
+            raise primary from None
+        raise
     finally:
         with suppress(OSError):
             if identity(parent.lstat())[:2] == parent_id:
                 parent.rmdir()  # Only if empty.
+
+
+@contextmanager
+def _publication_errors():
+    # A successful link is the commit. An OSError during later validation
+    # or context cleanup (including a second attempt to unlink the stage)
+    # must not turn that publication into a known pre-commit failure.
+    linked = False
+
+    def commit(temp, final):
+        nonlocal linked
+        os.link(temp, final, follow_symlinks=False)
+        linked = True
+
+    try:
+        yield commit
+    except OSError:
+        if linked:
+            raise Conflict(CHECK_EXPORTS) from None
+        raise
 
 
 def publish(store, receipt, preview_id, start, end, *, cancel, commit_gate):
@@ -169,7 +201,7 @@ def publish(store, receipt, preview_id, start, end, *, cancel, commit_gate):
     validate_span(start, end, frames)
     size = HEADER.size + (end - start) * _STRIDE
     snap = receipt.snap
-    with store.locked(create=True, rendering=True, cancel=cancel):
+    with _publication_errors() as commit, store.locked(create=True, rendering=True, cancel=cancel):
         if store.read(cancel=cancel) != snap:
             raise Conflict(_STALE)
         _match(receipt)
@@ -198,7 +230,7 @@ def publish(store, receipt, preview_id, start, end, *, cancel, commit_gate):
                                 or identity(os.fstat(out.fileno())) != staged):
                             raise Conflict(_OUTPUT)
                         _check_cancel(cancel)
-                        os.link(temp, final, follow_symlinks=False)
+                        commit(temp, final)
                     # The link is the commit. Link count changes ctime. Take the
                     # new identity from the same open descriptor. Never "roll
                     # back" final by pathname: it may already be a replacement.
