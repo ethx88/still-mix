@@ -548,7 +548,9 @@ function Output(p:{m:Session}) {
     </View>
     <If when={!!m.rangeResult()}>
       <View style={{...card,padding:20,gap:10}}>
-        <Text style={{fontWeight:640,color:ink,fontSize:17}}>Đoạn WAV của bản phối</Text>
+        <Text testID="range-title" style={{fontWeight:640,color:ink,fontSize:17}}>
+          {m.rangeAckUnknown()?"Đoạn WAV đã xác minh trước đó":"Đoạn WAV của bản phối"}
+        </Text>
         <Text testID="range-saved" style={{...mono,color:green}}>{savedRange(m)}</Text>
         <Text style={{fontSize:13,color:soft}}>Trích từ bản nghe thử, giữ nguyên tắt tiếng và solo. Không bao gồm mốc kết thúc.</Text>
         <Text testID="range-path" style={{...mono,userSelect:"text"}}>{m.rangeResult()?.path||""}</Text>

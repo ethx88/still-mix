@@ -1,8 +1,8 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.109 giải thích mono pan và stereo balance cạnh thanh Trái / phải của WAV; không đoán số kênh, đổi luật pan hoặc đọc thêm nguồn. Giữ quyền MCP, cách dựng, PCM và bản xuất; giữ sửa trạng thái chưa xác minh ở .108, tối ưu FIR .107 và đuôi WAV .106.
+- **Hiện tại:** Stillmix 0.1.110 tạm ẩn đoạn WAV cũ khi lần xuất đoạn mới chờ hoặc mất phản hồi, giữ cảnh báo kiểm tra Exports/ qua Đồng bộ; chỉ hiện lại đoạn cũ còn khớp với nhãn đã xác minh trước. Giữ mono pan/stereo balance ở .109, bản nghe thử, WAV nguồn/master/số đo, engine và quyền MCP.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
-- **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; kiểm phản hồi muộn của đoạn đã xuất; đã kiểm mở lại dự án và đổi nguồn cùng tên khi dịch vụ đóng. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
+- **Tiếp theo trên cloud:** Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; kiểm thêm lỗi đích/thiết bị trong lúc xuất; đã kiểm mất/phản hồi muộn của đoạn, mở lại dự án và đổi nguồn cùng tên khi dịch vụ đóng. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
 
 ## Đã hoàn thành trong 0.1.0
@@ -152,3 +152,5 @@
 - [x] 0.1.108: mất kết nối ẩn số đo, waveform và lời mời tua chưa xác minh; lần Đồng bộ hợp lệ không tự dựng, ghi hay phát. Mở lại cùng revision không kế thừa chứng nhận bản xuất hoặc Hoàn tác của phiên đã đóng.
 
 - [x] 0.1.109: phân biệt mono pan và stereo balance, kiểm WAV bất đối xứng, nhiều Solo gồm kênh bị Tắt tiếng, gain, Hoàn tác/Làm lại và đoạn có mẫu đúng 0 vì stereo balance giữ phía im.
+
+- [x] 0.1.110: kiểm mất phản hồi sau khi đã lưu đoạn mới và trước khi dịch vụ nhận; Đồng bộ không nhận nhầm đoạn, giữ cảnh báo kiểm Exports/, phân biệt đoạn cũ đã xác minh, phản hồi đến muộn, xung đột 409 và lần xuất mới chủ động.
