@@ -276,20 +276,23 @@ def run(nsh, browser, work, kind):
                     if kind=="fade":
                         tab.click("wav-fades")
                         tab.click("select-stem2")
-                        # The channel heading's rename button is an
-                        # additional keyboard stop before the inspector fields.
-                        count=8
+                        # The heading has two explicit keyboard stops:
+                        # precise gain and rename, before the inspector fields.
+                        count=9
                         steps=(("Fade vào","fadeInFrames",(13824,13872)),
                                ("Fade ra","fadeOutFrames",(13248,13296)))
                     else:
                         # Two one-sample nudge buttons and the exact sample
                         # entry sit after the coarse placement controls.
-                        count=16
+                        count=17
                         steps=(("Âm trầm","lowDb",(.5,1)),
                                ("Âm cao","highDb",(.5,1)),
                                ("Độ vang","send",(.01,.02)))
+                    gain_entry_stop=False
                     for _ in range(count):
                         tab.key("Tab")
+                        gain_entry_stop |= tab.active()[0]=="Nhập âm lượng chính xác của Kênh 2 · Jazz"
+                    assert gain_entry_stop, "skipped the new exact-gain keyboard stop"
                     expected=[]
                     for group,(label,field,values) in enumerate(steps):
                         if group:

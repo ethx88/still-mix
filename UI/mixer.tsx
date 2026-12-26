@@ -609,7 +609,49 @@ function Strip(p:{index:number;reveal:ReturnType<typeof revealOnEntry>;m:Session
 export function InspectorHeading(p:{m:Session;scope:string}) {
   const m=p.m;
   type Rename={id:string;scope:string;revision:number;base:string;text:string};
-  const draft=signal<Rename|null>(null);
+  type GainDraft={id:string;scope:string;revision:number;base:number;text:string};
+  const draft=signal<Rename|null>(null), gainDraft=signal<GainDraft|null>(null);
+  // Gain entry is in dB, not the measured dBFS peak. Accept either common
+  // decimal separator, exactly tenths in the existing service range.
+  function parseGain(raw:string):number|null {
+    const match=/^([+\-−]?)(\d{1,2})(?:[.,](\d))?$/.exec(raw.trim());
+    if(!match) return null;
+    const magnitude=Number(match[2])*10+Number(match[3]||"0");
+    const tenth=match[1]==="-" || match[1]==="−"?-magnitude:magnitude;
+    return tenth>=-600 && tenth<=120?(tenth===0?0:tenth/10):null;
+  }
+  const gainOwn=(d:GainDraft)=>m.current()?.id===d.id && p.scope===d.scope;
+  const gainStale=()=>{
+    const d=gainDraft();return !!d && (!gainOwn(d) || m.state()?.revision!==d.revision || m.current()?.gainDb!==d.base);
+  };
+  const gainValue=()=>parseGain(gainDraft()?.text??"");
+  const gainValid=()=>!gainStale() && gainValue()!==null;
+  const gainDirty=()=>gainValue()!==gainDraft()?.base;
+  let focusedGain=false, composingGain=false, gainEscape:(()=>void)|undefined;
+  function releaseGainEscape() {gainEscape?.();gainEscape=undefined;}
+  function cancelGain() {if(!m.pending()) gainDraft.set(null);}
+  function bindGainEscape() {
+    releaseGainEscape();
+    if(focusedGain && !composingGain) gainEscape=keymap.bind("escape",cancelGain,{when:"always",forFocus:true,overFocused:true});
+  }
+  function blurGain() {focusedGain=false;composingGain=false;releaseGainEscape();}
+  effect(()=>{const d=gainDraft();if(d && !gainOwn(d)) gainDraft.set(null);if(!d) blurGain();});
+  cleanup(releaseGainEscape);
+  function openGain() {
+    const t=m.current(), state=m.state();
+    if(!t || !state || draft() || gainDraft() || m.locked()) return;
+    // Preserve an off-grid value read from an agent, without rounding it
+    // during the act of opening. It changes only on an explicit valid edit.
+    gainDraft.set({id:t.id,scope:p.scope,revision:state.revision,base:t.gainDb,text:String(t.gainDb).replace(".",",")});
+  }
+  async function saveGain() {
+    const d=gainDraft(), value=gainValue();
+    if(!d || !gainOwn(d) || m.locked() || composingGain || gainStale() || value===null) return;
+    if(value===d.base) return;
+    if(await m.mix(d.id,{gainDb:value})) {
+      if(gainDraft()===d) gainDraft.set(null);
+    }
+  }
   const title=computed(()=>{
     const t=m.current();
     if(!t) return "";
@@ -634,7 +676,7 @@ export function InspectorHeading(p:{m:Session;scope:string}) {
   });
   function open() {
     const t=m.current(), s=m.state();
-    if(t && s && !m.locked() && !draft())
+    if(t && s && !m.locked() && !draft() && !gainDraft())
       draft.set({id:t.id,scope:p.scope,revision:s.revision,base:t.name,text:t.name});
   }
   async function save() {
@@ -645,13 +687,41 @@ export function InspectorHeading(p:{m:Session;scope:string}) {
     }
   }
   return <View style={{borderBottomWidth:1,borderColor:edge}}>
-    <View style={{...row,height:36,gap:8,paddingHorizontal:15}}>
+    <View style={{...row,height:36,gap:5,paddingHorizontal:12}}>
       <Mark name={instrument()} color={tint(instrument())} size={18}/>
       <Text testID="channel-name" role="header" accessibilityLabel={title()}
         style={{flex:1,fontWeight:650,fontSize:16,color:ink,numberOfLines:1}}>{title()}</Text>
+      <Action id="gain-exact" title="dB" hint={"Nhập âm lượng chính xác của "+title()}
+        disabled={m.locked() || !!draft() || !!gainDraft()} run={openGain}/>
       <Action id="rename-channel" title="Đổi tên" hint={"Đổi tên "+title()} icon="edit" hiddenLabel
-        disabled={m.locked() || !!draft()} run={open}/>
+        disabled={m.locked() || !!draft() || !!gainDraft()} run={open}/>
     </View>
+    <If when={!!gainDraft()}>
+      <View captureKeys={["escape"]} onKeyDown={e=>{
+        if(e.key==="Escape" && !e.cancelled && !e.repeat && !e.isComposing && !composingGain) cancelGain();
+      }} style={{paddingHorizontal:12,paddingBottom:7,gap:5}}>
+        <Text style={{color:soft,fontSize:12}}>Âm lượng kênh · dB</Text>
+        <Input testID="gain-entry" accessibilityLabel={"Âm lượng chính xác của "+title()+" (dB)"}
+          accessibilityHint="Từ −60 đến +12 dB, bước 0,1. Enter lưu, Esc hủy."
+          autoFocus selectTextOnFocus autoCorrect={false} autoCapitalize="none"
+          value={gainDraft()?.text??""} readonly={m.locked() || gainStale()} submitBehavior="submit"
+          onSubmit={()=>{void saveGain();}}
+          onChange={e=>{const d=gainDraft();if(d && gainOwn(d) && !m.locked() && !gainStale()) gainDraft.set({...d,text:e.value});}}
+          onFocus={()=>{focusedGain=true;bindGainEscape();}}
+          onBlur={blurGain} onCompositionChange={e=>{composingGain=e.composing;bindGainEscape();}}
+          style={{...mono,height:28,borderRadius:5,paddingHorizontal:8,backgroundColor:"#101013",
+            borderWidth:1,borderColor:edge,caretColor:accent}} focusStyle={{borderColor:accent}}/>
+        <Text testID="gain-exact-hint" accessibilityLiveRegion="polite"
+          style={{fontSize:11,lineHeight:14,color:gainValid()?soft:accent}}>
+          {gainStale()?"Dự án đã thay đổi. Hủy rồi nhập lại.":"−60 đến +12 dB, bước 0,1. Dấu phẩy hoặc chấm."}
+        </Text>
+        <View style={{...row,gap:6,justifyContent:"flex-end"}}>
+          <Action id="gain-exact-save" title="Lưu" hint="Lưu âm lượng chính xác" primary
+            disabled={m.locked() || !gainValid() || !gainDirty()} run={()=>{void saveGain();}}/>
+          <Action id="gain-exact-cancel" title="Hủy" hint="Hủy nhập âm lượng chính xác" disabled={m.pending()} run={cancelGain}/>
+        </View>
+      </View>
+    </If>
     <If when={!!draft()}>
       <View style={{paddingHorizontal:15,paddingBottom:8,gap:6}}>
         <Input testID="rename-input" accessibilityLabel="Tên hiển thị của kênh" autoFocus autoCorrect={false}

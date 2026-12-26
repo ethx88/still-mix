@@ -3387,3 +3387,71 @@ test("WAV exact fade draft: no-op, cancel, selection/section/page/revision disca
   await draft();await app.press(save);await app.waitUntil(()=>!app.shows(input));
   expect(posts()).toEqual([{revision:8,trackId:"stem",changes:{fadeInFrames:11,fadeOutFrames:53}}]);
 });
+
+test("selected exact gain: tenths with comma or dot, strict limits, one edit and undo by ID",async()=>{
+  const data=withStem(8191), first=data.project.tracks[1] as Track, tracks=data.project.tracks as Track[];
+  Object.assign(first,{name:"Jazz",gainDb:0});
+  const other={...first,id:"other",name:"Jazz",file:"Inputs/Other.wav",gainDb:-4.025};
+  tracks.splice(2,0,other);
+  const app=await fixture(data), button="id:gain-exact",input="id:gain-entry",save="id:gain-exact-save";
+  const edits=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const type=async(v:string)=>{await app.clear(input);if(v) await app.type(input,v);};
+  await app.setViewport(1024,660);await app.press("id:select-other");
+  expect(app.accessibility(button)?.name).toBe("Nhập âm lượng chính xác của Kênh 3 · Jazz");
+  for(const id of [button,"id:channel-name","id:rename-channel"])expect(app.layout(id)?.clipped).toBe(false);
+  await app.press(button);
+  expect(app.accessibility(input)?.name).toBe("Âm lượng chính xác của Kênh 3 · Jazz (dB)");
+  expect(app.value(input)).toBe("-4,025"); // Never round when opening an agent's finer value.
+  expect(app.enabled("id:rename-channel")).toBe(false);
+  for(const id of [input,save,"id:gain-exact-cancel","id:master"])expect(app.layout(id)?.clipped).toBe(false);
+  for(const invalid of ["-4,025","","NaN","Infinity","1e1","−60.1","12,1","3.","3,","2,,0","1.23","1 0","--1"]) {
+    await type(invalid);expect(app.enabled(save)).toBe(false);await app.submit(input);expect(edits()).toEqual([]);
+  }
+  await type("-3,7");expect(app.enabled(save)).toBe(true);
+  await app.submit(input);await app.waitUntil(()=>!app.shows(input));
+  expect(edits()).toEqual([{revision:7,trackId:"other",changes:{gainDb:-3.7}}]);
+  expect(other.gainDb).toBe(-3.7);expect(first.gainDb).toBe(0);
+  expect(app.texts()).toContain("-3.7 dB");
+  await app.press("id:undo");expect(other.gainDb).toBe(-4.025);
+  await app.press("id:redo");expect(other.gainDb).toBe(-3.7);
+  await app.press(button);await type("−60.0");await app.press(save);await app.waitUntil(()=>!app.shows(input));
+  await app.press(button);await type("+12,0");await app.press(save);await app.waitUntil(()=>!app.shows(input));
+  expect(edits()).toEqual([
+    {revision:7,trackId:"other",changes:{gainDb:-3.7}},
+    {revision:8,trackId:"other",changes:{gainDb:-4.025}},
+    {revision:9,trackId:"other",changes:{gainDb:-3.7}},
+    {revision:10,trackId:"other",changes:{gainDb:-60}},
+    {revision:11,trackId:"other",changes:{gainDb:12}}
+  ]);
+  expect(first.gainDb).toBe(0);
+  await app.setViewport(1440,900);await app.press("id:nav-arrange");await app.press(button);
+  expect(app.value(input)).toBe("12");
+  await app.press("id:gain-exact-cancel");await app.press("id:select-guitar");
+  await app.press(button);expect(app.accessibility(input)?.name).toContain("Kênh 1");
+  await type("-0,0");await app.submit(input);await app.waitUntil(()=>!app.shows(input));
+  expect(edits().at(-1)).toEqual({revision:12,trackId:"guitar",changes:{gainDb:0}});
+});
+
+test("selected exact gain draft: no-op, cancel, stale revision, switch channel or page never write",async()=>{
+  const data=withStem(), first=data.project.tracks[1] as Track, tracks=data.project.tracks as Track[];
+  Object.assign(first,{name:"Jazz",gainDb:-4});
+  tracks.push({...first,id:"other",name:"Jazz",file:"Inputs/Other.wav",gainDb:-2});
+  const app=await fixture(data), button="id:gain-exact",input="id:gain-entry",save="id:gain-exact-save";
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const draft=async()=>{await app.press(button);await app.clear(input);await app.type(input,"-8,2");};
+  await app.press("id:select-stem");await app.press(button);
+  expect(app.value(input)).toBe("-4");expect(app.enabled(save)).toBe(false);
+  await app.submit(input);expect(posts()).toEqual([]);await app.press("id:gain-exact-cancel");
+  await draft();await app.keyboard.press("tab");expect(posts()).toEqual([]);
+  await app.press("id:gain-exact-cancel");
+  await draft();await app.press("id:select-other");expect(app.shows(input)).toBe(false);
+  await app.press(button);expect(app.value(input)).toBe("-2");await app.press("id:gain-exact-cancel");
+  await app.press("id:select-stem");await draft();await app.press("id:nav-arrange");expect(app.shows(input)).toBe(false);
+  await app.press("id:nav-mix");await draft();
+  data.revision++;
+  await app.press("id:refresh");await app.waitUntil(()=>!app.enabled(save));
+  expect(app.texts()).toContain("Dự án đã thay đổi. Hủy rồi nhập lại.");
+  expect(app.value(input)).toBe("-8,2");await app.keyboard.press("enter");expect(posts()).toEqual([]);
+  await app.press("id:gain-exact-cancel");await draft();await app.press(save);await app.waitUntil(()=>!app.shows(input));
+  expect(posts()).toEqual([{revision:8,trackId:"stem",changes:{gainDb:-8.2}}]);
+});

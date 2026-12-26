@@ -33,8 +33,9 @@ test("placement on Web: consecutive keyboard steps preserve focus through their 
   }});
   await app.press("id:nav-mix");
   await app.press("id:select-stem2");
-  // The channel heading's rename button precedes the placement controls.
-  for(let i=0;i<8;i++) await app.keyboard.press("tab");
+  // The new precise-gain button and the existing rename button precede the placement controls.
+  expect(app.accessibility("id:gain-exact")?.name).toBe("Nhập âm lượng chính xác của Kênh 2 · Jazz");
+  for(let i=0;i<9;i++) await app.keyboard.press("tab");
   await app.keyboard.press("left"); // At the lower bound: no write.
   expect(edits).toEqual([]);
   for(const value of ["0,01 s","0,02 s"]) {

@@ -1,4 +1,4 @@
-# Stillmix 0.1.118 · bản thử NSH
+# Stillmix 0.1.119 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -17,6 +17,8 @@ Trên NSH Web, thanh âm lượng hoặc trái/phải giữ tiêu điểm qua l�
 Nếu đổi kênh hoặc đổi màn hình khi còn giữ thanh trượt, Stillmix bỏ thao tác đang kéo thay vì áp giá trị vào kênh vừa chọn. Kéo và thả bình thường vẫn lưu một lần.
 
 Khi bấm **Đo LUFS** và lần đồng bộ xác nhận bản WAV đã xuất không còn hợp lệ, Stillmix giữ chỉ dẫn xuất lại thay vì thay bằng thông báo chung. Khi không xác nhận được tình trạng, vẫn dùng thông báo chung.
+
+Trong **Dòng thời gian** và **Bàn mix**, chọn đúng kênh rồi bấm **dB** cạnh tên kênh ở đầu bảng chỉnh để nhập âm lượng từ −60 đến +12 dB, bước 0,1 dB (dấu phẩy hoặc chấm). Enter/Lưu áp dụng một lần, Esc/Hủy không ghi. Thanh trượt bước 0,5 dB vẫn dùng được; đây là gain của kênh, không phải đỉnh dBFS. Dựng lại để nghe sau khi lưu.
 
 Sau khi dựng thử, ở **Dòng thời gian → Vùng đã chọn** của clip WAV, xem khoảng mẫu 48 kHz đã được xác minh và bấm **Xuất đoạn bản phối** để xuất đúng khoảng clip (không gồm mốc kết thúc). Đây là đoạn của toàn bản phối theo Tắt tiếng/Solo hiện tại, không phải stem riêng hay file nguồn. Không phụ thuộc khung phóng; đoạn toàn bài vẫn dùng Xuất WAV.
 
