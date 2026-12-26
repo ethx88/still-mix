@@ -94,11 +94,15 @@ export function Mark(p:{name:string; color:string; size?:number}) {
 }
 
 export function Action(p:{id:string; title:string; run:()=>void; icon?:string; primary?:boolean;
-  selected?:boolean; color?:string; hiddenLabel?:boolean; disabled?:boolean; hint?:string; webToggle?:boolean}) {
+  selected?:boolean; color?:string; hiddenLabel?:boolean; disabled?:boolean; hint?:string; shortcut?:string; webToggle?:boolean}) {
   // An opted-in Web toggle is a button with pressed state, not a selected item.
   const webToggle=platform.name==="web" && p.webToggle===true;
   const color=()=>p.primary?"#21140e":p.selected?(p.color||accent):ink;
-  return <Button testID={p.id} accessibilityLabel={p.hint||p.title} onPress={()=>p.run()}
+  const name=()=>p.hint||p.title;
+  return <Button testID={p.id} accessibilityLabel={p.shortcut?name()+" · "+p.shortcut:name()}
+    tooltip={p.shortcut?<View style={{padding:6,borderRadius:5,backgroundColor:"#303138"}}>
+      <Text style={{color:ink,fontSize:12}}>{name()+" · "+p.shortcut}</Text>
+    </View>:undefined} onPress={()=>p.run()}
     disabled={!!p.disabled} selected={!webToggle && !!p.selected}
     accessibilityState={webToggle?{pressed:!!p.selected}:undefined} focusVisibleStyle={focus}
     hoverStyle={{backgroundColor:p.primary?"#ffab82":"#404047"}} activeStyle={{opacity:.74}} disabledStyle={{opacity:.44}}

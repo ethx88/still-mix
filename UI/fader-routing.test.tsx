@@ -147,3 +147,81 @@ test("lost mix reply: hide previous output, leave no Undo, and verify once witho
   expect(reads).toBe(4);
   expect(app.requests().filter(q=>q.method==="POST").map(q=>q.url)).toEqual([host+"/api/mix"]);
 });
+
+test("web: history shortcuts undo and redo the confirmed channel, not the selected one",async()=>{
+  for(const width of [1024,1440]) {
+    const data=arrangementState();
+    data.project.tracks[0].name=data.project.tracks[1].name="Jazz";
+    const writes:{revision:number;trackId:string;changes:Record<string,unknown>}[]=[];
+    const app=await open("./main.tsx",{...compact,width,network:{
+      "GET */api/state":()=>({body:data}),
+      "POST */api/mix":q=>{
+        const command=JSON.parse(q.body!);
+        expect(command.revision).toBe(data.revision);
+        writes.push(command);
+        Object.assign(data.project.tracks.find(t=>t.id===command.trackId)!,command.changes);
+        data.revision++;
+        return {body:data};
+      }
+    }});
+    await app.waitFor("id:select-guitar");
+    await app.press("id:nav-mix");
+    await app.press("id:mute-piano");
+    await app.waitFor("id:undo");
+    expect(data.project.tracks[1].mute).toBe(true);
+    await app.press("id:select-guitar");
+    await app.keyboard.press("ctrl+z");
+    expect(data.project.tracks[1].mute).toBe(false);
+    expect(data.project.tracks[0].mute).toBe(false);
+    expect(app.accessibility("id:undo")?.name).toContain("Ctrl+Z");
+    expect(app.accessibility("id:redo")?.name).toContain("Ctrl+Shift+Z");
+    await app.press("id:nav-arrange");
+    await app.keyboard.press("ctrl+shift+z");
+    expect(data.project.tracks[1].mute).toBe(true);
+    expect(writes).toEqual([
+      {revision:7,trackId:"piano",changes:{mute:true}},
+      {revision:8,trackId:"piano",changes:{mute:false}},
+      {revision:9,trackId:"piano",changes:{mute:true}}
+    ]);
+  }
+});
+
+test("web: shortcut leaves text editing and non-editing views alone, and history buttons still work",async()=>{
+  const data=arrangementState(), writes:unknown[]=[];
+  const app=await open("./main.tsx",{...compact,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":q=>{
+      const command=JSON.parse(q.body!);writes.push(command);
+      expect(command.revision).toBe(data.revision);
+      Object.assign(data.project.tracks.find(t=>t.id===command.trackId)!,command.changes);
+      data.revision++;
+      return {body:data};
+    }
+  }});
+  await app.waitFor("id:select-guitar");
+  await app.press("id:nav-mix");
+  await app.press("id:mute-guitar");
+  await app.press("id:rename-channel");
+  await app.clear("id:rename-input");await app.type("id:rename-input","Nháp");
+  await app.keyboard.press("ctrl+z");
+  await app.keyboard.press("ctrl+shift+z");
+  expect(writes.length).toBe(1);
+  expect(data.project.tracks[0].name).toBe("guitar");
+  expect(data.project.tracks[0].mute).toBe(true);
+  await app.press("id:rename-cancel");
+  await app.press("id:nav-sources");
+  await app.keyboard.press("ctrl+z");
+  await app.press("id:nav-output");
+  await app.keyboard.press("ctrl+z");
+  expect(writes.length).toBe(1);
+  await app.press("id:nav-arrange");
+  await app.press("id:undo");
+  expect(data.project.tracks[0].mute).toBe(false);
+  await app.press("id:redo");
+  expect(data.project.tracks[0].mute).toBe(true);
+  expect(writes).toEqual([
+    {revision:7,trackId:"guitar",changes:{mute:true}},
+    {revision:8,trackId:"guitar",changes:{mute:false}},
+    {revision:9,trackId:"guitar",changes:{mute:true}}
+  ]);
+});
