@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, cleanup, computed, effect, mount, signal } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, computed, effect, keymap, mount, signal } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { Action, Capsule, Fader, Mark, TrackToggle, accent, card, db, edge, focus, green, ink,
@@ -600,6 +600,23 @@ function Document(p:{id:string}) {
   </Scroll>;
 }
 
+// The hardware shortcut and the existing buttons use the same confirmed
+// session history. Never take text editing/IME keys or auto-repeat a save.
+function HistoryControls(p:{m:Session;active:()=>boolean}) {
+  const m=p.m;
+  let disposed=false;
+  const undo=()=>{if(!disposed && p.active() && m.canUndo()) m.replay("undo");};
+  const redo=()=>{if(!disposed && p.active() && m.canRedo()) m.replay("redo");};
+  const unbind=keymap.bind({"mod+z":undo,"mod+shift+z":redo},{when:"notEditing",repeat:false});
+  cleanup(()=>{disposed=true;unbind();});
+  return <View style={{...row,gap:3}}>
+    <Action id="undo" title="Hoàn tác" shortcut={keymap.label("mod+z")} icon="undo"
+      hiddenLabel disabled={!m.canUndo()} run={undo}/>
+    <Action id="redo" title="Làm lại" shortcut={keymap.label("mod+shift+z")} icon="redo"
+      hiddenLabel disabled={!m.canRedo()} run={redo}/>
+  </View>;
+}
+
 function App() {
   const m=session(), page=signal("arrange"), panel=signal(true), compact=signal(false);
   const snap=signal(false); // Local option, never a project edit.
@@ -660,10 +677,7 @@ function App() {
         <View style={{flex:1}}/>
         <View style={{...row,justifyContent:"flex-end",width:294,gap:9}}>
           <If when={editing()}>
-            <View style={{...row,gap:3}}>
-              <Action id="undo" title="Hoàn tác" icon="undo" hiddenLabel disabled={!m.canUndo()} run={()=>m.replay("undo")}/>
-              <Action id="redo" title="Làm lại" icon="redo" hiddenLabel disabled={!m.canRedo()} run={()=>m.replay("redo")}/>
-            </View>
+            <HistoryControls m={m} active={editing}/>
             <Action id="preview" title={m.preview()?"Dựng lại":"Dựng thử"} icon="refresh" disabled={!m.canRender()}
               run={()=>{m.stop();void m.run("preview");}}/>
           </If>
