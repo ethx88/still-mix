@@ -435,6 +435,105 @@ function ClipTrim(p:{m:Session;t:Track}) {
   </View>;
 }
 
+// Explicit requested fade lengths use the 48 kHz project clock. The
+// renderer still limits each applied ramp to the placed clip length.
+function FadeControls(p:{m:Session;t:Track;scope:string}) {
+  const m=p.m, incoming=()=>p.t.fadeInFrames??0, outgoing=()=>p.t.fadeOutFrames??0;
+  type Draft={id:string;scope:string;revision:number;beforeIn:number;beforeOut:number;up:string;down:string};
+  const draft=signal<Draft|null>(null);
+  const own=(d:Draft)=>p.t.instrument==="wav" && p.t.id===d.id && p.scope===d.scope && m.current()?.id===d.id;
+  const stale=()=>{const d=draft();return !!d && (!own(d) || m.state()?.revision!==d.revision ||
+    incoming()!==d.beforeIn || outgoing()!==d.beforeOut);};
+  const parse=(raw:string)=>{
+    if(!/^[0-9]{1,5}$/.test(raw)) return null;
+    const n=Number(raw);
+    return n<=rate?n:null;
+  };
+  const up=()=>parse(draft()?.up??""), down=()=>parse(draft()?.down??"");
+  const valid=()=>!stale() && up()!==null && down()!==null;
+  const dirty=()=>up()!==incoming() || down()!==outgoing();
+  effect(()=>{const d=draft();if(d && !own(d)) draft.set(null);});
+  function open() {
+    const s=m.state();
+    if(s && !m.locked() && !draft() && p.t.instrument==="wav" && m.current()?.id===p.t.id)
+      draft.set({id:p.t.id,scope:p.scope,revision:s.revision,beforeIn:incoming(),beforeOut:outgoing(),up:String(incoming()),down:String(outgoing())});
+  }
+  function type(field:"up"|"down",value:string) {
+    const d=draft();
+    if(d && own(d) && !stale() && !m.locked()) draft.set({...d,[field]:value});
+  }
+  function cancel() {if(!m.pending()) draft.set(null);}
+  // Escape belongs only to the focused input, not the playback/global shell.
+  let unbindEscape:(()=>void)|undefined, focused=false, composing=false;
+  function releaseEscape() {unbindEscape?.();unbindEscape=undefined;}
+  function bindEscape() {releaseEscape();if(focused && !composing)
+    unbindEscape=keymap.bind("escape",cancel,{when:"always",forFocus:true,overFocused:true});}
+  function focusInput() {focused=true;bindEscape();}
+  function blurInput() {focused=false;composing=false;releaseEscape();}
+  effect(()=>{if(!draft()) blurInput();});
+  cleanup(releaseEscape);
+  async function apply() {
+    const d=draft(), a=up(), b=down();
+    if(!d || !own(d) || composing || m.locked() || stale() || a===null || b===null) return;
+    if((a===d.beforeIn && b===d.beforeOut) || await m.mix(d.id,{fadeInFrames:a,fadeOutFrames:b})) {
+      if(draft()===d) draft.set(null);
+    }
+  }
+  function setFade(field:"fadeInFrames"|"fadeOutFrames",frames:number) {
+    if(draft() || m.locked() || m.current()?.id!==p.t.id || p.t.instrument!=="wav" ||
+      !Number.isInteger(frames) || frames<0 || frames>rate) return;
+    return m.mix(p.t.id,{[field]:frames});
+  }
+  const field={...mono,width:89,height:28,paddingHorizontal:7,borderRadius:5,borderWidth:1,borderColor:edge,
+    backgroundColor:"#101013",placeholderColor:soft,caretColor:accent};
+  const who=()=>channelLabel(m.tracks().findIndex(t=>t.id===p.t.id),p.t.name);
+  return <View style={{gap:5}}>
+    <If when={!draft()} else={
+      <View captureKeys={["escape"]} onKeyDown={e=>{
+        if(e.key==="Escape" && !e.cancelled && !e.repeat && !e.isComposing && !composing) cancel();
+      }} style={{gap:5,padding:6,borderRadius:6,backgroundColor:"#25262c"}}>
+        <Text style={{fontSize:12,fontWeight:620,color:ink}}>Fade yêu cầu · mẫu 48 kHz</Text>
+        <View style={{...row,justifyContent:"space-between"}}>
+          <Text style={{fontSize:12,color:soft}}>Fade vào</Text>
+          <Input testID="fade-sample-in" accessibilityLabel={"Fade vào của "+who()+", số mẫu yêu cầu trên bản phối 48 kHz"}
+            autoFocus selectTextOnFocus autoCorrect={false} autoCapitalize="none"
+            value={draft()?.up??""} readonly={m.locked() || stale()}
+            submitBehavior="submit" onSubmit={()=>{void apply();}} onChange={e=>type("up",e.value)}
+            onFocus={focusInput} onBlur={blurInput} onCompositionChange={e=>{composing=e.composing;bindEscape();}}
+            style={field} focusStyle={{borderColor:accent}}/>
+        </View>
+        <View style={{...row,justifyContent:"space-between"}}>
+          <Text style={{fontSize:12,color:soft}}>Fade ra</Text>
+          <Input testID="fade-sample-out" accessibilityLabel={"Fade ra của "+who()+", số mẫu yêu cầu trên bản phối 48 kHz"}
+            selectTextOnFocus autoCorrect={false} autoCapitalize="none"
+            value={draft()?.down??""} readonly={m.locked() || stale()}
+            submitBehavior="submit" onSubmit={()=>{void apply();}} onChange={e=>type("down",e.value)}
+            onFocus={focusInput} onBlur={blurInput} onCompositionChange={e=>{composing=e.composing;bindEscape();}}
+            style={field} focusStyle={{borderColor:accent}}/>
+        </View>
+        <Text testID="fade-sample-hint" accessibilityLiveRegion="polite" style={{fontSize:11,lineHeight:14,color:valid()?soft:accent}}>
+          {stale()?"Dự án đã thay đổi. Hủy rồi nhập lại.":"Số nguyên 0–48000; 0 = tắt. Khi dựng, fade không dài hơn phần clip trong bài."}
+        </Text>
+        <View style={{...row,gap:6,justifyContent:"flex-end"}}>
+          <Action id="fade-sample-save" title="Lưu" hint="Lưu cả hai fade theo mẫu" primary
+            disabled={m.locked() || !valid() || !dirty()} run={()=>{void apply();}}/>
+          <Action id="fade-sample-cancel" title="Hủy" hint="Hủy nhập fade theo mẫu" disabled={m.pending()} run={cancel}/>
+        </View>
+      </View>}>
+      <Fader keepKeyFocus id="fade-in" scope={p.scope} revision={m.state()?.revision} title="Fade vào" min={0} max={rate} step={msFrames} value={incoming()}
+        color={tint("wav")} format={fadeText} disabled={m.locked()} commit={n=>setFade("fadeInFrames",n)}/>
+      <Fader keepKeyFocus id="fade-out" scope={p.scope} revision={m.state()?.revision} title="Fade ra" min={0} max={rate} step={msFrames} value={outgoing()}
+        color={tint("wav")} format={fadeText} disabled={m.locked()} commit={n=>setFade("fadeOutFrames",n)}/>
+      <View style={{...row,gap:5,justifyContent:"space-between"}}>
+        <Action id="fade-reset" title="Tắt cả hai fade" disabled={m.locked() || !(incoming() || outgoing())}
+          run={()=>{if(!draft() && m.current()?.id===p.t.id) void m.mix(p.t.id,{fadeInFrames:0,fadeOutFrames:0});}}/>
+        <Action id="fade-samples" title="Nhập mẫu" hint={"Nhập độ dài fade theo mẫu 48 kHz của "+who()}
+          disabled={m.locked()} run={open}/>
+      </View>
+    </If>
+  </View>;
+}
+
 function WavTools(p:{m:Session;t:Track;scope:string}) {
   const m=p.m, section=signal("position");
   const incoming=()=>p.t.fadeInFrames??0;
@@ -442,10 +541,6 @@ function WavTools(p:{m:Session;t:Track;scope:string}) {
   const active=()=>incoming()>0 || outgoing()>0;
   const trimmed=()=>!!(p.t.trimInFrame || p.t.trimOutFrame);
   const sections=[{id:"position",name:"Vị trí"},{id:"fades",name:"Fade"},{id:"trim",name:"Cắt clip"}];
-  function setFade(key:"fadeInFrames"|"fadeOutFrames",frames:number) {
-    if(p.t.instrument!=="wav" || !Number.isInteger(frames) || frames<0 || frames>rate) return;
-    return m.mix(p.t.id,{[key]:frames});
-  }
   return <View style={{gap:8}}>
     <View style={{...row,padding:3,borderRadius:9,backgroundColor:"#101013",gap:3}}>
       <Each of={sections}>{item=>
@@ -465,14 +560,7 @@ function WavTools(p:{m:Session;t:Track;scope:string}) {
     </View>
     <If when={section()==="position"}><Placement m={m} t={p.t} scope={p.scope}/></If>
     <If when={section()==="trim"}><ClipTrim m={m} t={p.t}/></If>
-    <If when={section()==="fades"}>
-      <Fader keepKeyFocus id="fade-in" scope={p.scope} revision={m.state()?.revision} title="Fade vào" min={0} max={rate} step={msFrames} value={incoming()}
-        color={tint("wav")} format={fadeText} disabled={m.locked()} commit={n=>setFade("fadeInFrames",n)}/>
-      <Fader keepKeyFocus id="fade-out" scope={p.scope} revision={m.state()?.revision} title="Fade ra" min={0} max={rate} step={msFrames} value={outgoing()}
-        color={tint("wav")} format={fadeText} disabled={m.locked()} commit={n=>setFade("fadeOutFrames",n)}/>
-      <Action id="fade-reset" title="Tắt cả hai fade" disabled={m.locked() || !active()}
-        run={()=>{void m.mix(p.t.id,{fadeInFrames:0,fadeOutFrames:0});}}/>
-    </If>
+    <If when={section()==="fades"}><FadeControls m={m} t={p.t} scope={p.scope}/></If>
   </View>;
 }
 
