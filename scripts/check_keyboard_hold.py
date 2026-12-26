@@ -282,9 +282,9 @@ def run(nsh, browser, work, kind):
                         steps=(("Fade vào","fadeInFrames",(13824,13872)),
                                ("Fade ra","fadeOutFrames",(13248,13296)))
                     else:
-                        # Two explicit one-sample nudge buttons are now
-                        # additional stops after the coarse placement controls.
-                        count=15
+                        # Two one-sample nudge buttons and the exact sample
+                        # entry sit after the coarse placement controls.
+                        count=16
                         steps=(("Âm trầm","lowDb",(.5,1)),
                                ("Âm cao","highDb",(.5,1)),
                                ("Độ vang","send",(.01,.02)))

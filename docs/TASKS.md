@@ -1,6 +1,6 @@
 # Stillmix · Công việc
 
-- **Hiện tại:** Stillmix 0.1.115 giảm phép dò từng mẫu của Nén nhẹ chỉ khi envelope bằng 0 và các phần cửa sổ detector không vượt chân knee; giữ đỉnh cửa sổ, đồng hồ, từng bit L/R, attack/release, báo cáo và WAV. Giữ tối ưu Room .114, EQ đơn .113, lớp kiểm lỗi xuất đoạn .112, đỉnh nguồn .111, cảnh báo mất phản hồi .110, bản nghe thử/master/số đo và quyền MCP.
+- **Hiện tại:** Stillmix 0.1.116 cho nhập mốc bắt đầu WAV theo số mẫu nguyên 48 kHz ngay trên nút số mẫu, lưu đúng một ID từ 0 đến mẫu cuối bài, không nới quyền hoặc đổi DSP. Giữ tối ưu detector Nén nhẹ .115, Room .114, EQ đơn .113, lớp kiểm lỗi xuất đoạn .112, đỉnh nguồn .111, cảnh báo mất phản hồi .110, bản nghe thử/master/số đo và quyền MCP.
 - **Phạm vi hồi quy:** Tắt tiếng vẫn ưu tiên, ngoài bản phối vẫn hiện hướng dẫn riêng, lỗi đọc còn nguyên. Không tự đọc, không đổi sóng nguồn, tệp âm thanh, định tuyến hoặc quyền MCP. Gỡ kênh vẫn báo trước mất chỉnh sửa; xuất đoạn vẫn giữ phạm vi bản phối hiện tại.
 - **Tiếp theo trên cloud:** Đã kiểm CPU riêng detector Nén nhẹ dưới chân knee với quiet/dense/transition/bypass; giữ số liệu nhiễu, không suy từ đường này đến toàn lượt dựng hay thiết bị. Đã kiểm CPU riêng đường Room trước kích hoạt với đối chứng aux có tín hiệu, EQ/nén, vang đuôi và không Room; tiếp tục giữ hồ sơ đo, không tối ưu nếu chưa có ích lặp được. Đã đo CPU EQ một dải với đối chứng hai dải/EQ phẳng; giữ hồ sơ đo dao động, không tối ưu đường khác nếu chưa có bằng chứng. Đã kiểm đường đọc sóng nguồn dài với nguồn nhiều khối 0 và đối chứng dày/đoạn ngắn. Kiểm các thao tác dựng còn gây nhầm kênh hoặc sai mốc mẫu; đã kiểm lỗi đích đoạn WAV trước/sau liên kết và dọn tạm; kiểm thêm lỗi thiết bị hoặc đường dẫn đích khác khi có chứng cứ; đã kiểm mất/phản hồi muộn của đoạn, mở lại dự án và đổi nguồn cùng tên khi dịch vụ đóng. Giữ Inputs/; không bật bộ chọn WAV khi chưa giới hạn được lượng đọc trước khi cấp phát.
 - **Chờ máy Mac:** Chưa xác minh bản native, hộp thoại chọn tệp, VoiceOver hay phát qua thiết bị thật.
@@ -167,3 +167,7 @@
 
 - [x] 0.1.115: kiểm cửa sổ 5 ms của Nén nhẹ dưới chân knee, signed zero/tiny, ranh giới ngưỡng, gain, chuyển tiếp và release trở về 0, giữ detector/đồng hồ/PCM, đối chứng A/B/A/A và hủy; ca nghiệm thu Bật/Hoàn tác/Làm lại qua Web thật.
 - [ ] Trên Mac, đo cùng fixture Nén nhẹ quiet/dense/chuyển tiếp, tách CPU đường detector khỏi toàn lượt dựng và độ trễ phát qua thiết bị.
+
+
+- [x] 0.1.116: nhập mốc mẫu 48 kHz trực tiếp vào kênh WAV, kiểm số nguyên ngoài lưới/đầu/cuối bài, cứu vị trí cũ ngoài bài, nháp lỗi/cũ/hủy, Tab/Esc, Enter/Lưu, giữ các bước nudge và Hoàn tác/Làm lại; so WAV có dấu, mốc mẫu, nguồn/master cũ qua Web thật.
+- [ ] Trên Mac, kiểm tiêu điểm, Escape, nhập số trực tiếp và VoiceOver của Vị trí ở cửa sổ nhỏ; không suy từ Web.

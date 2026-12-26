@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, cleanup, computed, effect, signal, type ViewRef } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, computed, effect, keymap, signal, type ViewRef } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Action, Capsule, Fader, Mark, TrackToggle, accent, card, channelLabel, db, edge, faint, focus, green,
   ink, label, mono, number, panText, percent, revealOnEntry, row, soft, time, tint } from "./controls";
@@ -240,42 +240,118 @@ function Placement(p:{m:Session;t:Track;scope:string}) {
   // Shortening the arrangement must not quantize or overwrite a saved start.
   const max=()=>Math.max(start(),Math.min(lastFrame,end()-1));
   function place(frame:number) {
-    if(p.t.instrument!=="wav" || !Number.isInteger(frame) || frame<0 || frame>lastFrame || frame===start()) return;
+    if(busy() || m.current()?.id!==p.t.id || p.t.instrument!=="wav" || !Number.isInteger(frame) || frame<0 || frame>lastFrame || frame===start()) return;
     return m.mix(p.t.id,{startFrame:frame});
   }
   // Fine nudges use the absolute project clock, not the source rate,
   // timeline zoom, beat snap or the slider's 480-frame grid.
-  const earlier=()=>!m.locked() && start()>0;
-  const later=()=>!m.locked() && start()+1<end() && start()+1<=lastFrame;
   const who=()=>channelLabel(m.tracks().findIndex(t=>t.id===p.t.id),p.t.name);
+  // Exact absolute placement is a local draft, not a second editing API.
+  // The existing slider and nudges keep their old 480/1-frame steps.
+  type Draft={id:string;scope:string;revision:number;base:number;text:string};
+  const draft=signal<Draft|null>(null);
+  const upper=()=>Math.min(lastFrame,end()-1);
+  const own=(d:Draft)=>p.t.id===d.id && m.current()?.id===d.id && p.scope===d.scope;
+  const stale=()=>{const d=draft();return !!d && (!own(d) || m.state()?.revision!==d.revision || start()!==d.base);};
+  const proposed=()=>{
+    const raw=draft()?.text.trim()??"";
+    if(!/^[0-9]{1,8}$/.test(raw)) return null;
+    const frame=Number(raw);
+    return frame<=upper()?frame:null;
+  };
+  const valid=()=>!stale() && proposed()!==null;
+  const busy=()=>m.locked() || !!draft();
+  const earlier=()=>!busy() && start()>0;
+  const later=()=>!busy() && start()+1<end() && start()+1<=lastFrame;
+  effect(()=>{
+    const d=draft();
+    if(d && !own(d)) draft.set(null);
+  });
+  function open() {
+    const s=m.state();
+    if(s && p.t.instrument==="wav" && m.current()?.id===p.t.id && !busy())
+      draft.set({id:p.t.id,scope:p.scope,revision:s.revision,base:start(),text:String(start())});
+  }
+  function cancel() {if(!m.pending()) draft.set(null);}
+  // A focused native/Web Input keeps its own hardware keys, including
+  // Escape. Bind only for this input's focus lifetime, not application-wide
+  // while a draft merely exists. Do not consume an IME's composition escape.
+  let unbindEscape:(()=>void)|undefined, inputFocused=false, composing=false;
+  function releaseEscape() {unbindEscape?.();unbindEscape=undefined;}
+  function bindEscape() {
+    releaseEscape();
+    if(inputFocused && !composing)
+      unbindEscape=keymap.bind("escape",cancel,{when:"always",forFocus:true,overFocused:true});
+  }
+  effect(()=>{if(!draft()) {inputFocused=false;composing=false;releaseEscape();}});
+  cleanup(releaseEscape);
+  async function apply() {
+    const d=draft(), frame=proposed();
+    if(!d || !own(d) || composing || m.locked() || stale() || frame===null) return;
+    if(frame===d.base || await m.mix(d.id,{startFrame:frame})) {
+      if(draft()===d) draft.set(null);
+    }
+  }
   function nudge(delta:-1|1) {
     if(m.current()?.id!==p.t.id || !(delta===-1?earlier():later())) return;
     return place(start()+delta);
   }
   return <View style={{gap:5}}>
     <Fader keepKeyFocus id="wav-start" scope={p.scope} revision={m.state()?.revision} title="Vào lúc" min={0} max={max()} step={stepFrames} value={start()}
-      color={tint("wav")} format={startText} disabled={m.locked()} commit={place}/>
+      color={tint("wav")} format={startText} disabled={busy()} commit={place}/>
     <View style={{...row,justifyContent:"space-between"}}>
-      <Action id="start-earlier" title="−10 ms" hint="Vào sớm hơn 10 mili giây" disabled={m.locked() || !start()}
+      <Action id="start-earlier" title="−10 ms" hint="Vào sớm hơn 10 mili giây" disabled={busy() || !start()}
         run={()=>{void place(Math.max(0,start()-stepFrames));}}/>
-      <Action id="start-zero" title="0 s" hint="Về đầu bản phối" disabled={m.locked() || !start()} run={()=>{void place(0);}}/>
+      <Action id="start-zero" title="0 s" hint="Về đầu bản phối" disabled={busy() || !start()} run={()=>{void place(0);}}/>
       <Action id="start-later" title="+10 ms" hint="Vào muộn hơn 10 mili giây"
-        disabled={m.locked() || start()+stepFrames>=end() || start()+stepFrames>lastFrame}
+        disabled={busy() || start()+stepFrames>=end() || start()+stepFrames>lastFrame}
         run={()=>{void place(start()+stepFrames);}}/>
     </View>
     <View style={{...row,justifyContent:"space-between",gap:3}}>
       <Action id="start-earlier-sample" title="−1 mẫu"
         hint={"Dịch sớm "+who()+" một mẫu trên bản phối 48 kHz"}
         disabled={!earlier()} run={()=>{void nudge(-1);}}/>
-      <View style={{alignItems:"center",flex:1,gap:1}}>
-        <Text style={{fontSize:10,color:soft}}>48 kHz</Text>
-        <Text testID="start-sample" accessibilityLabel={"Mốc bắt đầu: "+start()+" mẫu trên bản phối 48 kHz"}
-          style={{...mono,fontSize:12,numberOfLines:1}}>{String(start())}</Text>
-      </View>
+      <Button testID="start-sample" accessibilityLabel={"Mốc bắt đầu: "+start()+" mẫu trên bản phối 48 kHz"}
+        accessibilityHint={"Nhập mốc mẫu chính xác của "+who()} disabled={busy()} onPress={open}
+        focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#404047"}} disabledStyle={{opacity:.55}}
+        style={{alignItems:"center",justifyContent:"center",flex:1,height:32,borderRadius:5,gap:1,backgroundColor:"#303038"}}>
+        <View style={{...row,gap:3}}>
+          <Text style={{fontSize:10,color:soft}}>48 kHz</Text>
+          <Mark name="edit" size={12} color={soft}/>
+        </View>
+        <Text style={{...mono,fontSize:12,numberOfLines:1}}>{String(start())}</Text>
+      </Button>
       <Action id="start-later-sample" title="+1 mẫu"
         hint={"Dịch muộn "+who()+" một mẫu trên bản phối 48 kHz"}
         disabled={!later()} run={()=>{void nudge(1);}}/>
     </View>
+    <If when={!!draft()}>
+      <View captureKeys={["escape"]} onKeyDown={e=>{
+        if(e.key==="Escape" && !e.isComposing && !e.cancelled && !e.repeat) cancel();
+      }} style={{gap:5,padding:6,borderRadius:6,backgroundColor:"#25262c"}}>
+        <Text style={{fontSize:12,fontWeight:620,color:ink}}>Mốc vào · mẫu 48 kHz</Text>
+        <Input testID="start-input" accessibilityLabel={"Mốc bắt đầu của "+who()+", số mẫu trên bản phối 48 kHz"}
+          accessibilityHint="Mẫu 0 là đầu bản phối. Enter lưu, Esc hủy."
+          autoFocus selectTextOnFocus autoCorrect={false} autoCapitalize="none"
+          onFocus={()=>{inputFocused=true;bindEscape();}}
+          onBlur={()=>{inputFocused=false;composing=false;releaseEscape();}}
+          onCompositionChange={e=>{composing=e.composing;bindEscape();}}
+          value={draft()?.text??""} readonly={m.locked() || stale()}
+          submitBehavior="submit" onSubmit={()=>{void apply();}}
+          onChange={({value})=>{const d=draft();if(d && own(d) && !m.locked() && !stale()) draft.set({...d,text:value});}}
+          style={{...mono,height:28,paddingHorizontal:7,borderRadius:5,backgroundColor:"#101013",
+            borderWidth:1,borderColor:edge,caretColor:accent}} focusStyle={{borderColor:accent}}/>
+        <Text testID="start-hint" accessibilityLiveRegion="polite"
+          style={{fontSize:11,lineHeight:14,color:valid()?soft:accent}}>
+          {stale()?"Dự án đã thay đổi. Hủy rồi nhập lại.":"Số nguyên 0–"+upper()+". Mẫu 0 là đầu bản phối."}
+        </Text>
+        <View style={{...row,justifyContent:"flex-end",gap:6}}>
+          <Action id="start-apply" title="Lưu" hint="Lưu mốc bắt đầu chính xác" primary
+            disabled={m.locked() || !valid() || proposed()===start()} run={()=>{void apply();}}/>
+          <Action id="start-cancel" title="Hủy" hint="Hủy nhập mốc bắt đầu" disabled={m.pending()} run={cancel}/>
+        </View>
+      </View>
+    </If>
     <If when={outside(m,p.t)}>
       <Text testID="start-warning" accessibilityLiveRegion="polite" style={{fontSize:12,lineHeight:17,color:accent}}>
         Kênh nằm ngoài bản phối nên không phát. Đưa kênh vào sớm hơn hoặc thêm ô nhịp.

@@ -627,6 +627,87 @@ test("WAV placement: explicit one-sample nudge is exact, scoped and undoable at 
   expect(app.shows("id:start-later-sample")).toBe(false);
 });
 
+test("WAV placement: exact sample field stays inside the project clock and changes one ID only",async()=>{
+  const data=withStem(12347);
+  data.project.bpm=137;data.project.bars=1;
+  const tracks=data.project.tracks as Track[], first=tracks.find(t=>t.id==="stem")!;
+  first.name="Jazz";first.trimInFrame=1;first.trimOutFrame=12000;
+  tracks.push({...first,id:"other",file:"Inputs/Other.wav",startFrame:12350});
+  const app=await fixture(data);
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const input="id:start-input", save="id:start-apply";
+  const type=async(raw:string)=>{await app.clear(input);if(raw) await app.type(input,raw);};
+  await app.setViewport(1024,660);await app.press("id:select-stem");
+  expect(app.layout("id:start-sample")?.clipped).toBe(false);
+  await app.press("id:start-sample");
+  expect(app.value(input)).toBe("12347");
+  expect(app.accessibility(input)?.name).toContain("Jazz");
+  expect(app.layout(input)?.clipped).toBe(false);
+  for(const invalid of ["","-1","1.2","1e2","NaN","84088","12288000","999999999","12,000"]) {
+    await type(invalid);
+    expect(app.enabled(save)).toBe(false);
+    await app.submit(input);
+    expect(posts()).toEqual([]);
+  }
+  await type("41713");
+  expect(app.enabled("id:start-earlier-sample")).toBe(false);
+  expect(app.enabled("id:start-later-sample")).toBe(false);
+  expect(app.layout(save)?.clipped).toBe(false);
+  await app.submit(input);
+  await app.waitUntil(()=>!app.shows(input));
+  expect(app.accessibility("id:start-sample")?.name).toBe("Mốc bắt đầu: 41713 mẫu trên bản phối 48 kHz");
+  await app.press("id:start-sample");await type("84087");await app.press(save);
+  await app.waitUntil(()=>!app.shows(input));
+  await app.press("id:undo");
+  expect(app.accessibility("id:start-sample")?.name).toBe("Mốc bắt đầu: 41713 mẫu trên bản phối 48 kHz");
+  await app.press("id:redo");
+  expect(app.accessibility("id:start-sample")?.name).toBe("Mốc bắt đầu: 84087 mẫu trên bản phối 48 kHz");
+  await app.press("id:start-sample");await type("0");await app.press(save);
+  await app.waitUntil(()=>!app.shows(input));
+  expect(posts()).toEqual([
+    {revision:7,trackId:"stem",changes:{startFrame:41713}},
+    {revision:8,trackId:"stem",changes:{startFrame:84087}},
+    {revision:9,trackId:"stem",changes:{startFrame:41713}},
+    {revision:10,trackId:"stem",changes:{startFrame:84087}},
+    {revision:11,trackId:"stem",changes:{startFrame:0}},
+  ]);
+  expect(first.trimInFrame).toBe(1);expect(first.trimOutFrame).toBe(12000);
+  expect(tracks.at(-1)?.startFrame).toBe(12350);
+});
+
+test("WAV placement: exact draft does not leak through selection, section, page, no-op or stale revision",async()=>{
+  const data=withStem(100000);data.project.bpm=137;data.project.bars=1;
+  const tracks=data.project.tracks as Track[], first=tracks.find(t=>t.id==="stem")!;
+  tracks.push({...first,id:"other",file:"Inputs/Other.wav",startFrame:1});
+  const app=await fixture(data);
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const input="id:start-input", save="id:start-apply";
+  await app.press("id:select-stem");
+  expect(app.shows("id:start-warning")).toBe(true);
+  const draft=async()=>{await app.press("id:start-sample");await app.clear(input);await app.type(input,"41713");};
+  // An older out-of-song value is not a valid new target. Rescue in one edit.
+  await app.press("id:start-sample");expect(app.enabled(save)).toBe(false);
+  await app.press("id:start-cancel");
+  await draft();await app.press("id:select-other");expect(app.shows(input)).toBe(false);
+  await app.press("id:select-stem");
+  await draft();await app.press("id:wav-fades");expect(app.shows(input)).toBe(false);
+  await app.press("id:wav-position");await draft();
+  await app.press("id:nav-arrange");expect(app.shows(input)).toBe(false);
+  await app.press("id:nav-mix");await draft();
+  data.revision++;
+  await app.press("id:refresh");await app.waitUntil(()=>!app.enabled(save));
+  expect(app.texts()).toContain("Dự án đã thay đổi. Hủy rồi nhập lại.");
+  // A read-only stale Input cannot use test.submit; physical Enter must not write.
+  await app.keyboard.press("enter");expect(posts()).toEqual([]);
+  expect(app.value(input)).toBe("41713");
+  await app.press("id:start-cancel");
+  await draft();await app.press(save);await app.waitUntil(()=>!app.shows(input));
+  expect(app.shows("id:start-warning")).toBe(false);
+  expect(posts()).toEqual([{revision:8,trackId:"stem",changes:{startFrame:41713}}]);
+  await app.press("id:start-sample");await app.submit(input);
+  await app.waitUntil(()=>!app.shows(input));expect(posts().length).toBe(1);
+});
+
 test("WAV placement: a one-sample nudge on an older out-of-song position cannot move later",async()=>{
   const data=withStem(84_088);data.project.bpm=137;data.project.bars=1;
   const app=await fixture(data);
