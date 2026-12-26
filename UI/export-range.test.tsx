@@ -707,3 +707,89 @@ test("sample range conflict: one attempted POST and refresh, no replay against r
     {revision:7,previewId,startFrame:57888,endFrame:57891}]);
   expect(app.audio()).toEqual([]);
 });
+
+test("selected WAV range: use placed half-open clip, not zoom or isolated stem; held selection cannot relabel result",async()=>{
+  const a={...key,name:"Jazz",mute:true};
+  const z:Track={...key,id:"tail",name:"Jazz",startFrame:total-1,file:"Inputs/Tail.wav",trimInFrame:2,trimOutFrame:80};
+  const clipReport:Report={...report,tracks:[{...report.tracks[0],active:false},
+    {id:"tail",active:true,sourceFrames:200,sourceSampleRate:96_000,convertedFrames:100,startFrame:total-1,
+      trimInFrame:2,trimOutFrame:80,placedFrames:1,paddedFrames:total-1,peakDb:-17}]};
+  const initial={...state,project:{...project,tracks:[a,z,bass]},report:clipReport};
+  const aEnd=start+frames, clipButton="id:export-clip-range";
+  const resultFor=(lo:number,hi:number)=>({previewId,startFrame:lo,endFrame:hi,
+    path:"/Test/Exports/Stillmix-range-r7-"+lo+"-"+hi+"-0123456789ab.wav"});
+  const doneA={...initial,job:job("done"),rangeExport:resultFor(start,aEnd)};
+  const doneZ={...initial,job:job("done"),rangeExport:resultFor(total-1,total)};
+  let next:object=initial;
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":()=>({body:next}),
+    "POST */api/export-range":()=>{next={...initial,job:job("running"),rangeExport:null};return {body:next,delay:100};}
+  }});
+  await app.waitFor("id:select-keys");await app.press("id:select-keys");await app.press(zoom);
+  await app.scroll("id:inspector-scroll",1400);
+  await app.waitFor(clipButton);
+  expect(app.shows("Mẫu ["+start+", "+aEnd+") · "+frames+" mẫu")).toBe(true);
+  expect(app.accessibility(clipButton)?.label).toContain("từ mẫu "+start+" đến trước mẫu "+aEnd);
+  expect(app.accessibility(clipButton)?.label).toContain("không phải stem riêng");
+  expect(app.shows(exact)).toBe(true); // The visible zoom window is deliberately wider.
+  for(const [width,height] of [[1024,660],[1440,900]]) {
+    await app.setViewport(width,height);if(app.layout(clipButton)?.clipped) await app.scroll("id:inspector-scroll",1400);
+    expect(app.layout(clipButton)?.clipped).toBe(false);
+  }
+  await app.press(clipButton);
+  expect(app.enabled(clipButton)).toBe(false);
+  await app.waitFor("Đang xuất đoạn WAV từ bản nghe thử…");
+  await app.press("id:select-tail");if(app.layout(clipButton)?.clipped) await app.scroll("id:inspector-scroll",1400);await app.press("id:pan-left");
+  expect(app.shows("Mẫu [12287999, 12288000) · 1 mẫu")).toBe(true);
+  expect(app.enabled(clipButton)).toBe(false);
+  const posts=()=>app.requests().filter(q=>q.method==="POST");
+  expect(posts().length).toBe(1);
+  next=doneA;await app.waitUntil(()=>app.enabled(clipButton));
+  expect(app.shows("Đã xuất đoạn bản phối · 04:14,800 – 04:15,000 · Mẫu ["+start+", "+aEnd+")")).toBe(true);
+  await app.press(clipButton);await app.waitFor("Đang xuất đoạn WAV từ bản nghe thử…");
+  next=doneZ;await app.waitUntil(()=>app.enabled(clipButton));
+  expect(app.enabled("id:undo")).toBe(false);expect(app.audio()).toEqual([]);
+  expect(posts().map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,previewId,startFrame:start,endFrame:aEnd},
+    {revision:7,previewId,startFrame:total-1,endFrame:total}
+  ]);
+  expect(posts().every(q=>q.url.endsWith("/api/export-range"))).toBe(true);
+  await app.press("id:view-output");await app.waitFor(saved);
+  expect(app.texts()).toContain(master);expect(app.texts()).toContain(doneZ.rangeExport.path);
+  expect(app.shows("Độ lớn tích hợp: -16.0 LUFS")).toBe(true);
+});
+
+test("selected WAV range: no action for unverified, ambiguous, empty/outside/full interval or unsaved trim",async()=>{
+  let next:object=state;
+  const app=await open("./main.tsx",{...small,network:{"GET */api/state":()=>({body:next})}});
+  const button="id:export-clip-range";
+  await app.waitFor("id:select-keys");await app.press("id:select-keys");await app.scroll("id:inspector-scroll",1400);
+  await app.waitFor(button);
+  const sync=async(x:object)=>{next=x;await app.press("id:refresh");await app.waitUntil(()=>app.enabled("id:refresh"));};
+  const row=report.tracks[0], withClip=(t:Track,r:Report["tracks"][number])=>({
+    ...state,project:{...project,tracks:[t,bass]},report:{...report,tracks:[r]}});
+  for(const invalid of [
+    {...state,report:null},{...state,previewUrl:null},{...state,rangeExportAvailable:false},
+    {...state,rangePreviewId:null},
+    {...state,report:{...report,tracks:[row,row]}},
+    {...state,report:{...report,tracks:[{...row,sourceFrames:undefined}]}},
+    {...state,report:{...report,tracks:[{...row,active:undefined}]}},
+    {...state,report:{...report,tracks:[{...row,sourceSampleRate:96_000,convertedFrames:frames}]}},
+    withClip({...key,startFrame:0},{...row,startFrame:0,sourceFrames:total,placedFrames:total,paddedFrames:0}),
+    withClip({...key,startFrame:total},{...row,startFrame:total,placedFrames:0,paddedFrames:total}),
+    withClip({...key,trimInFrame:frames},{...row,trimInFrame:frames,placedFrames:0,paddedFrames:total}),
+  ]) {
+    await sync(invalid);expect(app.shows(button)).toBe(false);
+  }
+  await sync(state);await app.waitFor(button);
+  await app.scroll("id:inspector-scroll",-1400);await app.press("id:wav-trim");
+  await app.type("id:trim-out","0.125");
+  expect(app.shows(button)).toBe(false);
+  await app.press("id:trim-cancel");await app.waitFor(button);
+  await sync({...state,revision:8,rangePreviewId:"4".repeat(32),previewUrl:url.replace("-r7-","-r8-").replace("aaaaaaaaaaaa","bbbbbbbbbbbb"),exportPath:null,exportId:null,measurement:null,rangeExport:null,
+    project:{...project,tracks:[{...key,startFrame:start+1},bass]},report:{...report,tracks:[{...row,startFrame:start+1}]}});
+  await app.waitFor(button);
+  expect(app.accessibility(button)?.label).toContain("từ mẫu "+(start+1)+" đến trước mẫu "+(start+frames+1));
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+  expect(app.audio()).toEqual([]);
+});
