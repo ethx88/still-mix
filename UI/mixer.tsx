@@ -2,7 +2,7 @@ import { Canvas, Scroll, Text, View, cleanup, computed, effect, keymap, signal, 
 import { Button, Input } from "nsh/base";
 import { Action, Capsule, Fader, Mark, TrackToggle, accent, card, channelLabel, db, edge, faint, focus, green,
   ink, label, mono, number, panText, percent, revealOnEntry, row, soft, time, tint } from "./controls";
-import type { Session, Track } from "./session";
+import type { Project, Session, Track } from "./session";
 
 import { seekFrame } from "./wave";
 import { transportBeat } from "./arrangement-geometry";
@@ -775,20 +775,119 @@ export function Inspector(p:{m:Session;t:Track;scope:string}) {
   </View>;
 }
 
+type MixSettings={gainDb:number;pan:number;lowDb:number;highDb:number;send:number};
+const mixKeys=["gainDb","pan","lowDb","highDb","send"] as const;
+function settings(t:Track|undefined):MixSettings|null {
+  if(!t) return null;
+  const {gainDb,pan,lowDb,highDb,send}=t;
+  const valid=(n:number,min:number,max:number)=>Number.isFinite(n) && n>=min && n<=max;
+  if(!valid(gainDb,-60,12) || !valid(pan,-1,1) || !valid(lowDb,-12,12) ||
+     !valid(highDb,-12,12) || !valid(send,0,1)) return null;
+  return {gainDb,pan,lowDb,highDb,send};
+}
+
 export function Mixer(p:{m:Session;choose:(id:string)=>void}) {
   const m=p.m;
   const reveal=revealOnEntry(m.current()?.id);
+  // Session-local snapshot, never the system clipboard or a reference to
+  // a live track. Discard when leaving Mixer, losing the project, or losing
+  // the identity of the copied channel. Deliberate edits can follow a copy.
+  type MixCopy={id:string;label:string;instrument:string;file?:string;project:string;revision:number;values:MixSettings};
+  const copied=signal<MixCopy|null>(null);
+  // Only while a copy exists, remember the confirmed project JSON. A
+  // same-revision project replacement is not a legitimate media-only poll.
+  let seen:{name:string;revision:number;project:Project;projectJSON:string}|undefined;
+  // Network responses are immutable snapshots. Object key order is not
+  // project content; track array order is. Reuse the stamp for the same
+  // confirmed project reference, and never compute it without a copy.
+  function projectStamp(project:Project) {
+    return JSON.stringify(project,(_key,value:unknown)=>
+      value && typeof value==="object" && !Array.isArray(value)?
+        Object.fromEntries(Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0)):value);
+  }
+  const stampFor=(project:Project)=>seen?.project===project?seen.projectJSON:projectStamp(project);
+  // Effects run after rendering. Reuse this pure continuity check from
+  // the action predicate too, so a new snapshot cannot authorize paste
+  // before the clearing effect has run.
+  function continuous(s:{project:Project;revision:number},stamp?:string) {
+    const old=seen;
+    if(!old || s.project.name!==old.name || s.revision<old.revision) return false;
+    return s.revision!==old.revision || (stamp??stampFor(s.project))===old.projectJSON;
+  }
+  let disposed=false;
+  cleanup(()=>{disposed=true;});
+  const currentLabel=()=>{
+    const t=m.current();
+    return t?channelLabel(m.tracks().findIndex(x=>x.id===t.id),t.name):"kênh đã chọn";
+  };
+  const sourceAlive=(c:MixCopy)=>{
+    const s=m.state(), matches=s?.project.tracks.filter(x=>x.id===c.id), t=matches?.[0];
+    return !!s && !m.offline() && s.project.name===c.project && s.revision>=c.revision &&
+      matches?.length===1 && !!t && t.instrument===c.instrument && t.file===c.file;
+  };
+  effect(()=>{
+    const s=m.state(), c=copied(), offline=m.offline();
+    if(!c) {seen=undefined;return;}
+    if(!s || offline || !sourceAlive(c)) {seen=undefined;copied.set(null);return;}
+    const projectJSON=stampFor(s.project);
+    if(!continuous(s,projectJSON)) {
+      seen=undefined;copied.set(null);return;
+    }
+    seen={name:s.project.name,revision:s.revision,project:s.project,projectJSON};
+  });
+  const copyOK=()=>{
+    const s=m.state(), t=m.current();
+    return !disposed && !m.locked() && !m.starting() && !!s && Number.isSafeInteger(s.revision) &&
+      !!t && s.project.tracks.filter(x=>x.id===t.id).length===1 && !!settings(t);
+  };
+  const pasteOK=()=>{
+    const c=copied(), s=m.state(), target=m.current(), v=settings(target);
+    return !disposed && !m.locked() && !m.starting() && !!c && !!s && continuous(s) && sourceAlive(c) &&
+      !!target && target.id!==c.id && m.tracks().filter(x=>x.id===target.id).length===1 &&
+      !!v && mixKeys.some(k=>v[k]!==c.values[k]);
+  };
+  function copy() {
+    const s=m.state(), t=m.current(), values=settings(t);
+    if(disposed || !copyOK() || !s || !t || !values) return;
+    seen={name:s.project.name,revision:s.revision,project:s.project,projectJSON:projectStamp(s.project)};
+    copied.set({id:t.id,label:currentLabel(),instrument:t.instrument,file:t.file,project:s.project.name,revision:s.revision,values});
+  }
+  function paste() {
+    const c=copied(), s=m.state(), target=m.current();
+    if(!pasteOK() || !c || !s || !target || target.id===c.id || !Number.isSafeInteger(s.revision) ||
+       m.state()?.revision!==s.revision || m.current()?.id!==target.id || s.project.name!==c.project) return;
+    // Capture the explicit target and the confirmed revision at this press.
+    // run("mix") owns that revision synchronously and serializes the edit.
+    void m.mix(target.id,{...c.values});
+  }
+  const copyNote=()=>{
+    const c=copied(), t=m.current(), v=settings(t);
+    if(!c) return "";
+    const prompt=!t || t.id===c.id?"Chọn kênh khác để dán.":v && !mixKeys.some(k=>v[k]!==c.values[k])?
+      currentLabel()+" đã có cùng thiết lập.":"Dán vào "+currentLabel()+".";
+    return "Đã chép "+c.label+" (r"+c.revision+"). "+prompt+" Giữ M/S và clip.";
+  };
   return <Scroll testID="mix-scroll" style={{flex:1}} contentStyle={{padding:16,gap:13,paddingBottom:24}}>
     <Waveform m={m}/>
     <ClipWarning m={m}/>
-    <View style={{...row,gap:8,height:24}}>
-      <Text style={{fontSize:17,fontWeight:620,color:ink}}>{"Kênh âm thanh · "+m.tracks().length}</Text>
-      <View style={{flex:1}}/>
-      <Text testID="strip-sample-peak" style={{...label,letterSpacing:.2,marginRight:14}}>ĐỈNH MẪU · dBFS</Text>
+    <View style={{gap:5}}>
+      <View style={{...row,gap:7,height:32}}>
+        <Text style={{fontSize:17,fontWeight:620,color:ink}}>{"Kênh âm thanh · "+m.tracks().length}</Text>
+        <View style={{flex:1}}/>
+        <Action id="copy-mix" title="Chép mix" hint={"Chép âm lượng, pan, EQ và vang của "+currentLabel()}
+          disabled={!copyOK()} run={copy}/>
+        <Action id="paste-mix" title="Dán mix" hint={"Dán thiết lập mix vào "+currentLabel()}
+          disabled={!pasteOK()} run={paste}/>
+        <Text testID="strip-sample-peak" style={{...label,letterSpacing:.2,marginRight:14}}>ĐỈNH MẪU · dBFS</Text>
+      </View>
+      <If when={!!copied()}>
+        <Text testID="mix-copy-note" accessibilityLiveRegion="polite" accessibilityLabel={copyNote()}
+          style={{fontSize:12,lineHeight:16,color:soft,numberOfLines:2}}>{copyNote()}</Text>
+      </If>
     </View>
     <View style={{...card,overflow:"hidden"}}>
       <Each of={m.tracks()} key={t=>t.id}>{(t,i)=><Strip index={i()} reveal={reveal} m={m} t={t()} choose={p.choose}/>}</Each>
     </View>
-    <Text style={{color:soft,fontSize:12,marginLeft:4}}>Chọn tên kênh để chỉnh âm sắc.   M · Tắt tiếng     S · Solo</Text>
+    <Text style={{color:soft,fontSize:12,marginLeft:4}}>Chọn kênh để chỉnh âm sắc. Chép/Dán: gain, pan, EQ, vang.   M · Tắt tiếng   S · Solo</Text>
   </Scroll>;
 }
