@@ -4,7 +4,7 @@ import { Action, Fader, Mark, TrackToggle, accent, channelLabel, db, edge, faint
   mono, panText, revealOnEntry, row, soft, time, tint } from "./controls";
 import { arrangeSeek, barFrame, clipSpan, score } from "./arrangement-geometry";
 import { axis, timeView, type TimeView } from "./arrangement-view";
-import { navigation, rangeText, ZoomBar, type Navigation } from "./arrangement-navigation";
+import { navigation, rangeFrames, rangeText, ZoomBar, type Navigation } from "./arrangement-navigation";
 import { ghostCount } from "./drag-geometry";
 import { handleWidth, minClipWidth } from "./trim-geometry";
 import { paintSource, sourceDisplay, type SourcePeaks } from "./clip-wave";
@@ -12,7 +12,7 @@ import { fadeEnvelope, fadePoints, fadeSummary } from "./clip-fade";
 import { clipTimeLabel, seconds } from "./clip-time";
 import { clipDrag, type DragLease } from "./clip-drag";
 import { ClipWarning } from "./clip-warning";
-import type { Project, Session, Track } from "./session";
+import type { Project, SampleSpan, Session, Track } from "./session";
 
 const header=224, rate=48_000;
 function placedSamples(r:ReturnType<typeof clipSpan>) {
@@ -457,6 +457,31 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
   const span=computed(()=>clipSpan(m.project()!,track(),report()));
   const peak=()=>report()?.tracks.find(r=>r.id===track().id)?.peakDb;
   const fade=computed(()=>renderedFade(m,track()));
+  // Export the confirmed timeline span of a WAV, never the WAV source or an
+  // isolated stem. The existing range lease still owns revision/preview.
+  const excerpt=computed(()=>{
+    const s=m.state(), t=track(), r=span(), measured=report();
+    if(!s || !measured || t.instrument!=="wav" || m.current()?.id!==t.id ||
+      m.trimDraft(t.id) || r.outside || !r.count || typeof s.rangePreviewId!=="string") return null;
+    const rows=measured.tracks.filter(x=>x.id===t.id), item=rows[0];
+    if(rows.length!==1 || typeof item.active!=="boolean" || !Number.isSafeInteger(item.sourceFrames) ||
+      !item.sourceFrames || item.sourceFrames<1) return null;
+    const hz=item.sourceSampleRate??rate;
+    if((hz!==44_100 && hz!==rate && hz!==96_000) ||
+      (item.convertedFrames??item.sourceFrames)!==Math.ceil(item.sourceFrames*rate/hz)) return null;
+    const request:SampleSpan={firstSample:r.start,endSample:r.start+r.count,total:r.total,
+      revision:s.revision,previewId:s.rangePreviewId};
+    return m.rangeTarget(request)?{id:t.id,request}:null;
+  });
+  const exportBlocked=()=>!excerpt() || m.locked() || m.starting() || m.peaksBusy();
+  const clipRange=()=>{
+    const e=excerpt();
+    return e?rangeFrames(e.request.firstSample,e.request.endSample)+" · "+(e.request.endSample-e.request.firstSample)+" mẫu":"";
+  };
+  function exportClip() {
+    const e=excerpt();
+    if(e && !exportBlocked() && m.current()?.id===e.id && m.rangeTarget(e.request)) void m.run("export-range",e.request);
+  }
   const detail=()=>{
     const r=span(), t=track();
     return [
@@ -480,6 +505,17 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
       <View style={{gap:3}}>
         <Text style={{fontSize:11,fontWeight:600,color:gold}}>Fade clip · trước EQ/vang</Text>
         <Text testID="fade-effective" style={{...mono,fontSize:11}}>{fadeSummary(fade()!)}</Text>
+      </View>
+    </If>
+    <If when={!!excerpt()}>
+      <View style={{gap:5,borderTopWidth:1,borderColor:edge,paddingTop:8}}>
+        <Text testID="clip-export-span" style={{...mono,fontSize:11,color:accent}}>{clipRange()}</Text>
+        <Text style={{fontSize:11,lineHeight:15,color:soft}}>Khoảng clip đã dựng. Xuất bản phối, giữ Tắt tiếng/Solo; không phải stem riêng.</Text>
+        <Action id="export-clip-range" title="Xuất đoạn bản phối" primary icon="output"
+          hint={"Xuất đoạn WAV của bản phối theo "+channelLabel(m.tracks().findIndex(k=>k.id===track().id),track().name)+
+            ", từ mẫu "+(excerpt()?.request.firstSample??0)+" đến trước mẫu "+(excerpt()?.request.endSample??0)+
+            ". Giữ Tắt tiếng và Solo, không phải stem riêng."}
+          disabled={exportBlocked()} run={exportClip}/>
       </View>
     </If>
   </View>;
