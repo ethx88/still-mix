@@ -3325,3 +3325,65 @@ test("only the confirmed missing-source job warning retires when a same-revision
   expect(app.enabled("id:play")).toBe(false);
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(2);
 });
+
+test("WAV exact fade pair: compact integer input, one atomic edit, no clamping, one undo and redo",async()=>{
+  const data=withStem(480);const first=data.project.tracks[1] as Track;
+  Object.assign(first,{fadeInFrames:1,fadeOutFrames:47999,trimInFrame:17,trimOutFrame:90,name:"Jazz"});
+  const tracks=data.project.tracks as Track[];
+  tracks.push({...first,id:"other",name:"Jazz",file:"Inputs/Other.wav",fadeInFrames:11,fadeOutFrames:17});
+  const app=await fixture(data), inId="id:fade-sample-in", outId="id:fade-sample-out", save="id:fade-sample-save";
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const type=async(id:string,v:string)=>{await app.clear(id);if(v) await app.type(id,v);};
+  await app.setViewport(1024,660);await app.press("id:select-stem");await app.press("id:wav-fades");
+  for(const id of ["fade-in","fade-out","fade-reset","fade-samples"]) expect(app.layout("id:"+id)?.clipped).toBe(false);
+  await app.press("id:fade-samples");
+  expect(app.value(inId)).toBe("1");expect(app.value(outId)).toBe("47999");
+  expect(app.accessibility(inId)?.name).toContain("Kênh 2 · Jazz");
+  expect(app.accessibility(outId)?.name).toContain("Kênh 2 · Jazz");
+  for(const id of [inId,outId,save,"id:fade-sample-cancel"]) expect(app.layout(id)?.clipped).toBe(false);
+  for(const invalid of ["","-1","1.2","1e2","48001","999999","NaN","12,345"]) {
+    await type(inId,invalid);expect(app.enabled(save)).toBe(false);
+    await app.submit(inId);expect(posts()).toEqual([]);
+  }
+  await type(inId,"37");await type(outId,"53");expect(app.enabled(save)).toBe(true);
+  await app.submit(outId);await app.waitUntil(()=>!app.shows(inId));
+  expect(posts()).toEqual([{revision:7,trackId:"stem",changes:{fadeInFrames:37,fadeOutFrames:53}}]);
+  expect(first.trimInFrame).toBe(17);expect(first.trimOutFrame).toBe(90);
+  expect(first.startFrame).toBe(480);expect(tracks.at(-1)?.fadeInFrames).toBe(11);
+  await app.press("id:undo");expect(first.fadeInFrames).toBe(1);expect(first.fadeOutFrames).toBe(47999);
+  await app.press("id:redo");expect(first.fadeInFrames).toBe(37);expect(first.fadeOutFrames).toBe(53);
+  await app.press("id:fade-samples");await type(inId,"48000");await type(outId,"0");await app.press(save);
+  await app.waitUntil(()=>!app.shows(inId));
+  expect(first.fadeInFrames).toBe(48000);expect(first.fadeOutFrames).toBe(0);
+  expect(posts()).toEqual([
+    {revision:7,trackId:"stem",changes:{fadeInFrames:37,fadeOutFrames:53}},
+    {revision:8,trackId:"stem",changes:{fadeInFrames:1,fadeOutFrames:47999}},
+    {revision:9,trackId:"stem",changes:{fadeInFrames:37,fadeOutFrames:53}},
+    {revision:10,trackId:"stem",changes:{fadeInFrames:48000,fadeOutFrames:0}},
+  ]);
+});
+
+test("WAV exact fade draft: no-op, cancel, selection/section/page/revision discard or block without write",async()=>{
+  const data=withStem();const first=data.project.tracks[1] as Track;
+  Object.assign(first,{name:"Jazz",fadeInFrames:37,fadeOutFrames:53});
+  const list=data.project.tracks as Track[];list.push({...first,id:"other",file:"Inputs/Other.wav",fadeInFrames:1,fadeOutFrames:2});
+  const app=await fixture(data), input="id:fade-sample-in", output="id:fade-sample-out", save="id:fade-sample-save";
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  await app.press("id:select-stem");await app.press("id:wav-fades");
+  const draft=async()=>{await app.press("id:fade-samples");await app.clear(input);await app.type(input,"11");};
+  await app.press("id:fade-samples");await app.submit(input);await app.waitUntil(()=>!app.shows(input));
+  await draft();await app.press("id:fade-sample-cancel");expect(app.shows(input)).toBe(false);
+  await draft();await app.press("id:select-other");expect(app.shows(input)).toBe(false);
+  await app.press("id:fade-samples");expect(app.value(input)).toBe("1");expect(app.value(output)).toBe("2");
+  await app.press("id:fade-sample-cancel");await app.press("id:select-stem");
+  await draft();await app.press("id:wav-trim");expect(app.shows(input)).toBe(false);
+  await app.press("id:wav-fades");await draft();await app.press("id:nav-arrange");expect(app.shows(input)).toBe(false);
+  await app.press("id:nav-mix");await app.press("id:wav-fades");await draft();
+  data.revision++;
+  await app.press("id:refresh");await app.waitUntil(()=>!app.enabled(save));
+  expect(app.texts()).toContain("Dự án đã thay đổi. Hủy rồi nhập lại.");
+  await app.keyboard.press("enter");expect(posts()).toEqual([]);
+  expect(app.value(input)).toBe("11");await app.press("id:fade-sample-cancel");
+  await draft();await app.press(save);await app.waitUntil(()=>!app.shows(input));
+  expect(posts()).toEqual([{revision:8,trackId:"stem",changes:{fadeInFrames:11,fadeOutFrames:53}}]);
+});
