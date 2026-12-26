@@ -3455,3 +3455,99 @@ test("selected exact gain draft: no-op, cancel, stale revision, switch channel o
   await app.press("id:gain-exact-cancel");await draft();await app.press(save);await app.waitUntil(()=>!app.shows(input));
   expect(posts()).toEqual([{revision:8,trackId:"stem",changes:{gainDb:-8.2}}]);
 });
+
+test("copy channel mix: frozen five values, atomic selected ID, Undo/Redo and no routing or clip changes",async()=>{
+  const data=state();
+  const a={...data.project.tracks[0],name:"Jazz",instrument:"wav",file:"Inputs/A.wav",
+    gainDb:-3.725,pan:.253,lowDb:.125,highDb:-1.75,send:.42,solo:false,mute:true,startFrame:17,fadeInFrames:0};
+  const b={...data.project.tracks[1],name:"Jazz",instrument:"wav",file:"Inputs/B.wav",
+    gainDb:-7.2,pan:-.4,lowDb:2,highDb:-3,send:.2,solo:true,mute:false,startFrame:9000,trimInFrame:17,trimOutFrame:199,fadeInFrames:7,fadeOutFrames:13};
+  const c={...data.project.tracks[2],name:"Jazz",instrument:"wav",file:"Inputs/C.wav",
+    gainDb:0,pan:0,lowDb:0,highDb:0,send:0};
+  data.project.tracks=[a,b,c];
+  const before={...b}, sourceCopy={gainDb:a.gainDb,pan:a.pan,lowDb:a.lowDb,highDb:a.highDb,send:a.send};
+  const app=await fixture(data), copy="id:copy-mix",paste="id:paste-mix",note="id:mix-copy-note";
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  for(const [w,h] of [[1024,660],[1440,900]] as const){
+    await app.setViewport(w,h);
+    for(const id of [copy,paste,"id:strip-sample-peak"])expect(app.layout(id)?.clipped).toBe(false);
+  }
+  await app.setViewport(1024,660);
+  expect(app.accessibility(copy)?.name).toContain("Kênh 1 · Jazz");
+  expect(app.enabled(paste)).toBe(false);expect(app.shows(note)).toBe(false);
+  await app.press(copy);expect(app.texts().some(x=>x.includes("Đã chép Kênh 1 · Jazz (r7)"))).toBe(true);
+  expect(app.enabled(paste)).toBe(false);expect(posts()).toEqual([]);
+  // Snapshot keeps exact off-grid source values, even after an explicit later edit.
+  await app.press("id:gain-exact");await app.clear("id:gain-entry");await app.type("id:gain-entry","-2,9");
+  await app.press("id:gain-exact-save");await app.waitUntil(()=>!app.shows("id:gain-entry"));
+  expect(a.gainDb).toBe(-2.9);expect(app.texts().some(x=>x.includes("(r7)"))).toBe(true);
+  await app.press("id:select-piano");
+  expect(app.accessibility(paste)?.name).toBe("Dán thiết lập mix vào Kênh 2 · Jazz");
+  expect(app.texts().some(x=>x.includes("Dán vào Kênh 2 · Jazz"))).toBe(true);
+  expect(app.enabled(paste)).toBe(true);
+  await app.press(paste);await app.waitUntil(()=>!app.enabled(paste));
+  expect(b).toEqual({...before,...sourceCopy});expect(a.gainDb).toBe(-2.9);expect(a.mute).toBe(true);
+  expect(app.texts().some(x=>x.includes("cùng thiết lập"))).toBe(true);
+  await app.press("id:undo");expect(b).toEqual(before);expect(app.enabled(paste)).toBe(true);
+  await app.press("id:redo");expect(b).toEqual({...before,...sourceCopy});expect(app.enabled(paste)).toBe(false);
+  expect(posts()).toEqual([
+    {revision:7,trackId:"guitar",changes:{gainDb:-2.9}},
+    {revision:8,trackId:"piano",changes:sourceCopy},
+    {revision:9,trackId:"piano",changes:{gainDb:before.gainDb,pan:before.pan,lowDb:before.lowDb,highDb:before.highDb,send:before.send}},
+    {revision:10,trackId:"piano",changes:sourceCopy}
+  ]);
+  await app.press("id:nav-arrange");expect(app.shows(copy)).toBe(false);
+  await app.press("id:nav-mix");expect(app.shows(note)).toBe(false);expect(app.enabled(paste)).toBe(false);
+  expect(posts().length).toBe(4);
+});
+
+test("copy channel mix: same and no-op destinations, project/revision/source invalidation and disconnect",async()=>{
+  const initial=state();
+  const a={...initial.project.tracks[0],name:"Jazz",instrument:"wav",file:"Inputs/A.wav",gainDb:-4,pan:0,lowDb:0,highDb:0,send:0};
+  const b={...a,id:"piano",file:"Inputs/B.wav"};
+  let current={...initial,project:{...initial.project,tracks:[a,b]}};
+  let offline=false;
+  const app=await open("./main.tsx",{...desktop,network:{
+    "GET */api/state":()=>offline?{status:503,body:{error:"offline"}}:{body:current}
+  }});
+  const copy="id:copy-mix",paste="id:paste-mix",note="id:mix-copy-note";
+  await app.press("id:nav-mix");await app.waitFor(copy);
+  const original=()=>({id:"guitar",name:"Jazz",instrument:"wav",file:"Inputs/A.wav",gainDb:-4,pan:0,lowDb:0,highDb:0,send:0,solo:false,mute:false});
+  const set=async(name:string,r:number,replace:string|null="Inputs/A.wav",gain=-4)=>{
+    const source={...original(),file:replace??"",gainDb:gain};
+    current={...current,revision:r,project:{...current.project,name,tracks:replace?[source,b]:[b]}};
+    await app.press("id:refresh");await app.waitUntil(()=>app.enabled("id:refresh"));
+  };
+  const capture=async()=>{await app.press("id:select-guitar");await app.press(copy);expect(app.shows(note)).toBe(true);};
+  const cleared=()=>{expect(app.shows(note)).toBe(false);expect(app.enabled(paste)).toBe(false);};
+  await capture();expect(app.enabled(paste)).toBe(false);
+  await app.press("id:select-piano");expect(app.enabled(paste)).toBe(false);
+  expect(app.texts().some(x=>x.includes("cùng thiết lập"))).toBe(true);
+  // A same-revision input/receipt-only poll leaves the confirmed project
+  // unchanged, so it must not clear the local settings snapshot.
+  const reordered=Object.fromEntries(Object.entries(current.project).reverse()) as typeof current.project;
+  reordered.tracks=current.project.tracks.map(t=>Object.fromEntries(Object.entries(t).reverse()) as typeof t);
+  current={...current,project:reordered,inputs:["A.wav","B.wav","New.wav"]};
+  await app.press("id:refresh");expect(app.shows(note)).toBe(true);
+  // Recapture changed source on a legitimate newer revision so the
+  // destination is different and Paste is genuinely available.
+  await set("Headless",8,"Inputs/A.wav",-3.8);
+  await capture();await app.press("id:select-piano");expect(app.enabled(paste)).toBe(true);
+  // Equal name and revision with a changed project is an observable
+  // discontinuity even when the copied channel's ID and path survive.
+  await set("Headless",8,"Inputs/A.wav",-3.9);
+  expect(app.enabled(paste)).toBe(false);
+  await app.waitUntil(()=>!app.shows(note));cleared();
+  // Same ID but different file, removed source, project switch and rollback.
+  await capture();await set("Headless",9,"Inputs/Replacement.wav");await app.waitUntil(()=>!app.shows(note));cleared();
+  await set("Headless",10);await capture();await set("Headless",11,null);
+  await app.waitUntil(()=>!app.shows(note));cleared();
+  await set("Headless",12);await capture();await set("Another project",13);
+  await app.waitUntil(()=>!app.shows(note));cleared();
+  await capture();await set("Another project",12);await app.waitUntil(()=>!app.shows(note));cleared();
+  await capture();offline=true;await app.press("id:refresh");
+  await app.waitUntil(()=>!app.shows(note));cleared();expect(app.enabled(copy)).toBe(false);
+  offline=false;await set("Another project",14,"Inputs/A.wav",13);cleared();
+  await app.press("id:select-guitar");expect(app.enabled(copy)).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST")).toEqual([]);
+});
