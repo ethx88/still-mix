@@ -46,8 +46,28 @@ class MasterCompressor:
         previous, current = self.previous, self.current
         remaining = self.remaining
         reduction, maximum = self.reduction, self.max_reduction
+        first = 0
+        # A zero envelope cannot move while both detector windows and every
+        # new sample stay at or below the knee. Advance the exact remaining
+        # window spans and their linked peaks, not an assumed silent clock.
+        if not reduction and max(previous, current) <= _FLOOR:
+            while first < len(left):
+                n = min(remaining, len(left) - first)
+                end = first + n
+                a, b = left[first:end], right[first:end]
+                peak = max(max(a), -min(a), max(b), -min(b)) * master
+                if peak > _FLOOR:
+                    break  # Sample-order detector/attack must see this span.
+                if peak > current:
+                    current = peak
+                remaining -= n
+                if not remaining:
+                    previous, current = current, 0.
+                    remaining = _WINDOW
+                first = end
         target = _reduction(max(previous, current))
-        for i, x in enumerate(left):
+        samples = left[first:] if first else left
+        for i, x in enumerate(samples, first):
             y = right[i]
             a, b = abs(x), abs(y)
             peak = (a if a > b else b) * master
