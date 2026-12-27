@@ -244,7 +244,7 @@ test("sources: only the chosen WAV is linked and unlink never deletes",async()=>
   }});
   await app.press("id:nav-sources");
   await app.press("id:import-Stem.wav");
-  await app.press("id:remove-Stem.wav");
+  await app.press("id:remove-Stem.wav");await app.press("id:remove-confirm");
   expect(app.shows("id:import-Stem.wav")).toBe(true);
   expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([
     {revision:7,name:"Stem.wav"},{revision:8,trackId:"stem1"}
@@ -387,7 +387,7 @@ test("empty workspace: no fake waveform or bounce; first WAV enables the mix and
   expect(app.enabled("id:preview")).toBe(true);
   expect(app.enabled("id:export")).toBe(true);
   await app.press("id:nav-sources");
-  await app.press("id:remove-Stem.wav");
+  await app.press("id:remove-Stem.wav");await app.press("id:remove-confirm");
   await app.press("id:nav-mix");
   expect(app.shows("id:empty-workspace")).toBe(true);
   expect(app.enabled("id:preview")).toBe(false);
@@ -1448,15 +1448,15 @@ test("listed WAV controls describe their distinct file and current channel while
   await app.press("id:nav-sources");
   await app.waitFor("id:remove-"+a);
   const label=(id:string)=>app.accessibility("id:"+id)?.label;
-  const warning="Gỡ kênh sẽ mất các chỉnh sửa của kênh. WAV gốc vẫn còn; Hoàn tác không khôi phục kênh.";
-  const suffix=" khỏi bản phối. WAV gốc vẫn còn; mất các chỉnh sửa của kênh. Hoàn tác không khôi phục kênh.";
+  const warning="Gỡ kênh sẽ mất các chỉnh sửa của kênh. Thao tác này không xóa tệp WAV gốc; Hoàn tác không khôi phục kênh.";
+  const suffix=" khỏi bản phối. Không xóa tệp WAV gốc; mất các chỉnh sửa của kênh. Hoàn tác không khôi phục kênh.";
   expect(app.shows("id:remove-warning")).toBe(true);
   expect(app.shows(warning)).toBe(true);
   expect(label("remove-"+a)).toBe("Gỡ kênh 1 · "+a+suffix);
   expect(label("remove-"+b)).toBe("Gỡ kênh 2 · "+b+suffix);
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
   expect(label("import-"+unlinked)).toBe("Thêm kênh từ "+unlinked);
-  await app.press("id:remove-"+a);
+  await app.press("id:remove-"+a);await app.press("id:remove-confirm");
   expect(app.enabled("id:remove-"+b)).toBe(false);
   expect(app.enabled("id:import-"+unlinked)).toBe(false);
   expect(label("remove-"+b)).toContain(b);
@@ -1499,12 +1499,12 @@ test("listed shared WAV: remove a specific channel, then retain the singleton co
   await app.press("id:batch-start");
   expect(app.shows(first)).toBe(false);expect(app.shows(second)).toBe(false);
   expect(app.shows("id:batch-toggle-Shared.wav")).toBe(false);expect(app.shows("id:batch-toggle-Spare.wav")).toBe(true);
-  await app.press("id:batch-cancel");await app.press(second);
+  await app.press("id:batch-cancel");await app.press(second);await app.press("id:remove-confirm");
   expect(app.enabled(first)).toBe(false);expect(app.enabled(second)).toBe(false);
   await app.waitFor(single);
   expect(app.shows("id:shared-source-Shared.wav")).toBe(false);expect(app.shows("id:import-Shared.wav")).toBe(false);
   expect(app.accessibility(single)?.label).toContain("Gỡ kênh 1 · Shared.wav");
-  await app.press(single);await app.waitFor("id:import-Shared.wav");
+  await app.press(single);await app.press("id:remove-confirm");await app.waitFor("id:import-Shared.wav");
   expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!)))
     .toEqual([{revision:7,trackId:"take-b"},{revision:8,trackId:"take-a"}]);
 });
@@ -1527,11 +1527,11 @@ test("listed shared WAV: update the ordinal after conflict, never retry by file 
   }});
   const second="id:listed-remove-take-b";
   await app.press("id:nav-sources");await app.waitFor(second);
-  await app.press(second);
+  await app.press(second);await app.press("id:remove-confirm");
   await app.waitFor("Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.");
   expect(app.accessibility(second)?.label).toContain("Gỡ kênh 1 · Jazz · Shared.wav");
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
-  await app.press(second);await app.waitFor("id:remove-Shared.wav");
+  await app.press(second);await app.press("id:remove-confirm");await app.waitFor("id:remove-Shared.wav");
   expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!)))
     .toEqual([{revision:7,trackId:"take-b"},{revision:8,trackId:"take-b"}]);
 });
@@ -1551,9 +1551,9 @@ test("unlisted WAV: scan restores the exact name without writes, duplicated rows
   expect(app.shows("id:import-stem.wav")).toBe(true);
   expect(app.layout("id:unlisted-remove-stem")?.clipped).toBe(false);
   expect(app.shows("id:remove-warning")).toBe(true);
-  expect(app.shows("Gỡ kênh sẽ mất các chỉnh sửa của kênh. WAV gốc vẫn còn; Hoàn tác không khôi phục kênh.")).toBe(true);
+  expect(app.shows("Gỡ kênh sẽ mất các chỉnh sửa của kênh. Thao tác này không xóa tệp WAV gốc; Hoàn tác không khôi phục kênh.")).toBe(true);
   expect(app.accessibility("id:unlisted-remove-stem")?.label).toBe(
-    "Gỡ kênh 2 · Stem · Stem.wav khỏi bản phối. WAV gốc vẫn còn; mất các chỉnh sửa của kênh. Hoàn tác không khôi phục kênh.");
+    "Gỡ kênh 2 · Stem · Stem.wav khỏi bản phối. Không xóa tệp WAV gốc; mất các chỉnh sửa của kênh. Hoàn tác không khôi phục kênh.");
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
   expect(app.texts().filter(t=>t===original).length).toBe(1);
   expect(app.shows("5/16 kênh")).toBe(true);
@@ -1603,14 +1603,14 @@ test("unlisted WAV: full project, same-file references, conflict refresh and rem
   expect(app.accessibility(remove)?.label).toContain("Gỡ kênh 16 · Take 15 · Shared.wav");
   const posts=()=>app.requests().filter(q=>q.method==="POST");
   expect(posts().length).toBe(0);
-  await app.press(remove);
+  await app.press(remove);await app.press("id:remove-confirm");
   await app.waitFor("Dự án đã thay đổi hoặc đang bận. Kiểm tra rồi thử lại.");
   expect(posts().length).toBe(1);
   expect(app.shows("id:unlisted-remove-w14")).toBe(true);
   expect(app.shows("id:unlisted-remove-w0")).toBe(false);
   expect(app.enabled("id:import-New.wav")).toBe(false);
   await app.scroll("id:sources-list",-1800);
-  await app.press(remove);
+  await app.press(remove);await app.press("id:remove-confirm");
   await app.waitUntil(()=>app.enabled("id:import-New.wav") && app.shows("15/16 kênh"));
   expect(app.shows(remove)).toBe(false);
   expect(app.shows("id:unlisted-remove-w14")).toBe(true);
@@ -2068,7 +2068,7 @@ test("history: structural imports and removals are not replayable",async()=>{
   await app.press("id:undo");
   expect(app.enabled("id:redo")).toBe(true);
   await app.press("id:nav-sources");
-  await app.press("id:remove-Stem.wav");
+  await app.press("id:remove-Stem.wav");await app.press("id:remove-confirm");
   await app.press("id:nav-mix");
   expect(app.enabled("id:undo")).toBe(false);
   expect(app.enabled("id:redo")).toBe(false);
@@ -3853,3 +3853,79 @@ test("flat reset uses exact confirmed four-field values, not gain, mute, solo or
   expect(posts().length).toBe(4);
 });
 
+
+
+test("remove review: cancel first, distinguish same-file named channels, keep old requests absent and fit window",async()=>{
+  const base=state(), file="Bản thu jazz của nhóm · trích nhịp đầu buổi tối · bản ghi dành cho phòng thu · take A.wav";
+  const stem={...base.project.tracks[0],instrument:"wav",name:"Jazz",file:"Inputs/"+file};
+  const a={...stem,id:"review-a",gainDb:-6,pan:-1},b={...stem,id:"review-b",gainDb:-4.2,pan:1};
+  let data={...base,inputs:[file],project:{...base.project,tracks:[a,b]}};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/remove":q=>{
+      expect(JSON.parse(q.body!)).toEqual({revision:7,trackId:"review-b"});
+      data={...data,revision:8,project:{...data.project,tracks:[a]}};
+      return {body:data};
+    }
+  }});
+  const review="id:remove-review", confirm="id:remove-confirm",cancel="id:remove-cancel";
+  const btn="id:listed-remove-review-b", posts=()=>app.requests().filter(q=>q.method==="POST");
+  await app.press("id:nav-sources");await app.waitFor(btn);
+  expect(app.shows(review)).toBe(false);
+  await app.press(btn);
+  await app.waitFor(review);
+  expect(app.texts()).toContain("Kênh 2 · Jazz");
+  expect(app.texts()).toContain(file);
+  expect(app.texts()).toContain("Gỡ kênh sẽ mất các chỉnh sửa của kênh. Thao tác này không xóa tệp WAV gốc; Hoàn tác không khôi phục kênh.");
+  expect(posts().length).toBe(0);
+  expect(app.enabled(confirm)).toBe(true);
+  for(const viewport of [[1024,660],[1440,900]]) {
+    await app.setViewport(viewport[0],viewport[1]);
+    for(const id of [cancel,confirm,"id:remove-review-target","id:remove-review-file"])
+      expect(app.layout(id)?.clipped).toBe(false);
+  }
+  await app.press(cancel);await app.waitUntil(()=>!app.shows(review));
+  expect(posts().length).toBe(0);
+  expect(app.shows(btn)).toBe(true);
+  await app.press("id:nav-mix");await app.press("id:nav-sources");await app.waitFor(btn);
+  expect(app.shows(review)).toBe(false);
+  await app.press(btn);await app.press(confirm);
+  await app.waitFor("id:remove-"+file);
+  expect(app.shows(review)).toBe(false);
+  expect(posts().length).toBe(1);
+  expect(JSON.parse(posts()[0].body!)).toEqual({revision:7,trackId:"review-b"});
+});
+
+test("remove review: fresh readbacks, observed changed revision and equal revision mismatch fail closed",async()=>{
+  const initial=state(), stem={...initial.project.tracks[0],instrument:"wav",name:"Jazz",file:"Inputs/Shared.wav"};
+  const a={...stem,id:"review-a"},b={...stem,id:"review-b",gainDb:-4.2};
+  const data={...initial,inputs:["Shared.wav"],project:{...initial.project,tracks:[a,b]}};
+  let wire=data,offline=false;
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,clock:{},network:{
+    "GET */api/state":()=>offline?{status:503,body:{error:"offline"}}:{body:wire}
+  }});
+  const review="id:remove-review",confirm="id:remove-confirm",cancel="id:remove-cancel",stale="id:remove-review-stale";
+  const btn="id:listed-remove-review-b",posts=()=>app.requests().filter(q=>q.method==="POST");
+  const poll=async()=>{await app.clock!.fastForward(5500);};
+  const start=async()=>{await app.press(btn);await app.waitFor(review);expect(app.enabled(confirm)).toBe(true);};
+  const reject=()=>{expect(app.shows(stale)).toBe(true);expect(app.enabled(confirm)).toBe(false);expect(posts().length).toBe(0);};
+  const stop=async()=>{await app.press(cancel);await app.waitUntil(()=>!app.shows(review));};
+  await app.press("id:nav-sources");await app.waitFor(btn);await start();
+  wire={...data,inputs:["Shared.wav","Other.wav"]};await poll();
+  expect(app.enabled(confirm)).toBe(true);expect(app.shows(stale)).toBe(false);
+  wire={...wire,revision:8,project:{...wire.project,tracks:[a,{...b,gainDb:-3.8}]}};await poll();reject();
+  // Even if a later read again matches, the in-progress approval stays invalidated.
+  wire=data;await poll();reject();await stop();
+  await start();
+  // Change only project content at the same revision plus a visible listing change.
+  wire={...data,inputs:["Shared.wav","Other.wav"],project:{...data.project,tracks:[a,{...b,name:"Jazz revised"}]}};
+  await poll();reject();await stop();
+  await start();offline=true;await poll();reject();await stop();expect(app.enabled(btn)).toBe(false);
+  offline=false;wire=data;await app.press("id:scan");await app.waitUntil(()=>app.enabled(btn));await start();
+  // Listed target is no longer in the current list; do not re-target a new row.
+  wire={...data,inputs:["Other.wav"]};await poll();reject();await stop();
+  expect(app.shows("id:unlisted-remove-review-b")).toBe(true);
+  await app.press("id:unlisted-remove-review-b");await app.waitFor(review);
+  expect(app.enabled(confirm)).toBe(true);await stop();
+  expect(posts().length).toBe(0);
+});
