@@ -108,9 +108,12 @@ const inputWavFormat="WAV PCM số nguyên 16/24/32-bit · mono/stereo · 44,1 /
 const removeChannelWarning="Gỡ kênh sẽ mất các chỉnh sửa của kênh. WAV gốc vẫn còn; Hoàn tác không khôi phục kênh.";
 const removeChannelSuffix=" khỏi bản phối. WAV gốc vẫn còn; mất các chỉnh sửa của kênh. Hoàn tác không khôi phục kênh.";
 
+// Fold only the *display search key*. Never normalize a filename or a
+// selection before using its original identity for a project operation.
+const sourceSearchKey=(name:string)=>name.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/đ/g,"d");
 function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const m=p.m;
-  const multi=signal(false), chosen=signal<string[]>([]);
+  const multi=signal(false), chosen=signal<string[]>([]), query=signal("");
   let mounted=true;
   cleanup(()=>{mounted=false;});
   const missing=signal<string[]|null>(null);
@@ -130,7 +133,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   });
   const listedLinks=(name:string)=>linksByFile().get(name)??[];
   function unlinkListed(id:string,name:string) {
-    if(multi() || m.locked() || !inputs().includes(name) ||
+    if(multi() || m.locked() || !inputs().includes(name) || !visible().includes(name) ||
        !listedLinks(name).some(t=>t.id===id)) return;
     void m.run("remove",{trackId:id});
   }
@@ -146,9 +149,18 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
     if(multi() || m.locked() || !unlisted().some(t=>t.id===id && t.file===file)) return;
     void m.run("remove",{trackId:id});
   }
-  const visible=()=>multi()?available():inputs();
+  const listed=()=>multi()?available():inputs();
+  const needle=()=>sourceSearchKey(query().trim());
+  const visible=computed(()=>{
+    const q=needle(), files=listed();
+    return q?files.filter(name=>sourceSearchKey(name).includes(q)):files;
+  });
+  // Filtering is only a view. Preserve the exact chosen names and their
+  // click order; an explicit clear/review is required before hidden import.
+  const hidden=()=>chosen().filter(name=>!visible().includes(name)).length;
   const slots=()=>Math.max(0,16-m.tracks().length);
   async function addOne(name:string) {
+    if(multi() || m.locked() || !slots() || imported(name) || !visible().includes(name)) return;
     const ok=await m.run("import",{name});
     // The session applies the confirmed import even if this view is gone.
     // Only the view which sent it may make the new lane the active one.
@@ -159,7 +171,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   const numberOf=(name:string)=>chosen().indexOf(name)+1;
   const full=()=>chosen().length>=slots();
   const over=()=>chosen().length>slots();
-  const canSubmit=()=>multi() && chosen().length>0 && !over() && !m.locked();
+  const canSubmit=()=>multi() && chosen().length>0 && !over() && !hidden() && !m.locked();
   const invalidWav=()=>multi() && chosen().includes(m.batchInvalidWav()??"") ? m.batchInvalidWav() : null;
   const batchNotice=()=>{
     const lost=missing();
@@ -181,7 +193,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
     }
   });
   function toggle(name:string) {
-    if(!multi() || m.pending() || !available().includes(name)) return;
+    if(!multi() || m.pending() || !available().includes(name) || !visible().includes(name)) return;
     missing.set(null);
     m.dismissBatchPresent();
     if(numberOf(name)) {
@@ -276,6 +288,25 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
         </Text>
       </If>
     </If>
+    <View style={{...row,gap:8}}>
+      <Input testID="source-filter" accessibilityLabel="Lọc tên WAV trong danh sách hiện có"
+        placeholder="Lọc tên WAV…" value={query()} maxLength={180}
+        autoCorrect={false} autoCapitalize="none" readonly={m.pending()}
+        onChange={e=>{if(!m.pending()) query.set(e.value);}}
+        style={{flex:1,minWidth:0,height:32,paddingHorizontal:8,borderRadius:5,borderWidth:1,
+          borderColor:edge,backgroundColor:"#101013",color:ink,fontSize:13,placeholderColor:soft,caretColor:accent}}
+        focusStyle={{borderColor:accent}}/>
+      <Text testID="source-filter-count" accessibilityLiveRegion="polite" style={{...mono,color:soft}}>
+        {visible().length+"/"+listed().length+" tệp"}
+      </Text>
+      <Action id="source-filter-clear" title="Xóa lọc" disabled={!query() || m.pending()}
+        hint="Xóa bộ lọc tên WAV" run={()=>{if(!m.pending()) query.set("");}}/>
+    </View>
+    <If when={multi() && hidden()>0}>
+      <Text testID="batch-filter-hidden" accessibilityLiveRegion="polite" style={{color:accent,fontSize:13,lineHeight:18}}>
+        {hidden()+" tệp đã chọn ngoài bộ lọc. Xóa lọc để xem lại trước khi thêm nhóm."}
+      </Text>
+    </If>
     <Scroll testID="sources-list" style={{flex:1}} contentStyle={{gap:10,paddingBottom:24}}>
       <If when={!multi() && unlisted().length>0}>
         <View testID="unlisted" style={{...card,padding:14,gap:8,borderColor:"#684838",backgroundColor:"#221e1c"}}>
@@ -296,8 +327,8 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
           }</Each>
         </View>
       </If>
-      <If when={!visible().length && (multi() || !unlisted().length)}>
-        <Text style={{color:soft}}>{multi()?"Không còn WAV phù hợp để thêm trong danh sách.":"Chưa thấy WAV phù hợp trong Inputs/."}</Text>
+      <If when={!visible().length && (!!needle() || multi() || !unlisted().length)}>
+        <Text style={{color:soft}}>{needle()?"Không có tên WAV khớp bộ lọc trong danh sách hiện có.":multi()?"Không còn WAV phù hợp để thêm trong danh sách.":"Chưa thấy WAV phù hợp trong Inputs/."}</Text>
       </If>
       <Each of={visible()} key={name=>name}>{name=>
         <If when={!multi() && listedLinks(name()).length>1} else={

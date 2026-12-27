@@ -3551,3 +3551,103 @@ test("copy channel mix: same and no-op destinations, project/revision/source inv
   await app.press("id:select-guitar");expect(app.enabled(copy)).toBe(false);
   expect(app.requests().filter(q=>q.method==="POST")).toEqual([]);
 });
+
+const filteredNFC="Mưa Piano.wav", filteredNFD="Mu\u031ba Piano.wav", filteredASCII="MUA Piano.WAV", filteredDrum="B-Drum Room.wav";
+const filterInput="id:source-filter", filterClear="id:source-filter-clear";
+const importRow=(name:string)=>"id:import-"+name;
+const batchRow=(name:string)=>"id:batch-toggle-"+name;
+const filterOpts:OpenOptions={platform:"linux",width:1024,height:660,colorScheme:"dark"};
+
+test("WAV name filter: display-only accent/case folding, clipboard/keyboard, capped unlisted warning and compact layout",async()=>{
+  const base=state(),linked={...base.project.tracks[0],id:"outside",name:"Jazz",instrument:"wav",file:"Inputs/Zz-linked.wav"};
+  const inputs=[...Array.from({length:252},(_,i)=>"A-Take-"+i+".wav"),filteredNFC,filteredNFD,filteredASCII,filteredDrum];
+  const data={...base,inputs,project:{...base.project,tracks:[linked]}};
+  const app=await open("./main.tsx",{...filterOpts,network:{"GET */api/state":{body:data}}});
+  await app.waitFor("id:nav-sources");await app.press("id:nav-sources");
+  expect(app.shows("256/256 tệp")).toBe(true);
+  expect(app.shows("id:unlisted-file-outside")).toBe(true);
+  expect(app.accessibility(filterInput)?.label).toContain("trong danh sách hiện có");
+  await app.paste(filterInput,{text:"MƯA piano"});
+  expect(app.value(filterInput)).toBe("MƯA piano");
+  expect(app.shows("3/256 tệp")).toBe(true);
+  for(const name of [filteredNFC,filteredNFD,filteredASCII]) {
+    expect(app.shows(importRow(name))).toBe(true);
+    expect(app.accessibility(importRow(name))?.label).toBe("Thêm kênh từ "+name);
+  }
+  expect(app.shows(importRow(filteredDrum))).toBe(false);
+  await app.keyboard.press("enter");
+  expect(app.requests().map(q=>q.method)).toEqual(["GET"]);
+  expect(app.shows("id:unlisted-file-outside")).toBe(true);
+  await app.clear(filterInput);await app.type(filterInput,"khong co ten");
+  expect(app.shows("0/256 tệp")).toBe(true);
+  expect(app.shows("Không có tên WAV khớp bộ lọc trong danh sách hiện có.")).toBe(true);
+  expect(app.shows("id:unlisted-file-outside")).toBe(true);
+  for(const [width,height] of [[1024,660],[1440,900]]) {
+    await app.setViewport(width,height);
+    for(const id of [filterInput,filterClear,"id:source-filter-count","id:sources-list","id:unlisted-remove-outside"]) {
+      const a=app.layout(id)!;
+      expect(a.clipped).toBe(false);
+      expect(a.x>=0 && a.x+a.width<=width && a.y>=0 && a.y+a.height<=height).toBe(true);
+    }
+    expect(app.layout("id:sources-list")!.height).toBeGreaterThan(100);
+  }
+  await app.press(filterClear);expect(app.value(filterInput)).toBe("");
+  expect(app.shows("256/256 tệp")).toBe(true);expect(app.enabled(filterClear)).toBe(false);
+  await app.type(filterInput,"mua");await app.press("id:nav-mix");await app.press("id:nav-sources");
+  expect(app.value(filterInput)).toBe("");
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);expect(app.audio()).toEqual([]);
+});
+
+test("filtered single import uses the exact decomposed filename, never the folded query",async()=>{
+  const base=state(),inputs=[filteredASCII,filteredNFD,filteredNFC];
+  const initial={...base,inputs};const added={...base.project.tracks[0],id:"wave-nfd",instrument:"wav",name:"Jazz",file:"Inputs/"+filteredNFD};
+  const app=await open("./main.tsx",{...filterOpts,network:{
+    "GET */api/state":{body:initial},
+    "POST */api/import":{body:{...initial,revision:8,project:{...initial.project,tracks:[...initial.project.tracks,added]}}}
+  }});
+  await app.waitFor("id:nav-sources");await app.press("id:nav-sources");
+  await app.type(filterInput,"mua piano");
+  expect(app.shows("3/3 tệp")).toBe(true);
+  await app.press(importRow(filteredNFD));
+  await app.waitFor("id:remove-"+filteredNFD);
+  expect(app.shows(importRow(filteredNFC))).toBe(true);
+  expect(app.shows(importRow(filteredASCII))).toBe(true);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([{revision:7,name:filteredNFD}]);
+  expect(app.audio()).toEqual([]);
+});
+
+test("batch filter: exact ordered choices survive display changes; hidden selection blocks submit and capacity",async()=>{
+  const base=state(),inputs=[filteredNFC,filteredNFD,filteredASCII,filteredDrum,"Other.wav"];
+  const tracks=Array.from({length:14},(_,i)=>({...base.project.tracks[0],id:"lane"+i,name:"Track "+i}));
+  const initial={...base,inputs,project:{...base.project,tracks}};
+  const newTracks=[filteredNFC,filteredDrum].map((name,i)=>({...base.project.tracks[0],id:"added"+i,name,instrument:"wav",file:"Inputs/"+name}));
+  const app=await open("./main.tsx",{...filterOpts,network:{
+    "GET */api/state":{body:initial},
+    "POST */api/import-batch":{body:{...initial,revision:8,project:{...initial.project,tracks:[...tracks,...newTracks]}}}
+  }});
+  await app.waitFor("id:nav-sources");await app.press("id:nav-sources");
+  await app.type(filterInput,"mua piano");await app.press("id:batch-start");
+  expect(app.shows("3/5 tệp")).toBe(true);
+  await app.press(batchRow(filteredNFC));expect(app.enabled("id:batch-submit")).toBe(true);
+  await app.clear(filterInput);await app.type(filterInput,"drum room");
+  expect(app.shows("1/5 tệp")).toBe(true);
+  expect(app.shows("id:batch-filter-hidden")).toBe(true);
+  expect(app.texts()).toContain("1 tệp đã chọn ngoài bộ lọc. Xóa lọc để xem lại trước khi thêm nhóm.");
+  expect(app.enabled("id:batch-submit")).toBe(false);
+  await app.press(batchRow(filteredDrum));
+  expect(app.texts()).toContain("Đã chọn 2 · Còn 2/16 chỗ");
+  expect(app.enabled("id:batch-submit")).toBe(false);
+  await expect(app.press("id:batch-submit")).rejects.toMatchObject({code:"ERR_NSH_TEST_DISABLED"});
+  expect(app.requests().filter(q=>q.method==="POST")).toEqual([]);
+  await app.press(filterClear);expect(app.shows("5/5 tệp")).toBe(true);
+  expect(app.shows("id:batch-filter-hidden")).toBe(false);
+  expect(app.accessibility(batchRow(filteredNFC))?.selected).toBe(true);
+  expect(app.accessibility(batchRow(filteredDrum))?.selected).toBe(true);
+  expect(app.enabled(batchRow(filteredNFD))).toBe(false);
+  expect(app.enabled(batchRow(filteredASCII))).toBe(false);
+  expect(app.enabled("id:batch-submit")).toBe(true);
+  await app.press("id:batch-submit");
+  await app.waitFor("id:remove-"+filteredNFC);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([{revision:7,names:[filteredNFC,filteredDrum]}]);
+  expect(app.audio()).toEqual([]);
+});
