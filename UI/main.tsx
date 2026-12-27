@@ -1,9 +1,9 @@
 import { Canvas, Scroll, Text, View, cleanup, computed, effect, keymap, mount, signal } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Button, Dialog, Input } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { Action, Capsule, Fader, Mark, TrackToggle, accent, card, db, edge, focus, green, ink,
   label, mono, number, row, soft } from "./controls";
-import { session, type BarSpan, type SampleSpan, type Session } from "./session";
+import { session, type BarSpan, type SampleSpan, type Session, type Project } from "./session";
 import { Mixer, Inspector, InspectorHeading, Transport } from "./mixer";
 import { Arrangement, SelectionInfo } from "./arrangement";
 import { ClipWarning } from "./clip-warning";
@@ -192,8 +192,8 @@ function SourceName(p:{name:string}) {
 }
 
 const inputWavFormat="WAV PCM số nguyên 16/24/32-bit · mono/stereo · 44,1 / 48 / 96 kHz. Không hỗ trợ 32-bit float.";
-const removeChannelWarning="Gỡ kênh sẽ mất các chỉnh sửa của kênh. WAV gốc vẫn còn; Hoàn tác không khôi phục kênh.";
-const removeChannelSuffix=" khỏi bản phối. WAV gốc vẫn còn; mất các chỉnh sửa của kênh. Hoàn tác không khôi phục kênh.";
+const removeChannelWarning="Gỡ kênh sẽ mất các chỉnh sửa của kênh. Thao tác này không xóa tệp WAV gốc; Hoàn tác không khôi phục kênh.";
+const removeChannelSuffix=" khỏi bản phối. Không xóa tệp WAV gốc; mất các chỉnh sửa của kênh. Hoàn tác không khôi phục kênh.";
 
 // Fold only the *display search key*. Never normalize a filename or a
 // selection before using its original identity for a project operation.
@@ -220,9 +220,7 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
   });
   const listedLinks=(name:string)=>linksByFile().get(name)??[];
   function unlinkListed(id:string,name:string) {
-    if(multi() || m.locked() || !inputs().includes(name) || !visible().includes(name) ||
-       !listedLinks(name).some(t=>t.id===id)) return;
-    void m.run("remove",{trackId:id});
+    beginRemove(id,name,true);
   }
   const available=computed(()=>inputs().filter(name=>!imported(name)));
   // Inputs is a capped snapshot, not proof of deletion. Match exact names
@@ -232,9 +230,47 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
     return m.tracks().flatMap((t,i)=>t.instrument==="wav" && t.file?.startsWith("Inputs/") && !files.has(t.file)
       ?[{id:t.id,number:i+1,name:t.name,file:t.file.slice(7)}]:[]);
   });
+  // A remove is structural and cannot be restored by mix history. The
+  // review is local, never a pending edit or a reusable remove command.
+  type Removal={id:string;number:number;name:string;file:string;listed:boolean;
+    revision:number;project:Project;stamp:string};
+  const removal=signal<Removal|null>(null), removalStale=signal(false);
+  function rowFor(id:string,file:string,listed:boolean) {
+    if(listed) return inputs().includes(file) && visible().includes(file)?
+      listedLinks(file).find(t=>t.id===id):undefined;
+    return unlisted().find(t=>t.id===id && t.file===file);
+  }
+  function reviewCurrent(d:Removal) {
+    const s=m.state(), r=rowFor(d.id,d.file,d.listed);
+    const t=s?.project.tracks.find(t=>t.id===d.id);
+    return mounted && !multi() && !m.locked() && !!s && s.revision===d.revision &&
+      (s.project===d.project || JSON.stringify(s.project)===d.stamp) &&
+      t?.instrument==="wav" && t.file==="Inputs/"+d.file && t.name===d.name &&
+      r?.number===d.number && r.name===d.name;
+  }
+  function beginRemove(id:string,file:string,listed:boolean) {
+    const s=m.state(), r=rowFor(id,file,listed);
+    if(removal() || !s || !r) return;
+    const d:Removal={id,number:r.number,name:r.name,file,listed,revision:s.revision,
+      project:s.project,stamp:JSON.stringify(s.project)};
+    if(!reviewCurrent(d)) return;
+    removalStale.set(false); removal.set(d);
+  }
+  // Do not re-arm an acknowledgement after any observed invalidation,
+  // including a failed read. Confirm also checks synchronously.
+  effect(()=>{const d=removal();if(d && !reviewCurrent(d)) removalStale.set(true);});
+  const removalValid=()=>{const d=removal();return !!d && !removalStale() && reviewCurrent(d);};
+  const cancelRemove=()=>removal.set(null);
+  const removalTitle=()=>{const d=removal();return d?"Kênh "+d.number+" · "+d.name:"";};
+  function confirmRemove() {
+    const d=removal();
+    if(!d || !removalValid()) return;
+    // Close before submitting; a held or repeated press cannot submit a second removal.
+    cancelRemove();
+    void m.run("remove",{trackId:d.id});
+  }
   function unlink(id:string,file:string) {
-    if(multi() || m.locked() || !unlisted().some(t=>t.id===id && t.file===file)) return;
-    void m.run("remove",{trackId:id});
+    beginRemove(id,file,false);
   }
   const listed=()=>multi()?available():inputs();
   const needle=()=>sourceSearchKey(query().trim());
@@ -457,6 +493,30 @@ function Sources(p:{m:Session;back:()=>void;arrange:()=>void}) {
         </If>
       }</Each>
     </Scroll>
+    <Dialog testID="remove-review" open={!!removal()} role="alertdialog" animation="none"
+      accessibilityLabel={"Xác nhận gỡ "+removalTitle()}
+      accessibilityDescription={(removal()?.file||"")+". "+removeChannelWarning}
+      onOpenChange={e=>{if(!e.open) cancelRemove();}}
+      closeOnEscape closeOnBackdropPress
+      backdropTestID="remove-backdrop" backdropStyle={{backgroundColor:"#00000099"}}
+      class="m-auto" style={{...card,width:480,padding:18,gap:12}}>
+      <Text role="header" style={{fontSize:19,fontWeight:650,color:ink}}>Gỡ kênh khỏi bản phối?</Text>
+      <Scroll style={{maxHeight:280,flexShrink:1}} contentStyle={{gap:6}}>
+        <Text testID="remove-review-target" style={{fontSize:16,fontWeight:630,color:ink}}>{removalTitle()}</Text>
+        <Text testID="remove-review-file" style={{fontSize:14,color:soft}}>{removal()?.file||""}</Text>
+        <Text style={{fontSize:14,lineHeight:20,color:accent}}>{removeChannelWarning}</Text>
+        <If when={removalStale() || !removalValid()}>
+          <Text testID="remove-review-stale" accessibilityLiveRegion="polite" style={{fontSize:13,color:accent}}>
+            Dự án hoặc danh sách nguồn đã thay đổi. Hủy rồi kiểm tra kênh trước khi gỡ.
+          </Text>
+        </If>
+      </Scroll>
+      <View style={{...row,justifyContent:"flex-end",gap:8}}>
+        <Action id="remove-cancel" title="Hủy" hint="Giữ nguyên kênh" run={cancelRemove}/>
+        <Action id="remove-confirm" title="Xác nhận gỡ kênh" hint={"Xác nhận gỡ "+removalTitle()+" · "+(removal()?.file||"")}
+          primary disabled={!removalValid()} run={confirmRemove}/>
+      </View>
+    </Dialog>
   </View>;
 }
 

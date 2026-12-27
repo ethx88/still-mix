@@ -69,7 +69,7 @@ test("empty local project → one real WAV → 10 ms placement + fades → expor
   expect(app.texts()).toContain("0,00 s");
   expect(app.shows("id:view-output")).toBe(false);
   await app.press("id:nav-sources");
-  await app.press("id:remove-Stem.wav");
+  await app.press("id:remove-Stem.wav");await app.press("id:remove-confirm");
   await app.waitFor("id:import-Stem.wav");
   await app.press("id:nav-mix");
   expect(app.shows("id:empty-workspace")).toBe(true);
