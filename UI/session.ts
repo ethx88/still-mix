@@ -341,16 +341,22 @@ export function session() {
     if(!otherId && s.sourcePeaks?.id===id) return s.sourcePeaks;
     return rangeReady()?summaries.get(id)??null:null;
   };
-  const rangeTarget=(v:TimeView|BarSpan|SampleSpan)=>{
+  // Read-only cue identity: a verified clip may cover the whole mix.
+  // The excerpt writer below still rejects the entire render.
+  const clipCueTarget=(v:SampleSpan)=>{
     if(!rangeReady() || !rangeOwner) return null;
+    const a=v.firstSample, b=v.endSample, total=report()?.frames;
+    if(v.previewId!==rangeOwner.id || v.revision!==rangeOwner.revision || v.total!==total ||
+       !Number.isSafeInteger(a) || !Number.isSafeInteger(b) || total===undefined ||
+       a<0 || b<=a || b>total) return null;
+    return {previewId:rangeOwner.id,startFrame:a,endFrame:b};
+  };
+  const rangeTarget=(v:TimeView|BarSpan|SampleSpan)=>{
     if("firstSample" in v) {
-      // Explicit absolute render frames, independent of viewport and grid.
-      const a=v.firstSample, b=v.endSample, total=report()?.frames;
-      if(v.previewId!==rangeOwner.id || v.revision!==rangeOwner.revision || v.total!==total ||
-         !Number.isSafeInteger(a) || !Number.isSafeInteger(b) || total===undefined ||
-         a<0 || b<=a || b>total || (a===0 && b===total)) return null;
-      return {previewId:rangeOwner.id,startFrame:a,endFrame:b};
+      const target=clipCueTarget(v);
+      return target && !(target.startFrame===0 && target.endFrame===v.total)?target:null;
     }
+    if(!rangeReady() || !rangeOwner) return null;
     if("fromBar" in v) {
       // Bar numbers are one-based and inclusive. Compute both absolute
       // boundaries independently; never multiply a rounded bar duration.
@@ -450,8 +456,9 @@ export function session() {
   }
   type Cue={view:TimeView|SampleSpan;frame:number;previewId:string;epoch:number;active:boolean;stillHere:()=>boolean};
   let checkingCue:Cue|undefined;
+  const cueTarget=(view:TimeView|SampleSpan)=>"firstSample" in view?clipCueTarget(view):rangeTarget(view);
   const currentCue=(cue:Cue)=>checkingCue===cue && !disposed && cue.epoch===transportEpoch &&
-    cue.active===playing() && cue.stillHere() && cue.previewId===rangeTarget(cue.view)?.previewId;
+    cue.active===playing() && cue.stillHere() && cue.previewId===cueTarget(cue.view)?.previewId;
 
   function seekRuler(view:TimeView,frame:number) {
     if(!Number.isSafeInteger(frame) || frame<view.first || frame>=view.end) return;
@@ -468,7 +475,7 @@ export function session() {
   // its target during this read. A selected clip is independent of the
   // visible range and must keep its own confirmed interval and identity.
   async function cueRange(v:TimeView|SampleSpan,stillHere:()=>boolean) {
-    const target=rangeTarget(v);
+    const target=cueTarget(v);
     if(!target || locked() || starting() || peaksBusy()) return;
     const cue:Cue={view:v,frame:target.startFrame,previewId:target.previewId,
       epoch:transportEpoch,active:playing(),stillHere};
@@ -872,6 +879,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,exportUnverified,exportPath,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,rangeAckUnknown,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,missingStemProblem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,seekRuler,cueWindow,cueClip,repeat,copyPath,copyingPath};
+    running,rangeBusy,rangeReady,rangeTarget,clipCueTarget,rangeResult,rangeAckUnknown,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,missingStemProblem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,seekRuler,cueWindow,cueClip,repeat,copyPath,copyingPath};
 }
 export type Session=ReturnType<typeof session>;

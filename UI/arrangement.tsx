@@ -465,9 +465,9 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
   const span=computed(()=>clipSpan(m.project()!,track(),report()));
   const peak=()=>report()?.tracks.find(r=>r.id===track().id)?.peakDb;
   const fade=computed(()=>renderedFade(m,track()));
-  // Export the confirmed timeline span of a WAV, never the WAV source or an
-  // isolated stem. The existing range lease still owns revision/preview.
-  const excerpt=computed(()=>{
+  // Both actions use the saved selected clip and verified preview. A
+  // full-length clip is a read-only cue target, not an export excerpt.
+  const clipTarget=computed(()=>{
     const s=m.state(), t=track(), r=span(), measured=report();
     if(!s || !measured || t.instrument!=="wav" || m.current()?.id!==t.id ||
       m.trimDraft(t.id) || r.outside || !r.count || typeof s.rangePreviewId!=="string") return null;
@@ -479,9 +479,15 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
       (item.convertedFrames??item.sourceFrames)!==Math.ceil(item.sourceFrames*rate/hz)) return null;
     const request:SampleSpan={firstSample:r.start,endSample:r.start+r.count,total:r.total,
       revision:s.revision,previewId:s.rangePreviewId};
-    return m.rangeTarget(request)?{id:t.id,request}:null;
+    return m.clipCueTarget(request)?{id:t.id,request}:null;
   });
-  const exportBlocked=()=>!excerpt() || m.locked() || m.starting() || m.peaksBusy();
+  const excerpt=computed(()=>{
+    const c=clipTarget();
+    return c && m.rangeTarget(c.request)?c:null;
+  });
+  const clipBusy=()=>m.locked() || m.starting() || m.peaksBusy();
+  const exportBlocked=()=>!excerpt() || clipBusy();
+  const cueBlocked=()=>!clipTarget() || clipBusy();
   const clipRange=()=>{
     const e=excerpt();
     return e?rangeFrames(e.request.firstSample,e.request.endSample)+" · "+(e.request.endSample-e.request.firstSample)+" mẫu":"";
@@ -491,12 +497,12 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
     if(e && !exportBlocked() && m.current()?.id===e.id && m.rangeTarget(e.request)) void m.run("export-range",e.request);
   }
   function cueClip() {
-    const e=excerpt(), file=track().file, visit=selectedVisit;
-    if(!e || exportBlocked() || !m.rangeTarget(e.request)) return;
+    const e=clipTarget(), file=track().file, visit=selectedVisit;
+    if(!e || cueBlocked() || !m.clipCueTarget(e.request)) return;
     // This action is tied to the saved selected WAV, not the viewport or
     // a stale inspector visit. State readback may replace snapshot objects.
     void m.cueClip(e.request,()=>{
-      const now=excerpt();
+      const now=clipTarget();
       return mounted && selectedVisit===visit && !!now && now.id===e.id && track().file===file &&
         now.request.revision===e.request.revision && now.request.previewId===e.request.previewId &&
         now.request.total===e.request.total && now.request.firstSample===e.request.firstSample &&
@@ -528,19 +534,21 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
         <Text testID="fade-effective" style={{...mono,fontSize:11}}>{fadeSummary(fade()!)}</Text>
       </View>
     </If>
-    <If when={!!excerpt()}>
+    <If when={!!clipTarget()}>
       <View style={{gap:5,borderTopWidth:1,borderColor:edge,paddingTop:8}}>
-        <Text testID="clip-export-span" style={{...mono,fontSize:11,color:accent}}>{clipRange()}</Text>
-        <Text style={{fontSize:11,lineHeight:15,color:soft}}>Khoảng clip đã dựng. Xuất bản phối, giữ Tắt tiếng/Solo; không phải stem riêng.</Text>
-        <Action id="export-clip-range" title="Xuất đoạn bản phối" primary icon="output"
-          hint={"Xuất đoạn WAV của bản phối theo "+channelLabel(m.tracks().findIndex(k=>k.id===track().id),track().name)+
-            ", từ mẫu "+(excerpt()?.request.firstSample??0)+" đến trước mẫu "+(excerpt()?.request.endSample??0)+
-            ". Giữ Tắt tiếng và Solo, không phải stem riêng."}
-          disabled={exportBlocked()} run={exportClip}/>
+        <If when={!!excerpt()}>
+          <Text testID="clip-export-span" style={{...mono,fontSize:11,color:accent}}>{clipRange()}</Text>
+          <Text style={{fontSize:11,lineHeight:15,color:soft}}>Khoảng clip đã dựng. Xuất bản phối, giữ Tắt tiếng/Solo; không phải stem riêng.</Text>
+          <Action id="export-clip-range" title="Xuất đoạn bản phối" primary icon="output"
+            hint={"Xuất đoạn WAV của bản phối theo "+channelLabel(m.tracks().findIndex(k=>k.id===track().id),track().name)+
+              ", từ mẫu "+(excerpt()?.request.firstSample??0)+" đến trước mẫu "+(excerpt()?.request.endSample??0)+
+              ". Giữ Tắt tiếng và Solo, không phải stem riêng."}
+            disabled={exportBlocked()} run={exportClip}/>
+        </If>
         <Action id="seek-clip-start" title="Tua đầu clip" icon="back"
           hint={"Tua đầu clip "+channelLabel(m.tracks().findIndex(k=>k.id===track().id),track().name)+
-            ", mẫu "+(excerpt()?.request.firstSample??0)+". Giữ trạng thái phát hoặc tạm dừng."}
-          disabled={exportBlocked()} run={cueClip}/>
+            ", mẫu "+(clipTarget()?.request.firstSample??0)+". Giữ trạng thái phát hoặc tạm dừng."}
+          disabled={cueBlocked()} run={cueClip}/>
       </View>
     </If>
   </View>;
