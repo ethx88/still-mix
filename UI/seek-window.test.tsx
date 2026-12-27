@@ -401,3 +401,107 @@ test("ruler owns no audio: a pre-cued player survives Timeline and Mixer, until 
   await app.waitUntil(()=>app.audio().filter(a=>a.command==="close").length===2);
   expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
 });
+
+const clipCue="id:seek-clip-start";
+const trimmed:Track={...key,name:"Jazz",trimInFrame:17,trimOutFrame:9617};
+const alternate:Track={...key,id:"other",name:"Jazz",file:"Inputs/Other.wav",startFrame:9001};
+const clipState={...state,project:{...project,tracks:[alternate,trimmed]},inputs:["Other.wav","Keys.wav"],
+  report:{...report,tracks:[
+    {...report.tracks[0],id:"other",startFrame:9001},
+    {...report.tracks[0],sourceFrames:9700,trimInFrame:17,trimOutFrame:9617}
+  ]}};
+const cueSelect=async(app:Awaited<ReturnType<typeof open>>)=>{
+  await app.waitFor("id:select-keys");
+  await app.press("id:select-keys");
+  await app.scroll("id:inspector-scroll",1400);
+  await app.waitFor(clipCue);
+};
+
+test("selected trimmed WAV: exact clip start is independent of the viewport and source trim; compact/wide fit and no autoplay",async()=>{
+  const app=await open("./main.tsx",{...opts,network:{"GET */api/state":{body:clipState}}});
+  await cueSelect(app);
+  expect(app.accessibility(clipCue)?.label).toContain("Kênh 2 · Jazz, mẫu 162081");
+  expect(app.shows(cue)).toBe(false);
+  for(const [width,height] of [[1024,660],[1440,900]]) {
+    await app.setViewport(width,height);
+    if(app.layout(clipCue)?.clipped || app.layout("id:export-clip-range")?.clipped)
+      await app.scroll("id:inspector-scroll",1400);
+    const panel=app.layout("id:inspector-scroll")!;
+    for(const id of [clipCue,"id:export-clip-range"]) {
+      const a=app.layout(id)!;
+      expect(a.clipped).toBe(false);
+      expect(a.height).toBe(32);
+      expect(a.x>=panel.x && a.x+a.width<=panel.x+panel.width).toBe(true);
+    }
+  }
+  await app.press(clipCue);
+  const seeks=()=>app.audio().filter(a=>a.command==="seek");
+  await app.waitUntil(()=>seeks().length===1);
+  expect(Math.round(seeks()[0].position!*48000)).toBe(162081);
+  expect(app.shows("Phát")).toBe(true);
+  expect(app.audio().some(a=>a.command==="resume")).toBe(false);
+  await app.press(zoom);
+  expect(app.shows("Mẫu [151881, 181881)")).toBe(true);
+  await app.press(cue);
+  await app.waitUntil(()=>seeks().length===2);
+  expect(Math.round(seeks()[1].position!*48000)).toBe(151881);
+  expect(app.audio().filter(a=>a.command==="open").length).toBe(1);
+  expect(app.requests().map(q=>q.method)).toEqual(["GET","GET","GET"]);
+});
+
+test("clip cue while playing and while paused seeks once on existing player; loop and viewport unchanged",async()=>{
+  const app=await open("./main.tsx",{...opts,network:{"GET */api/state":{body:clipState}}});
+  await cueSelect(app); await app.press(zoom);
+  await app.press("id:loop"); await app.press("id:play"); await app.waitFor("Tạm dừng");
+  const before=app.audio().length;
+  await app.press(clipCue); await app.waitUntil(()=>app.audio().length>before);
+  expect(app.audio().slice(before).map(q=>q.command)).toEqual(["seek"]);
+  expect(Math.round(app.audio().at(-1)!.position!*48000)).toBe(162081);
+  expect(app.shows("Tạm dừng")).toBe(true);
+  expect(app.accessibility("id:loop")?.selected).toBe(true);
+  expect(app.shows("Mẫu [151881, 181881)")).toBe(true);
+  await app.press("id:play");await app.waitFor("Phát");
+  await app.press(clipCue);await app.waitUntil(()=>app.audio().length===before+3);
+  expect(app.audio().slice(before).map(q=>q.command)).toEqual(["seek","pause","seek"]);
+  expect(Math.round(app.audio().at(-1)!.position!*48000)).toBe(162081);
+  expect(app.audio().filter(q=>q.command==="open").length).toBe(1);
+  expect(app.shows("Phát")).toBe(true);
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+});
+
+test("pending selected clip cue never seeks a stale clip, visit, preview, or newer ruler/Stop intent",async()=>{
+  for(const mode of ["select","select-return","leave-return","stop","ruler","revision","id","url","failed"] as const) {
+    let reads=0;
+    const reply=mode==="revision"?{body:{...clipState,revision:8}}:
+      mode==="id"?{body:{...clipState,rangePreviewId:"d".repeat(32)}}:
+      mode==="url"?{body:{...clipState,previewUrl:previewUrl.replace("aaaaaaaaaaaa","bbbbbbbbbbbb")}}:
+      mode==="failed"?{status:503,body:{error:"No reply"}}:{body:clipState};
+    const app=await open("./main.tsx",{...opts,clock:{},network:{
+      "GET */api/state":()=>++reads===2?{...reply,delay:1500}:{body:clipState}
+    }});
+    await cueSelect(app);await app.press(zoom);
+    expect(app.accessibility(clipCue)?.label).toContain("Kênh 2 · Jazz");
+    await app.press(clipCue);await app.waitUntil(()=>reads===2&&!app.enabled("id:refresh"));
+    expect(app.enabled(clipCue)).toBe(false);
+    if(mode==="select"||mode==="select-return") {
+      await app.press("id:select-other");
+      expect(app.accessibility(clipCue)?.label).toContain("Kênh 1 · Jazz, mẫu 9001");
+      if(mode==="select-return") await app.press("id:select-keys");
+    }
+    if(mode==="leave-return") {
+      await app.press("id:nav-mix");await app.press("id:nav-arrange");
+      await app.waitFor("id:ruler");
+    }
+    if(mode==="stop") await app.press("id:stop");
+    if(mode==="ruler") {
+      const r=app.layout("id:ruler")!;
+      await app.press("id:ruler",{position:{x:Math.floor(r.width*.7),y:12}});
+    }
+    expect(app.audio()).toEqual([]);
+    await app.clock!.fastForward(1500);
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+    await app.clock!.fastForward(1);
+    expect(app.audio()).toEqual([]);
+    expect(app.requests().map(q=>q.method)).toEqual(["GET","GET"]);
+  }
+});

@@ -783,12 +783,12 @@ test("selected WAV range: no action for unverified, ambiguous, empty/outside/ful
     withClip({...key,startFrame:total},{...row,startFrame:total,placedFrames:0,paddedFrames:total}),
     withClip({...key,trimInFrame:frames},{...row,trimInFrame:frames,placedFrames:0,paddedFrames:total}),
   ]) {
-    await sync(invalid);expect(app.shows(button)).toBe(false);
+    await sync(invalid);expect(app.shows(button)).toBe(false);expect(app.shows("id:seek-clip-start")).toBe(false);
   }
   await sync(state);await app.waitFor(button);
   await app.scroll("id:inspector-scroll",-1400);await app.press("id:wav-trim");
   await app.type("id:trim-out","0.125");
-  expect(app.shows(button)).toBe(false);
+  expect(app.shows(button)).toBe(false);expect(app.shows("id:seek-clip-start")).toBe(false);
   await app.press("id:trim-cancel");await app.waitFor(button);
   await sync({...state,revision:8,rangePreviewId:"4".repeat(32),previewUrl:url.replace("-r7-","-r8-").replace("aaaaaaaaaaaa","bbbbbbbbbbbb"),exportPath:null,exportId:null,measurement:null,rangeExport:null,
     project:{...project,tracks:[{...key,startFrame:start+1},bass]},report:{...report,tracks:[{...row,startFrame:start+1}]}});
