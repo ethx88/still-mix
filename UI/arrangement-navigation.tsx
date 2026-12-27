@@ -83,6 +83,22 @@ export type Navigation=ReturnType<typeof navigation>;
 export function ZoomBar(p:{nav:Navigation;m:Session;width:number}) {
   const n=p.nav, v=n.view, m=p.m;
   const available=()=>v().scale>1 && !!m.rangeTarget(v());
+  // A press on the window range is a manual choice of the visible page:
+  // turn off page-follow at press-down, not after the finger is released.
+  // PressUp can also mean cancellation and precedes Press, so do not keep
+  // a released snapshot that a later keyboard/AT activation might inherit.
+  function exportWindow() {
+    if(!available() || m.locked() || m.starting() || m.peaksBusy()) return;
+    if(n.autoFollowing()) {
+      // An activation without a press-down has not yet held a visible page.
+      // Leave manual mode visible and require a separate, deliberate retry.
+      n.stopFollow();
+      // Preserve a prior unverified-export or other service warning.
+      if(!m.problem()) m.problem.set("Đã giữ khung hiện tại. Nhấn Xuất đoạn lại để xuất.");
+      return;
+    }
+    void m.run("export-range",v());
+  }
   // Keep all full labels and hit heights inside a compact lane even with
   // eight-digit sample bounds and the host's wider native font metrics.
   const compact=()=>v().scale>1 && !!m.preview();
@@ -120,9 +136,9 @@ export function ZoomBar(p:{nav:Navigation;m:Session;width:number}) {
             (m.tracks().some(t=>t.instrument==="wav")?"Kéo vạch hoặc thân WAV để di chuyển, kéo tay nắm để cắt.":"Dấu trên kênh Synth là thời điểm bắt đầu nốt.")}
         </Text>}>
         <Button testID="export-range" disabled={m.locked() || m.starting() || m.peaksBusy()}
-          onPress={()=>{void m.run("export-range",v());}}
+          onPressDown={n.stopFollow} onPress={exportWindow}
           accessibilityLabel={"Xuất đoạn WAV của bản phối, "+rangeText(v())+", từ mẫu "+v().first+" đến trước mẫu "+v().end}
-          accessibilityHint="Lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo."
+          accessibilityHint="Bắt đầu nhấn để giữ khung, tắt Tự theo. Lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo."
           focusVisibleStyle={focus} hoverStyle={{backgroundColor:"#504139"}} disabledStyle={{opacity:.45}}
           style={{...row,gap:7,height:32,paddingHorizontal:10,borderRadius:5,backgroundColor:"#40362f"}}>
           <Mark name="output" color={accent} size={17}/>

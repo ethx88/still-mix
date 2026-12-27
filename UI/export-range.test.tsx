@@ -797,3 +797,22 @@ test("selected WAV range: no action for unverified, ambiguous, empty/outside/ful
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
   expect(app.audio()).toEqual([]);
 });
+
+test("window export is a manual page choice: a press holds the visible range and turns off follow before the exact request",async()=>{
+  let next:object=state;
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":()=>({body:next}),
+    "POST */api/export-range":()=>{next=done;return {body:next};}
+  }});
+  await app.waitFor(zoom);
+  await app.press(zoom);
+  await app.press("id:auto-follow");
+  expect(app.accessibility("id:auto-follow")?.selected).toBe(true);
+  expect(app.shows(exact)).toBe(true);
+  await app.press(button);
+  expect(app.accessibility("id:auto-follow")?.selected).toBe(false);
+  expect(app.shows(exact)).toBe(true);
+  await app.waitFor("Đã xuất đoạn bản phối · 04:14,400 – 04:15,400 · "+exact);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([body]);
+  expect(app.audio()).toEqual([]);
+});
