@@ -763,7 +763,7 @@ test("selected WAV range: use placed half-open clip, not zoom or isolated stem; 
   expect(app.shows("Độ lớn tích hợp: -16.0 LUFS")).toBe(true);
 });
 
-test("selected WAV range: no action for unverified, ambiguous, empty/outside/full interval or unsaved trim",async()=>{
+test("selected WAV range: no action for unverified, ambiguous, empty/outside or unsaved trim; full interval cue only",async()=>{
   let next:object=state;
   const app=await open("./main.tsx",{...small,network:{"GET */api/state":()=>({body:next})}});
   const button="id:export-clip-range";
@@ -779,12 +779,17 @@ test("selected WAV range: no action for unverified, ambiguous, empty/outside/ful
     {...state,report:{...report,tracks:[{...row,sourceFrames:undefined}]}},
     {...state,report:{...report,tracks:[{...row,active:undefined}]}},
     {...state,report:{...report,tracks:[{...row,sourceSampleRate:96_000,convertedFrames:frames}]}},
-    withClip({...key,startFrame:0},{...row,startFrame:0,sourceFrames:total,placedFrames:total,paddedFrames:0}),
     withClip({...key,startFrame:total},{...row,startFrame:total,placedFrames:0,paddedFrames:total}),
     withClip({...key,trimInFrame:frames},{...row,trimInFrame:frames,placedFrames:0,paddedFrames:total}),
   ]) {
     await sync(invalid);expect(app.shows(button)).toBe(false);expect(app.shows("id:seek-clip-start")).toBe(false);
   }
+  // Entire verified clip is a read-only cue, never an excerpt export.
+  await sync(withClip({...key,startFrame:0},{...row,startFrame:0,sourceFrames:total,placedFrames:total,paddedFrames:0}));
+  await app.scroll("id:inspector-scroll",1400);
+  expect(app.shows(button)).toBe(false);expect(app.shows("id:clip-export-span")).toBe(false);
+  expect(app.shows("id:seek-clip-start")).toBe(true);
+  expect(app.accessibility("id:seek-clip-start")?.label).toContain("mẫu 0.");
   await sync(state);await app.waitFor(button);
   await app.scroll("id:inspector-scroll",-1400);await app.press("id:wav-trim");
   await app.type("id:trim-out","0.125");

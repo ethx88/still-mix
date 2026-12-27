@@ -1,4 +1,4 @@
-# Stillmix 0.1.125 · bản thử NSH
+# Stillmix 0.1.126 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -26,7 +26,7 @@ Trong **Bàn mix**, chọn kênh nguồn rồi bấm **Chép mix**, chọn kênh
 
 Trong **Dòng thời gian** và **Bàn mix**, chọn đúng kênh rồi bấm **dB** cạnh tên kênh ở đầu bảng chỉnh để nhập âm lượng từ −60 đến +12 dB, bước 0,1 dB (dấu phẩy hoặc chấm). Enter/Lưu áp dụng một lần, Esc/Hủy không ghi. Thanh trượt bước 0,5 dB vẫn dùng được; đây là gain của kênh, không phải đỉnh dBFS. Dựng lại để nghe sau khi lưu.
 
-Sau khi dựng thử, ở **Dòng thời gian → Vùng đã chọn** của clip WAV, xem khoảng mẫu 48 kHz đã được xác minh và bấm **Xuất đoạn bản phối** để xuất đúng khoảng clip (không gồm mốc kết thúc). Đây là đoạn của toàn bản phối theo Tắt tiếng/Solo hiện tại, không phải stem riêng hay file nguồn. Không phụ thuộc khung phóng; đoạn toàn bài vẫn dùng Xuất WAV. Cạnh nút xuất đoạn, **Tua đầu clip** đưa đầu phát tới mốc đặt của đúng clip WAV đã xác minh, không phải mép khung hay mốc cắt trong tệp nguồn. Nếu đang phát thì tiếp tục phát; nếu dừng/tạm dừng vẫn không tự phát. Mốc yêu cầu là mẫu nguyên 48 kHz, trình phát có thể làm tròn thời gian. Nghe toàn bản phối, không tự Solo hoặc dựng lại.
+Sau khi dựng thử, ở **Dòng thời gian → Vùng đã chọn** của clip WAV, xem khoảng mẫu 48 kHz đã được xác minh và bấm **Xuất đoạn bản phối** để xuất đúng khoảng clip (không gồm mốc kết thúc). Đây là đoạn của toàn bản phối theo Tắt tiếng/Solo hiện tại, không phải stem riêng hay file nguồn. Không phụ thuộc khung phóng; đoạn toàn bài vẫn dùng Xuất WAV. **Tua đầu clip** trong Vùng đã chọn đưa đầu phát tới mốc đặt của đúng clip WAV đã xác minh, kể cả clip phủ toàn bài (lúc đó không có nút Xuất đoạn bản phối). Không phải mép khung hay mốc cắt trong tệp nguồn. Nếu đang phát thì tiếp tục phát; nếu dừng/tạm dừng vẫn không tự phát. Mốc yêu cầu là mẫu nguyên 48 kHz, trình phát có thể làm tròn thời gian. Nghe toàn bản phối, không tự Solo hoặc dựng lại.
 
 Trong mục **Fade** của kênh WAV, **Nhập mẫu** mở hai độ dài yêu cầu theo mẫu 48 kHz (0–48000). Lưu cả cặp một lần, hoặc Hủy. Thanh trượt theo mili giây vẫn dùng được; khi dựng, mỗi fade không dài hơn phần clip thực sự nằm trong bài. Không cắt nguồn hay tự dựng lại.
 

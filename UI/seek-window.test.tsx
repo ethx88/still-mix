@@ -505,3 +505,87 @@ test("pending selected clip cue never seeks a stale clip, visit, preview, or new
     expect(app.requests().map(q=>q.method)).toEqual(["GET","GET"]);
   }
 });
+
+const alignedFull:Track={...key,id:"full",name:"Jazz",file:"Inputs/Full.wav",startFrame:0};
+const alignedShort:Track={...alignedFull,id:"short",file:"Inputs/Short.wav"};
+const aligned={...state,project:{...project,tracks:[alignedFull,alignedShort]},inputs:["Full.wav","Short.wav"],report:{...report,tracks:[
+  {id:"full",peakDb:-14,active:true,sourceFrames:480000,paddedFrames:0},
+  {id:"short",peakDb:-15,active:true,sourceFrames:479999,paddedFrames:1}
+]}};
+const fullSelect=async(app:Awaited<ReturnType<typeof open>>)=>{
+  await app.waitFor("id:select-full");await app.press("id:select-full");
+  await app.scroll("id:inspector-scroll",1400);await app.waitFor(clipCue);
+};
+test("aligned full WAV and one-short WAV: exact start cue separate from the stricter excerpt, compact/wide and transport",async()=>{
+  const app=await open("./main.tsx",{...opts,network:{"GET */api/state":{body:aligned}}});
+  await fullSelect(app);
+  expect(app.accessibility(clipCue)?.label).toContain("Kênh 1 · Jazz, mẫu 0.");
+  expect(app.shows("id:export-clip-range")).toBe(false);expect(app.shows("id:clip-export-span")).toBe(false);
+  expect(app.shows(cue)).toBe(false);
+  for(const [width,height] of [[1024,660],[1440,900]]) {
+    await app.setViewport(width,height);
+    if(app.layout(clipCue)?.clipped) await app.scroll("id:inspector-scroll",1400);
+    const panel=app.layout("id:inspector-scroll")!, a=app.layout(clipCue)!;
+    expect(a.clipped).toBe(false);expect(a.height).toBe(32);
+    expect(a.x>=panel.x && a.x+a.width<=panel.x+panel.width).toBe(true);
+  }
+  const seeks=()=>app.audio().filter(a=>a.command==="seek");
+  await app.press(clipCue);await app.waitUntil(()=>seeks().length===1);
+  expect(seeks()[0].position).toBe(0);
+  expect(app.audio().filter(a=>a.command==="open").length).toBe(1);
+  expect(app.audio().some(a=>a.command==="resume")).toBe(false);
+  await app.press("id:zoom-in");await app.press("id:pan-right");await app.waitFor(cue);
+  const windowLabel=app.accessibility(cue)?.label;
+  expect(windowLabel).not.toContain("mẫu 0");
+  await app.press("id:loop");await app.press("id:play");await app.waitFor("Tạm dừng");
+  const before=app.audio().length;
+  await app.press(clipCue);await app.waitUntil(()=>app.audio().length>before);
+  expect(app.audio().slice(before).map(a=>a.command)).toEqual(["seek"]);
+  expect(app.audio().at(-1)?.position).toBe(0);
+  expect(app.shows("Tạm dừng")).toBe(true);expect(app.accessibility("id:loop")?.selected).toBe(true);
+  expect(app.accessibility(cue)?.label).toBe(windowLabel);
+  await app.press("id:play");await app.waitFor("Phát");
+  await app.press("id:select-short");await app.scroll("id:inspector-scroll",1400);
+  await app.waitFor("id:export-clip-range");
+  expect(app.accessibility(clipCue)?.label).toContain("Kênh 2 · Jazz, mẫu 0.");
+  expect(app.accessibility("id:export-clip-range")?.label).toContain("từ mẫu 0 đến trước mẫu 479999");
+  await app.press(clipCue);await app.waitUntil(()=>seeks().length===3);
+  expect(app.audio().slice(before).map(a=>a.command)).toEqual(["seek","pause","seek"]);
+  expect(seeks().at(-1)?.position).toBe(0);
+  expect(app.audio().filter(a=>a.command==="open").length).toBe(1);
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+});
+test("full-length cue readback still rejects stale selected visit, source, preview, revision and transport",async()=>{
+  for(const mode of ["select","select-return","leave-return","stop","ruler","revision","id","url","source","span","failed"] as const) {
+    let reads=0;
+    const reply=mode==="revision"?{body:{...aligned,revision:8}}:
+      mode==="id"?{body:{...aligned,rangePreviewId:"d".repeat(32)}}:
+      mode==="url"?{body:{...aligned,previewUrl:previewUrl.replace("aaaaaaaaaaaa","bbbbbbbbbbbb")}}:
+      mode==="source"?{body:{...aligned,project:{...aligned.project,tracks:[{...alignedFull,file:"Inputs/Other.wav"},alignedShort]}}}:
+      mode==="span"?{body:{...aligned,report:{...aligned.report,tracks:[{...aligned.report.tracks[0],sourceFrames:479999,paddedFrames:1},aligned.report.tracks[1]]}}}:
+      mode==="failed"?{status:503,body:{error:"No reply"}}:{body:aligned};
+    const app=await open("./main.tsx",{...opts,clock:{},network:{
+      "GET */api/state":()=>++reads===2?{...reply,delay:1500}:{body:aligned}
+    }});
+    await fullSelect(app);expect(app.shows("id:export-clip-range")).toBe(false);
+    await app.press(clipCue);await app.waitUntil(()=>reads===2&&!app.enabled("id:refresh"));
+    expect(app.enabled(clipCue)).toBe(false);
+    if(mode==="select"||mode==="select-return") {
+      await app.press("id:select-short");
+      expect(app.accessibility(clipCue)?.label).toContain("Kênh 2 · Jazz");
+      if(mode==="select-return") await app.press("id:select-full");
+    }
+    if(mode==="leave-return") {
+      await app.press("id:nav-mix");await app.press("id:nav-arrange");await app.waitFor("id:ruler");
+    }
+    if(mode==="stop") await app.press("id:stop");
+    if(mode==="ruler") {
+      const a=app.layout("id:ruler")!;await app.press("id:ruler",{position:{x:Math.floor(a.width*.65),y:12}});
+    }
+    expect(app.audio()).toEqual([]);
+    await app.clock!.fastForward(1500);await app.waitUntil(()=>app.enabled("id:refresh"));
+    await app.clock!.fastForward(1);
+    expect(app.audio()).toEqual([]);
+    expect(app.requests().map(q=>q.method)).toEqual(["GET","GET"]);
+  }
+});
