@@ -36,6 +36,60 @@ function Master(p:{m:Session;scope:string}) {
   const m=p.m;
   const enabled=()=>m.project()?.masterComp===true;
   const peak=()=>m.currentBounce()?m.report()?.peakDb:undefined;
+  // Master is the output gain, not the measured sample peak or a selected
+  // channel. Retain the exact acknowledged value when opening, even if the
+  // fader's display/grid is coarser. No write or rounding on open/cancel.
+  type Draft={scope:string;project:string;revision:number;base:number;text:string};
+  const draft=signal<Draft|null>(null);
+  const own=(d:Draft)=>p.scope===d.scope && m.project()?.name===d.project;
+  const stale=()=>{
+    const d=draft();return !!d && (!own(d) || m.state()?.revision!==d.revision || m.project()?.masterDb!==d.base);
+  };
+  function parseMasterDb(text:string):number|null {
+    const raw=text.trim();
+    // Accept a finite decimal on the same range as the existing service.
+    // Don't quantize to the slider grid, or turn an empty/nonzero-underflow
+    // string into a new zero setting.
+    const match=/^([+\-−]?)([0-9]+)(?:[.,]([0-9]+))?$/.exec(raw);
+    if(!match) return null;
+    const negative=match[1]==="-" || match[1]==="−";
+    const whole=Number(match[2]), limit=negative?60:12;
+    // Check the written limit before binary64 conversion: a fraction
+    // just past +12/−60 must not round inward and be accepted.
+    if(whole>limit || (whole===limit && /[1-9]/.test(match[3]??""))) return null;
+    const v=Number(raw.replace("−","-").replace(",","."));
+    if(!Number.isFinite(v) || v< -60 || v>12 || (v===0 && /[1-9]/.test(raw))) return null;
+    return v===0?0:v;
+  }
+  const proposed=()=>parseMasterDb(draft()?.text??"");
+  const valid=()=>!stale() && proposed()!==null;
+  const busy=()=>m.locked() || m.starting();
+  let focused=false, composing=false, escape:(()=>void)|undefined;
+  function releaseEscape() {escape?.();escape=undefined;}
+  function cancel() {if(!m.pending()) draft.set(null);}
+  function bindEscape() {
+    releaseEscape();
+    if(focused && !composing) escape=keymap.bind("escape",cancel,{when:"always",forFocus:true,overFocused:true});
+  }
+  function blur() {focused=false;composing=false;releaseEscape();}
+  effect(()=>{
+    const d=draft();
+    if(d && !own(d)) draft.set(null);
+    if(!d) blur();
+  });
+  cleanup(releaseEscape);
+  function open() {
+    const s=m.state();
+    if(!s || busy() || draft()) return;
+    const base=s.project.masterDb;
+    draft.set({scope:p.scope,project:s.project.name,revision:s.revision,base,text:String(base).replace(".",",")});
+  }
+  async function save() {
+    const d=draft(), v=proposed();
+    if(!d || !own(d) || composing || busy() || stale()) return;
+    if(d.text===String(d.base).replace(".",",") || v===d.base) {draft.set(null);return;}
+    if(v!==null && await m.mix("master",{masterDb:v}) && draft()===d) draft.set(null);
+  }
   return <View style={{paddingHorizontal:15,paddingVertical:12,gap:6,backgroundColor:"#18191e",borderTopWidth:1,borderColor:edge}}>
     <View style={{...row,justifyContent:"space-between"}}>
       <Text style={{fontSize:15,color:ink,fontWeight:660}}>Master</Text>
@@ -57,11 +111,44 @@ function Master(p:{m:Session;scope:string}) {
     </View>
     </If>
     <Fader keepKeyFocus title="Âm lượng" id="master" scope={p.scope} revision={m.state()?.revision} min={-60} max={12} step={.5} value={m.project()?.masterDb||0}
-      color={accent} format={n=>db(n)+" dB"} disabled={m.locked()} commit={masterDb=>m.mix("master",{masterDb})}/>
-    <TrackToggle id="master-comp" title={enabled()?"Nén nhẹ · Bật":"Nén nhẹ · Tắt"}
-      hint={enabled()?"Tắt nén nhẹ khi dựng bản phối":"Bật nén nhẹ khi dựng bản phối"}
-      selected={enabled()} color={accent} locked={m.locked()} scope={p.scope} revision={m.state()?.revision}
-      commit={()=>m.mix("master",{masterComp:!enabled()})}/>
+      color={accent} format={n=>db(n)+" dB"} disabled={m.locked() || !!draft()} commit={masterDb=>!draft()?m.mix("master",{masterDb}):Promise.resolve(false)}/>
+    <View style={{...row,gap:6}}>
+      <View style={{flex:1}}>
+        <TrackToggle id="master-comp" title={enabled()?"Nén nhẹ · Bật":"Nén nhẹ · Tắt"}
+          hint={enabled()?"Tắt nén nhẹ khi dựng bản phối":"Bật nén nhẹ khi dựng bản phối"}
+          selected={enabled()} color={accent} locked={m.locked() || !!draft()} scope={p.scope} revision={m.state()?.revision}
+          commit={()=>!draft()?m.mix("master",{masterComp:!enabled()}):Promise.resolve(false)}/>
+      </View>
+      <Action id="master-db-exact" title="dB" icon="edit" hint="Nhập âm lượng chính xác của Master"
+        disabled={busy() || !!draft()} run={open}/>
+    </View>
+    <If when={!!draft()}>
+      <View captureKeys={["escape"]} onKeyDown={e=>{
+        if(e.key==="Escape" && !e.cancelled && !e.repeat && !e.isComposing && !composing) cancel();
+      }} style={{gap:5,paddingTop:2}}>
+        <Text style={{color:soft,fontSize:12}}>Âm lượng Master · dB</Text>
+        <Input testID="master-db-entry" accessibilityLabel="Âm lượng chính xác của Master (dB)"
+          accessibilityHint="Từ −60 đến +12 dB. Dấu phẩy hoặc chấm. Enter lưu, Esc hủy."
+          autoFocus selectTextOnFocus autoCorrect={false} autoCapitalize="none"
+          value={draft()?.text??""} readonly={busy() || stale()} submitBehavior="submit"
+          onSubmit={()=>{void save();}} onChange={e=>{
+            const d=draft();if(d && own(d) && !busy() && !stale()) draft.set({...d,text:e.value});
+          }}
+          onFocus={()=>{focused=true;bindEscape();}} onBlur={blur}
+          onCompositionChange={e=>{composing=e.composing;bindEscape();}}
+          style={{...mono,height:28,borderRadius:5,paddingHorizontal:8,backgroundColor:"#101013",
+            borderWidth:1,borderColor:edge,caretColor:accent}} focusStyle={{borderColor:accent}}/>
+        <Text testID="master-db-hint" accessibilityLiveRegion="polite"
+          style={{fontSize:11,lineHeight:14,color:valid()?soft:accent}}>
+          {stale()?"Dự án đã thay đổi. Hủy rồi nhập lại.":"−60 đến +12 dB. Dấu phẩy hoặc chấm."}
+        </Text>
+        <View style={{...row,gap:6,justifyContent:"flex-end"}}>
+          <Action id="master-db-save" title="Lưu" hint="Lưu âm lượng Master" primary
+            disabled={busy() || !valid() || proposed()===draft()?.base} run={()=>{void save();}}/>
+          <Action id="master-db-cancel" title="Hủy" hint="Hủy nhập âm lượng Master" disabled={m.pending()} run={cancel}/>
+        </View>
+      </View>
+    </If>
     <If when={!!compReduction(m)}>
       <Text testID="master-comp-reduction" style={{...number,fontSize:12,color:soft}}>
         {"Nén tối đa "+compReduction(m)}
