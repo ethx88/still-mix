@@ -1942,26 +1942,27 @@ test("history: WAV trim endpoints stay paired and absent frame fields restore to
   expect(app.value("id:trim-out")).toBe("0,125");
 });
 
-test("history: rejected reversal, failed new edit and no-op keep the existing stacks",async()=>{
+test("history: rejected reversal, failed edit, blocked neutral reset and an unchanged reply keep the existing stacks",async()=>{
   const data=state();
-  let reject=false;
+  let reject=false,unchangedReply=false;
   const app=await open("./main.tsx",{...desktop,network:{
     "GET */api/state":()=>({body:data}),
     "POST */api/mix":(q:StubRequest)=>{
       if(reject) return {status:400,body:{error:"Không lưu được."}};
-      const body=JSON.parse(q.body!), t=data.project.tracks[0];
+      const body=JSON.parse(q.body!), t=data.project.tracks.find(k=>k.id===body.trackId)!;
+      if(unchangedReply) return {body:data};
       if(JSON.stringify({...t,...body.changes})!==JSON.stringify(t)) {
         Object.assign(t,body.changes);data.revision++;
       }
       return {body:data};
     }}});
   // A press can return before the initial GET or a writer has settled.
-  // An error and a no-op keep their revision: also require a new request
-  // and the writer to unlock before changing the response of the stub.
+  // A rejected edit or a same-revision reply also must settle before the
+  // next gesture. A neutral reset is now disabled before any request.
   const posts=()=>app.requests().filter(q=>q.method==="POST");
   const settled=(r:number)=>app.shows("Chưa có bản nghe thử cho r"+r) && app.enabled("id:refresh");
   await app.waitUntil(()=>settled(7) && app.enabled("id:flat"));
-  const press=async(id:string,revision:number,next:number,changes:Record<string,number|boolean>,fail=false)=>{
+  const press=async(id:string,revision:number,next:number,changes:Record<string,number|boolean>,fail=false,trackId="guitar")=>{
     const count=posts().length;
     expect(settled(revision)).toBe(true);
     expect(app.enabled("id:"+id)).toBe(true);
@@ -1971,7 +1972,7 @@ test("history: rejected reversal, failed new edit and no-op keep the existing st
     const writes=posts();
     expect(writes.length).toBe(count+1);
     expect(writes[count].url.endsWith("/api/mix")).toBe(true);
-    expect(JSON.parse(writes[count].body!)).toEqual({revision,trackId:"guitar",changes});
+    expect(JSON.parse(writes[count].body!)).toEqual({revision,trackId,changes});
     expect(app.shows("Không lưu được.")).toBe(fail);
   };
   const flat={pan:0,lowDb:0,highDb:0,send:0};
@@ -1982,8 +1983,22 @@ test("history: rejected reversal, failed new edit and no-op keep the existing st
   expect(app.accessibility("id:mute-guitar")?.selected).toBe(true);
   await press("undo",9,10,{mute:false});
   expect(app.enabled("id:redo")).toBe(true);
-  await press("flat",10,10,flat); // Already flat, same revision.
+  // This UI knows that the confirmed guitar is already flat.
+  const beforeNeutral=posts().length;
+  expect(app.enabled("id:flat")).toBe(false);
+  expect(posts().length).toBe(beforeNeutral);
   expect(app.enabled("id:redo")).toBe(true);
+  // Keep same-revision confirmed-no-op history coverage separately. The
+  // piano is nonneutral so its reset is an enabled, deliberate attempt;
+  // the stub returns unchanged state for this one request.
+  await app.press("id:select-piano");
+  expect(app.enabled("id:flat")).toBe(true);
+  unchangedReply=true;
+  await press("flat",10,10,flat,false,"piano");
+  unchangedReply=false;
+  expect(data.project.tracks[1].pan).toBe(.12);
+  expect(app.enabled("id:redo")).toBe(true);
+  await app.press("id:select-guitar");
   await press("solo-guitar",10,10,{solo:true},true);
   expect(app.enabled("id:redo")).toBe(true);
   expect(app.accessibility("id:solo-guitar")?.selected).toBe(false);
@@ -3812,5 +3827,29 @@ test("Master exact draft is global to the Master but drops with editor scope and
   await app.keyboard.press("enter");expect(posts()).toEqual([]);
   await app.press(cancel);await app.press(button);expect(app.value(input)).toBe("-2,1");
   await app.press(cancel);expect(posts()).toEqual([]);
+});
+
+
+test("flat reset uses exact confirmed four-field values, not gain, mute, solo or rounded labels",async()=>{
+  const data=state(), [neutral,...others]=data.project.tracks;
+  Object.assign(neutral,{pan:0,lowDb:0,highDb:0,send:0,gainDb:-6,mute:true,solo:true});
+  const tiny=[["pan",.0001],["lowDb",-.001],["highDb",.001],["send",.0001]] as const;
+  data.project.tracks=[neutral,...tiny.map(([field,value],i)=>({...others[i%others.length],
+    id:"tiny-"+i,name:"Jazz",pan:0,lowDb:0,highDb:0,send:0,[field]:value}))];
+  const app=await fixture(data),flat="id:flat";
+  await app.setViewport(1024,660);
+  await app.press("id:select-guitar");
+  expect(app.enabled(flat)).toBe(false);
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  expect(posts()).toEqual([]);
+  for(let i=0;i<tiny.length;i++) {
+    await app.press("id:select-tiny-"+i);
+    expect(app.enabled(flat)).toBe(true);
+    await app.press(flat);
+    await app.waitUntil(()=>!app.enabled(flat) && app.enabled("id:refresh"));
+    expect(posts().at(-1)).toEqual({revision:7+i,trackId:"tiny-"+i,changes:{pan:0,lowDb:0,highDb:0,send:0}});
+    expect(neutral.gainDb).toBe(-6);expect(neutral.mute).toBe(true);expect(neutral.solo).toBe(true);
+  }
+  expect(posts().length).toBe(4);
 });
 
