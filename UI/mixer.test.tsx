@@ -3651,3 +3651,99 @@ test("batch filter: exact ordered choices survive display changes; hidden select
   expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([{revision:7,names:[filteredNFC,filteredDrum]}]);
   expect(app.audio()).toEqual([]);
 });
+
+test("trim sample unit: exact converted-source pair, integer bounds/EOF, compact/wide, history and seconds unchanged",async()=>{
+  const data=withStem(9001);
+  Object.assign(data.project.tracks[1],{trimInFrame:11,trimOutFrame:10001,fadeInFrames:37,fadeOutFrames:41});
+  const app=await fixture(data);
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const put=async(id:string,v:string)=>{await app.clear(id);if(v)await app.type(id,v);};
+  const wait=async(rev:number)=>{await app.waitUntil(()=>app.shows("Chưa có bản nghe thử cho r"+rev)&&app.enabled("id:refresh"));};
+  await app.press("id:select-stem");await app.press("id:wav-trim");
+  expect(app.value("id:trim-in")).toBe("0,000229");expect(app.value("id:trim-out")).toBe("0,208354");
+  await app.press("id:trim-unit");
+  expect(app.value("id:trim-in")).toBe("11");expect(app.value("id:trim-out")).toBe("10001");
+  expect(app.accessibility("id:trim-in")?.label).toContain("nguồn đã quy đổi 48 kHz");
+  expect(app.enabled("id:trim-save")).toBe(false);
+  for(const [w,h] of [[1024,660],[1440,900]]) {
+    await app.setViewport(w,h);
+    const panel=app.layout("id:inspector-scroll")!;
+    for(const id of ["trim-unit","trim-in","trim-out","trim-save","trim-cancel","trim-reset"]) {
+      const x=app.layout("id:"+id)!;
+      expect(x.clipped).toBe(false);expect(x.x>=panel.x && x.x+x.width<=panel.x+panel.width).toBe(true);
+    }
+  }
+  await app.press("id:trim-unit");expect(app.value("id:trim-in")).toBe("0,000229");
+  await app.press("id:trim-unit");expect(app.value("id:trim-in")).toBe("11");expect(posts()).toEqual([]);
+  // Native test paste exercises the input limit without touching the OS
+  // clipboard. Oversized numeric input must remain invalid or unchanged.
+  await app.paste("id:trim-out",{text:"123456789012345678901"});
+  const pasted=app.value("id:trim-out")!;
+  expect(pasted==="10001" || (typeof pasted==="string" && pasted.length>7)).toBe(true);
+  expect(app.enabled("id:trim-save")).toBe(false);
+  await app.submit("id:trim-out");expect(posts()).toEqual([]);
+  if(app.enabled("id:trim-cancel"))await app.press("id:trim-cancel");
+  for(const invalid of ["0.1","0e0","-1","+0","0 "," ","8640001","000000001","11"]) {
+    await put("id:trim-out",invalid);
+    expect(app.enabled("id:trim-save")).toBe(false);expect(app.enabled("id:trim-unit")).toBe(false);
+    await app.submit("id:trim-out");expect(posts()).toEqual([]);
+  }
+  await expect(app.press("id:trim-unit")).rejects.toMatchObject({code:"ERR_NSH_TEST_DISABLED"});
+  await app.press("id:trim-cancel");expect(app.value("id:trim-out")).toBe("10001");
+  await put("id:trim-in","17");await put("id:trim-out","9617");
+  await app.submit("id:trim-out");await wait(8);
+  expect(posts()).toEqual([{revision:7,trackId:"stem",changes:{trimInFrame:17,trimOutFrame:9617}}]);
+  await app.submit("id:trim-out");expect(posts().length).toBe(1);
+  await app.press("id:undo");await wait(9);
+  expect(posts()[1]).toEqual({revision:8,trackId:"stem",changes:{trimInFrame:11,trimOutFrame:10001}});
+  expect(app.value("id:trim-in")).toBe("11");expect(app.value("id:trim-out")).toBe("10001");
+  await app.press("id:redo");await wait(10);expect(app.value("id:trim-out")).toBe("9617");
+  await put("id:trim-in","9616");await app.press("id:trim-save");await wait(11);
+  expect(posts().at(-1)).toEqual({revision:10,trackId:"stem",changes:{trimInFrame:9616,trimOutFrame:9617}});
+  await put("id:trim-out","8640000");await app.press("id:trim-save");await wait(12);
+  expect(posts().at(-1).changes).toEqual({trimInFrame:9616,trimOutFrame:8_640_000});
+  await put("id:trim-out","0");await app.submit("id:trim-out");await wait(13);
+  expect(posts().at(-1).changes).toEqual({trimInFrame:9616,trimOutFrame:0});expect(app.value("id:trim-out")).toBe("");
+  await put("id:trim-in","17");await app.press("id:trim-save");await wait(14);
+  expect(posts().at(-1).changes).toEqual({trimInFrame:17,trimOutFrame:0});
+  await app.press("id:trim-unit");
+  expect(app.value("id:trim-in")).toBe("0,000354");expect(app.value("id:trim-out")).toBe("");
+  expect(data.project.tracks[1]).toMatchObject({startFrame:9001,fadeInFrames:37,fadeOutFrames:41});
+  expect(app.audio()).toEqual([]);
+});
+
+test("trim sample draft: exact unit follows its track across navigation, backend rejection and stale endpoints never replay",async()=>{
+  const initial=withStem(9001);
+  const a={...initial.project.tracks[1],name:"Jazz",trimInFrame:11,trimOutFrame:10001};
+  const b={...a,id:"other",file:"Inputs/Other.wav",startFrame:35001,trimInFrame:27,trimOutFrame:5001};
+  let data={...initial,project:{...initial.project,tracks:[a,b]},inputs:["Stem.wav","Other.wav"]};
+  const app=await open("./main.tsx",{...desktop,platform:"linux",width:1024,height:660,network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":{status:400,body:{error:"Mốc cắt ngoài tệp nguồn."}}
+  }});
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const put=async(id:string,v:string)=>{await app.clear(id);await app.type(id,v);};
+  await app.press("id:select-stem");await app.press("id:wav-trim");await app.press("id:trim-unit");
+  await put("id:trim-out","18001");await app.press("id:trim-save");
+  await app.waitFor("Mốc cắt ngoài tệp nguồn.");
+  expect(posts()).toEqual([{revision:7,trackId:"stem",changes:{trimInFrame:11,trimOutFrame:18001}}]);
+  expect(app.value("id:trim-out")).toBe("18001");expect(app.enabled("id:trim-unit")).toBe(false);
+  await app.press("id:select-other");await app.press("id:wav-trim");
+  // Make a seconds draft on the other WAV, independent of the first.
+  if(app.accessibility("id:trim-in")?.label?.includes("mẫu"))await app.press("id:trim-unit");
+  await put("id:trim-out","0,05");
+  await app.press("id:select-stem");await app.press("id:wav-trim");
+  expect(app.value("id:trim-out")).toBe("18001");expect(app.accessibility("id:trim-in")?.label).toContain("48 kHz");
+  expect(app.enabled("id:trim-unit")).toBe(false);
+  await app.press("id:nav-mix");await app.press("id:wav-trim");
+  expect(app.value("id:trim-out")).toBe("18001");expect(app.accessibility("id:trim-out")?.label).toContain("48 kHz");
+  data={...data,revision:8,project:{...data.project,tracks:[{...a,trimInFrame:19,trimOutFrame:9999},b]}};
+  await app.press("id:refresh");await app.waitUntil(()=>app.enabled("id:refresh"));
+  expect(app.shows("Mốc cắt đã đổi. Nhấn Hủy để lấy mốc mới.")).toBe(true);
+  for(const id of ["trim-save","trim-reset","trim-unit"])expect(app.enabled("id:"+id)).toBe(false);
+  await app.submit("id:trim-out");expect(posts().length).toBe(1);
+  await app.press("id:trim-cancel");expect(app.value("id:trim-in")).toBe("19");expect(app.value("id:trim-out")).toBe("9999");
+  await app.press("id:select-other");await app.press("id:wav-trim");
+  expect(app.value("id:trim-out")).toBe("0,05");expect(app.accessibility("id:trim-out")?.label).toBe("Đến trước giây thứ");
+  await app.press("id:trim-cancel");expect(posts().length).toBe(1);expect(app.audio()).toEqual([]);
+});
