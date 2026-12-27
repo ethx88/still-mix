@@ -12,7 +12,7 @@ export type Track = {
   fadeInFrames?:number; fadeOutFrames?:number; trimInFrame?:number; trimOutFrame?:number;
 };
 export type Project = { name:string; bpm:number; bars:number; masterDb:number; masterComp?:boolean; tracks:Track[] };
-type TrimDraft = {baseIn:number; baseOut:number; inText?:string; outText?:string};
+type TrimDraft = {baseIn:number; baseOut:number; unit?:"seconds"|"samples"; inText?:string; outText?:string};
 export type Report = {
   frames:number; duration:number; sampleRate:number; channels:number; bits:number;
   peakDb:number|null; peaks:number[]; overSamples:number; clippedSamples:number; reductionDb:number; masterCompReductionDb?:number;

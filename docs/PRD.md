@@ -78,7 +78,7 @@ Người chơi guitar, piano, trống và người làm beat cần phối bản 
 
 - Hướng dẫn chỉnh clip rỗng phải chỉ rõ số kênh, kể cả khi trùng tên. Không gợi ý Bỏ cắt trên kênh đang chọn nếu đó không phải kênh có cảnh báo.
 
-- Trong bảng Cắt clip, Enter từ một trong hai ô áp dụng cùng cặp mốc như nút Lưu. Không áp dụng khi mốc chưa hợp lệ, không đổi, đang bận hoặc bản nháp không còn khớp.
+- Trong bảng Cắt clip, giữ nhập giây và thêm đổi đơn vị Mẫu/Giây. Mốc nguyên 0–8.640.000 trên đồng hồ nguồn sau quy đổi 48 kHz, khác số mẫu tại tần số gốc và mốc đặt trên bản phối. Không lấy mẫu ở mốc đến, chỉ mốc đến trống/0 là lấy hết tệp; số âm, phần lẻ, số mũ, khoảng trắng và ngoài giới hạn không hợp lệ. Bản nháp giữ đơn vị và cặp mốc theo ID kênh khi đổi màn hoặc chọn lại, khóa đổi đơn vị đến khi Lưu/Hủy. Enter từ một trong hai ô áp dụng cùng cặp mốc như nút Lưu. Không áp dụng khi mốc chưa hợp lệ, không đổi, đang bận hoặc bản nháp không còn khớp. Máy chủ vẫn kiểm tra nguồn hiện có, không nới giới hạn cắt hoặc thay tệp.
 
 - Cạnh thanh Trái / phải của WAV, phân biệt cách phân bổ tín hiệu mono giữa hai kênh và stereo balance (chỉ giảm kênh đối diện, không chuyển tín hiệu giữa hai phía). Đây là lời giải thích chung, không xác định số kênh của WAV đang chọn; nếu phần stereo được giữ vốn im thì phần khô có thể im. Giữ luật equal-power mono, cosine balance stereo và quyền hiện có.
 - Khi Trái / phải đã xác nhận ở một cực và Độ vang khác 0, bảng chỉnh nhắc vang stereo có thể sang bên còn lại dù tín hiệu khô chỉ một bên. Đặt Độ vang 0% nếu cần riêng kênh đó chỉ ở một bên; không đổi thiết lập tự động. Vang được gửi sau EQ, âm lượng và pan; chỉ dựng trong thời lượng bản phối.

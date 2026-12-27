@@ -378,57 +378,92 @@ function parsePoint(raw:string):number|null {
   return nanos>0 && !frames?null:frames;
 }
 const pointText=(frames:number)=>String(Number((frames/rate).toFixed(6))).replace(".",",");
+// The service stores trim boundaries on the converted source's 48 kHz
+// clock, independent of native WAV rate and absolute project placement.
+function parseTrimSamples(raw:string):number|null {
+  // Only an actually empty field means 0, not whitespace or a truncated
+  // padded paste. Do not normalize malformed sample input into EOF.
+  if(!raw) return 0;
+  if(!/^[0-9]{1,7}$/.test(raw)) return null;
+  const n=Number(raw);
+  return n<=rate*180?n:null;
+}
 
 function ClipTrim(p:{m:Session;t:Track}) {
   const m=p.m;
   const from=()=>p.t.trimInFrame??0, until=()=>p.t.trimOutFrame??0;
   const draft=()=>m.trimDraft(p.t.id);
+  const preferred=signal<"seconds"|"samples">("seconds");
+  // The raw draft belongs to its original unit and track; a selection or
+  // view change must never reinterpret a pending numeric string.
+  const unit=()=>draft()?(draft()!.unit??"seconds"):preferred();
+  const samples=()=>unit()==="samples";
+  const own=()=>p.t.instrument==="wav" && m.current()?.id===p.t.id;
   const stale=()=>!!draft() && (draft()!.baseIn!==from() || draft()!.baseOut!==until());
-  const inText=()=>draft()?.inText??pointText(from());
-  const outText=()=>draft()?.outText??(until()?pointText(until()):"");
-  const first=()=>draft()?.inText===undefined?from():parsePoint(inText());
-  const end=()=>draft()?.outText===undefined?until():parsePoint(outText());
+  const display=(frames:number)=>samples()?String(frames):pointText(frames);
+  const parse=(raw:string)=>samples()?parseTrimSamples(raw):parsePoint(raw);
+  const inText=()=>draft()?.inText??display(from());
+  const outText=()=>draft()?.outText??(until()?display(until()):"");
+  const first=()=>draft()?.inText===undefined?from():parse(inText());
+  const end=()=>draft()?.outText===undefined?until():parse(outText());
   const dirty=()=>first()!==from() || end()!==until();
   const issue=()=>{
     if(stale()) return "Mốc cắt đã đổi. Nhấn Hủy để lấy mốc mới.";
     const a=first(), b=end();
-    if(a===null || b===null) return "Nhập 0–180 giây. Mốc khác 0 phải đủ một mẫu.";
+    if(a===null || b===null) return samples()?"Nhập số nguyên 0–8640000 mẫu 48 kHz.":"Nhập 0–180 giây. Mốc khác 0 phải đủ một mẫu.";
     if(b!==0 && b<=a) return "Mốc đến phải sau mốc từ.";
     return "";
   };
+  function switchUnit() {
+    if(own() && !m.locked() && !draft()) preferred.set(samples()?"seconds":"samples");
+  }
   function type(key:"inText"|"outText",value:string) {
-    if(!m.locked()) m.setTrimDraft(p.t.id,{baseIn:from(),baseOut:until(),...draft(),[key]:value});
+    if(own() && !m.locked()) m.setTrimDraft(p.t.id,{baseIn:from(),baseOut:until(),unit:unit(),...draft(),[key]:value});
+  }
+  function cancel() {
+    if(own() && !m.locked() && draft()) {
+      preferred.set(unit());m.setTrimDraft(p.t.id);
+    }
   }
   async function save(reset:boolean) {
-    const id=p.t.id;
+    const id=p.t.id, mode=unit();
     const trimInFrame=reset?0:first(), trimOutFrame=reset?0:end();
-    if(p.t.instrument!=="wav" || stale() || m.locked() || trimInFrame===null || trimOutFrame===null ||
+    if(!own() || stale() || m.locked() || trimInFrame===null || trimOutFrame===null ||
       (!reset && (issue() || !dirty()))) return;
-    if(await m.mix(id,{trimInFrame,trimOutFrame})) m.setTrimDraft(id);
+    if(await m.mix(id,{trimInFrame,trimOutFrame})) {
+      if(m.current()?.id===id) preferred.set(mode);
+      m.setTrimDraft(id);
+    }
   }
   const field={...mono,fontSize:12,width:115,height:28,paddingHorizontal:8,borderRadius:7,
     borderWidth:1,borderColor:edge,backgroundColor:"#101013",placeholderColor:soft,caretColor:accent};
   return <View style={{gap:4}}>
-    <View style={{...row,justifyContent:"space-between"}}>
-      <Text style={{color:soft,fontSize:13}}>Từ (giây)</Text>
-      <Input testID="trim-in" accessibilityLabel="Từ giây thứ" value={inText()} placeholder="0"
-        autoCapitalize="none" autoCorrect={false} readonly={m.locked()} selectTextOnFocus
+    <View style={{...row,gap:4,justifyContent:"space-between"}}>
+      <Text style={{color:soft,fontSize:13,flex:1,numberOfLines:1}}>{samples()?"Từ mẫu":"Từ giây"}</Text>
+      <Button testID="trim-unit" accessibilityLabel={samples()?"Đổi mốc cắt sang giây":"Đổi mốc cắt sang mẫu nguồn đã quy đổi 48 kHz"}
+        disabled={m.locked() || !!draft()} onPress={switchUnit} focusVisibleStyle={focus}
+        hoverStyle={{backgroundColor:"#404047"}} disabledStyle={{opacity:.44}}
+        style={{...row,width:41,height:28,justifyContent:"center",borderRadius:5,backgroundColor:"#2b2b31"}}>
+        <Text style={{color:ink,fontWeight:620,fontSize:12}}>{samples()?"Giây":"Mẫu"}</Text>
+      </Button>
+      <Input testID="trim-in" accessibilityLabel={samples()?"Từ mẫu nguồn đã quy đổi 48 kHz":"Từ giây thứ"} value={inText()} placeholder="0"
+        maxLength={samples()?16:undefined} autoCapitalize="none" autoCorrect={false} readonly={m.locked()} selectTextOnFocus
         submitBehavior="submit" onSubmit={()=>{void save(false);}}
         style={field} focusStyle={{borderColor:accent}} onChange={e=>type("inText",e.value)}/>
     </View>
     <View style={{...row,justifyContent:"space-between"}}>
-      <Text style={{color:soft,fontSize:13}}>Đến (giây)</Text>
-      <Input testID="trim-out" accessibilityLabel="Đến trước giây thứ" value={outText()} placeholder="Cuối tệp"
-        autoCapitalize="none" autoCorrect={false} readonly={m.locked()} selectTextOnFocus
+      <Text style={{color:soft,fontSize:13}}>{samples()?"Đến mẫu":"Đến giây"}</Text>
+      <Input testID="trim-out" accessibilityLabel={samples()?"Đến trước mẫu nguồn đã quy đổi 48 kHz":"Đến trước giây thứ"} value={outText()} placeholder="Cuối tệp"
+        maxLength={samples()?16:undefined} autoCapitalize="none" autoCorrect={false} readonly={m.locked()} selectTextOnFocus
         submitBehavior="submit" onSubmit={()=>{void save(false);}}
         style={field} focusStyle={{borderColor:accent}} onChange={e=>type("outText",e.value)}/>
     </View>
     <Text testID="trim-hint" accessibilityLiveRegion="polite" style={{fontSize:12,lineHeight:16,color:issue()?accent:soft}}>
-      {issue()||"Từ đầu WAV, không lấy mốc đến. Đến trống/0: hết tệp. Enter để lưu."}
+      {issue()||(samples()?"Mẫu nguồn quy đổi 48 kHz, không lấy mốc đến. Đến trống/0: hết tệp. Enter lưu.":"Từ đầu WAV, không lấy mốc đến. Đến trống/0: hết tệp. Enter để lưu.")}
     </Text>
     <View style={{...row,justifyContent:"space-between"}}>
       <Action id="trim-save" title="Lưu" primary disabled={m.locked() || !!issue() || !dirty()} run={()=>{void save(false);}}/>
-      <Action id="trim-cancel" title="Hủy" disabled={m.locked() || !draft()} run={()=>m.setTrimDraft(p.t.id)}/>
+      <Action id="trim-cancel" title="Hủy" disabled={m.locked() || !draft()} run={cancel}/>
       <Action id="trim-reset" title="Bỏ cắt" disabled={m.locked() || stale() || (!from() && !until())}
         run={()=>{void save(true);}}/>
     </View>
