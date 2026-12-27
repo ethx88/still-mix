@@ -41,15 +41,19 @@ test("only an explicit zoomed export: exact non-ms bounds and scope fit with all
   for(const [width,height] of [[1024,660],[1440,960]]) {
     await app.setViewport(width,height);
     const lane=app.layout("id:ruler")!, b=app.layout(button)!;
-    for(const id of [zoom,"id:zoom-player","id:zoom-range","id:range-frames",button]) {
+    for(const id of [zoom,"id:zoom-player","id:auto-follow","id:zoom-range","id:range-frames",button]) {
       const a=app.layout(id)!;
       expect(a.clipped).toBe(false);
       expect(a.x>=lane.x && a.x+a.width<=lane.x+lane.width).toBe(true);
     }
+    const follow=app.layout("id:auto-follow")!, player=app.layout("id:zoom-player")!;
+    expect(follow.height).toBe(32);
+    expect(follow.width>=44 && player.x+player.width<=follow.x).toBe(true);
     for(const name of ["id:zoom-range","id:range-frames"]) {
       const a=app.layout(name)!;
       expect(a.x+a.width<=b.x).toBe(true);
       expect(app.layout("id:zoom-player")!.x+app.layout("id:zoom-player")!.width<=a.x).toBe(true);
+      expect(follow.x+follow.width<=a.x).toBe(true);
     }
   }
   await app.press("id:select-bass");

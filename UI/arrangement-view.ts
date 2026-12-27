@@ -19,6 +19,17 @@ export function timeView(total:number,factor=1,center=0):TimeView {
   return {first,count,end:first+count,total,scale};
 }
 
+// Page following changes no sample clock, scale or audio. Keep the exact
+// current half-open window until its head leaves it; jump across whole
+// windows if a progress update skips more than one. Clamp the last page.
+export function followPage(v:TimeView,frame:number):TimeView {
+  if(v.scale<=1 || !Number.isSafeInteger(frame) || frame<0 || frame>=v.total ||
+      (frame>=v.first && frame<v.end)) return v;
+  const pages=Math.floor((frame-v.first)/v.count);
+  const first=Math.max(0,Math.min(v.total-v.count,v.first+pages*v.count));
+  return first===v.first?v:{...v,first,end:first+v.count};
+}
+
 export function fitClip(total:number,start:number,count:number|null) {
   let scale=1;
   if(count) {

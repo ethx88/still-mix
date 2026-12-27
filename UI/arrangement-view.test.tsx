@@ -1,7 +1,7 @@
 import { expect, open, test, type OpenOptions } from "nsh/test";
 import { clipTimeLabel } from "./clip-time";
 import { bridgePort } from "./connection";
-import { axis, fitClip, laneHit, maxScale, timeView, visibleHandles } from "./arrangement-view";
+import { axis, fitClip, followPage, laneHit, maxScale, timeView, visibleHandles } from "./arrangement-view";
 import { clipSpan } from "./arrangement-geometry";
 import type { Track, Report } from "./session";
 
@@ -459,4 +459,63 @@ test("zoom reversals: real edge clamps re-center once; first zoom still uses cli
   await press("zoom-in");check(2,30_157); // Playhead at 60,314.
   expect(app.audio().filter(c=>c.command==="seek").length).toBe(1);
   expect(app.requests().length).toBe(1);
+});
+
+// The preview clock only selects a page. It must not move an in-range head,
+// alter the zoom scale or invent a sample at the exclusive EOF.
+test("optional follow pages use half-open integer boundaries and clamp at both ends",()=>{
+  const v=timeView(336350,8,0);
+  expect(v).toEqual({first:0,count:42044,end:42044,total:336350,scale:8});
+  expect(followPage(v,0)).toBe(v);
+  expect(followPage(v,42043)).toBe(v);
+  expect(followPage(v,42044)).toEqual({...v,first:42044,end:84088});
+  expect(followPage(v,126133)).toEqual({...v,first:126132,end:168176});
+  const last=followPage(v,336349);
+  expect(last).toEqual({...v,first:294306,end:336350});
+  expect(followPage(last,336349)).toBe(last);
+  expect(followPage(last,0)).toEqual(v);
+  expect(followPage(last,336350)).toBe(last);
+  for(const bad of [-1,NaN,Infinity,1.5]) expect(followPage(v,bad)).toBe(v);
+  const all=timeView(v.total);
+  expect(followPage(all,10000)).toBe(all);
+  const manual={...v,first:21022,end:63066};
+  expect(followPage(manual,63066)).toEqual({...v,first:63066,end:105110});
+  expect(followPage(manual,0)).toEqual(v);
+});
+
+test("optional follow starts off, only follows active playback and manual/lifecycle actions turn it off",async()=>{
+  let data:object=rendered;
+  const app=await open("./main.tsx",{...small,clock:{},network:{"GET */api/state":()=>({body:data})}});
+  await app.waitFor("id:zoom-clip");
+  expect(app.shows("id:auto-follow")).toBe(false);
+  await app.press("id:zoom-clip");
+  const fitted="00:39,787 – 00:40,412";
+  expect(app.shows(fitted)).toBe(true);
+  expect(app.accessibility("id:auto-follow")?.selected).toBe(false);
+  await app.press("id:auto-follow");
+  expect(app.accessibility("id:auto-follow")?.selected).toBe(true);
+  expect(app.shows(fitted)).toBe(true);
+  expect(app.audio()).toEqual([]);
+  await app.press("id:play");
+  await app.waitFor("Tạm dừng");
+  await app.waitFor("00:00,000 – 00:00,625");
+  expect(app.accessibility("id:auto-follow")?.selected).toBe(true);
+  expect(app.audio().filter(q=>q.command==="seek").length).toBe(0);
+  await app.press("id:pan-right");
+  expect(app.accessibility("id:auto-follow")?.selected).toBe(false);
+  expect(app.shows("00:00,312 – 00:00,937")).toBe(true);
+  await app.press("id:play");
+  await app.waitFor("Phát");
+  await app.press("id:auto-follow");
+  expect(app.shows("00:00,312 – 00:00,937")).toBe(true);
+  await app.press("id:nav-mix");
+  await app.press("id:nav-arrange");
+  expect(app.accessibility("id:auto-follow")?.selected).toBe(false);
+  await app.press("id:auto-follow");
+  expect(app.accessibility("id:auto-follow")?.selected).toBe(true);
+  data={...rendered,previewUrl:previewUrl.replace("aaaaaaaaaaaa","cccccccccccc")};
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.accessibility("id:auto-follow")?.selected===false);
+  expect(app.audio().filter(q=>q.command==="seek").length).toBe(0);
+  expect(app.requests().every(q=>q.method==="GET")).toBe(true);
 });

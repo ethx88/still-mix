@@ -14,7 +14,7 @@ type Capture={
 
 // A pointer gesture never modifies a draft, a player or a render report.
 // The same session writer as the inspector owns the one confirmed mutation.
-export type DragLease={cancel?:()=>void};
+export type DragLease={cancel?:()=>void;beginManual?:()=>void};
 export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof clipSpan>,
   snap:()=>boolean,layout:()=>number,panel:()=>boolean,view:()=>TimeView,lease:DragLease) {
   let width=0,height=0,suppressClick=false,disposed=false;
@@ -77,6 +77,7 @@ export function clipDrag(m:Session,track:()=>Track,span:()=>ReturnType<typeof cl
     if((grip && side!==grip) || e.barrel || e.eraser || !hit(x,laneY)) return;
     const t=track(), project=m.project()!;
     lease.cancel?.();
+    lease.beginManual?.(); // Keep a user gesture in its own fixed view.
     lease.cancel=cancel;
     held.set({id:t.id,track:t,start:t.startFrame??0,x:e.pageX,y:e.pageY,laneY,pointer:e.identifier,
       width,height,contactX:x,view:view(),layout:layout(),panel:panel(),revision:m.state()!.revision,bars:project.bars,bpm:project.bpm,

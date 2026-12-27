@@ -94,7 +94,7 @@ export function Mark(p:{name:string; color:string; size?:number}) {
 }
 
 export function Action(p:{id:string; title:string; run:()=>void; icon?:string; primary?:boolean;
-  selected?:boolean; color?:string; hiddenLabel?:boolean; disabled?:boolean; hint?:string; shortcut?:string; webToggle?:boolean}) {
+  selected?:boolean; color?:string; hiddenLabel?:boolean; disabled?:boolean; hint?:string; shortcut?:string; webToggle?:boolean; compact?:boolean}) {
   // An opted-in Web toggle is a button with pressed state, not a selected item.
   const webToggle=platform.name==="web" && p.webToggle===true;
   const color=()=>p.primary?"#21140e":p.selected?(p.color||accent):ink;
@@ -107,7 +107,7 @@ export function Action(p:{id:string; title:string; run:()=>void; icon?:string; p
     accessibilityState={webToggle?{pressed:!!p.selected}:undefined} focusVisibleStyle={focus}
     hoverStyle={{backgroundColor:p.primary?"#ffab82":"#404047"}} activeStyle={{opacity:.74}} disabledStyle={{opacity:.44}}
     style={{...row,gap:7,justifyContent:"center",height:32,borderRadius:5,
-      paddingHorizontal:p.hiddenLabel?8:10,backgroundColor:p.primary?accent:p.selected?"#40362f":"#2b2b31"}}>
+      paddingHorizontal:p.hiddenLabel?8:p.compact?6:10,backgroundColor:p.primary?accent:p.selected?"#40362f":"#2b2b31"}}>
     <If when={!!p.icon}><Mark name={p.icon!} color={color()} size={16}/></If>
     <If when={!p.hiddenLabel}><Text style={{fontSize:13,fontWeight:620,color:color(),numberOfLines:1}}>{p.title}</Text></If>
   </Button>;
