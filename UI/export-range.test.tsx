@@ -821,3 +821,46 @@ test("window export is a manual page choice: a press holds the visible range and
   expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([body]);
   expect(app.audio()).toEqual([]);
 });
+
+test("neutral channel reset preserves uncertain excerpt advice, real reset sends only one mix request",async()=>{
+  const other={...bass,pan:.25};
+  const initial={...state,project:{...project,tracks:[key,other]}};
+  const lost={previewId,startFrame:start,endFrame:start+frames,path:"/Test/Exports/LostReset.wav"};
+  let next:object=initial;
+  const app=await open("./main.tsx",{...small,network:{
+    "GET */api/state":()=>({body:next}),
+    "POST */api/export-range":()=>{next={...initial,job:job("done"),rangeExport:lost};return {error:"offline"};},
+    "POST */api/mix":()=>{
+      next={...initial,revision:8,project:{...initial.project,tracks:[key,{...other,pan:0}]},
+        job:{state:"idle",kind:null,message:""},previewUrl:null,rangePreviewId:null,rangeExport:null,
+        exportPath:null,exportId:null,measurement:null,report:null};
+      return {body:next};
+    }
+  }});
+  const posts=()=>app.requests().filter(q=>q.method==="POST");
+  await app.waitFor(zoom);
+  await app.press("id:nav-output");await app.press(samplePanel);
+  await app.type(sampleFrom,String(start));await app.type(sampleThrough,String(start+frames));
+  await app.press(sampleButton);await app.waitFor(uncertain);
+  await app.press("id:refresh");await app.waitUntil(()=>app.enabled("id:refresh") && app.shows(uncertain));
+  expect(app.shows("id:range-path")).toBe(false);
+  expect(app.texts()).toContain(master);
+  expect(posts().map(q=>JSON.parse(q.body!))).toEqual([{revision:7,previewId,startFrame:start,endFrame:start+frames}]);
+  await app.press("id:nav-mix");await app.press("id:select-keys");
+  expect(app.enabled("id:flat")).toBe(false);
+  expect(app.shows(uncertain)).toBe(true);
+  await app.setViewport(1440,960);
+  expect(app.enabled("id:flat")).toBe(false);
+  expect(app.shows(uncertain)).toBe(true);
+  expect(posts().length).toBe(1);
+  await app.press("id:select-bass");expect(app.enabled("id:flat")).toBe(true);
+  await app.press("id:flat");await app.waitUntil(()=>app.shows("Chưa có bản nghe thử cho r8") && app.enabled("id:refresh"));
+  expect(posts().map(q=>JSON.parse(q.body!))).toEqual([
+    {revision:7,previewId,startFrame:start,endFrame:start+frames},
+    {revision:7,trackId:"bass",changes:{pan:0,lowDb:0,highDb:0,send:0}}
+  ]);
+  expect(app.enabled("id:flat")).toBe(false);
+  expect(app.shows(uncertain)).toBe(false);
+  expect(app.enabled("id:undo")).toBe(true);
+});
+

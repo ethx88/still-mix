@@ -782,6 +782,18 @@ export function Inspector(p:{m:Session;t:Track;scope:string}) {
   const m=p.m;
   const t=()=>p.t, color=()=>tint(t().instrument), scope=()=>p.scope+":"+t().id;
   const edit=(key:string,v:number)=>m.mix(t().id,{[key]:v});
+  // Reset only a real change to the confirmed selected channel. A
+  // redundant mix request would clear recovery advice even if the Store
+  // correctly acknowledged the same revision and retained the artifacts.
+  function resetTarget() {
+    const track=m.current();
+    return !m.locked() && track && track.id===t().id &&
+      (track.pan!==0 || track.lowDb!==0 || track.highDb!==0 || track.send!==0)?track:null;
+  }
+  function resetMix() {
+    const track=resetTarget();
+    if(track) void m.mix(track.id,{pan:0,lowDb:0,highDb:0,send:0});
+  }
   const wav=()=>t().instrument==="wav";
   // Keep compact WAV controls within reach with the short pan/balance note.
   return <View style={{paddingHorizontal:15,paddingTop:wav()?4:8,paddingBottom:wav()?3:12,gap:wav()?3:8}}>
@@ -805,8 +817,8 @@ export function Inspector(p:{m:Session;t:Track;scope:string}) {
         Tín hiệu khô chỉ một bên; vang stereo có thể sang bên kia. Đặt Độ vang 0% để riêng kênh này chỉ ở một bên.
       </Text>
     </If>
-    <Action id="flat" title="Đặt lại pan, EQ và vang" disabled={m.locked()}
-      run={()=>{void m.mix(t().id,{pan:0,lowDb:0,highDb:0,send:0});}}/>
+    <Action id="flat" title="Đặt lại pan, EQ và vang"
+      disabled={!resetTarget()} run={resetMix}/>
   </View>;
 }
 
