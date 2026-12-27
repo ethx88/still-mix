@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, cleanup, computed, fontScale, keymap, pixelRatio, signal, type ViewRef, type KeyEvent, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
+import { Canvas, Scroll, Text, View, cleanup, computed, effect, fontScale, keymap, pixelRatio, signal, type ViewRef, type KeyEvent, type GestureResponderEvent as Touch, type CanvasRenderingContext2D as Context } from "nsh";
 import { Button } from "nsh/base";
 import { Action, Fader, Mark, TrackToggle, accent, channelLabel, db, edge, faint, focus, green, ink, label,
   mono, panText, revealOnEntry, row, soft, time, tint } from "./controls";
@@ -455,6 +455,12 @@ function Overview(p:{m:Session;mixer:()=>void;nav:Navigation}) {
 // disk are never used as a substitute for a report on the current revision.
 export function SelectionInfo(p:{m:Session;t:Track}) {
   const m=p.m, track=()=>p.t;
+  let mounted=true, selectedId=track().id, selectedVisit=0;
+  cleanup(()=>{mounted=false;});
+  effect(()=>{
+    const id=track().id;
+    if(id!==selectedId) {selectedId=id; ++selectedVisit;}
+  });
   const report=()=>m.currentBounce()?m.report():null;
   const span=computed(()=>clipSpan(m.project()!,track(),report()));
   const peak=()=>report()?.tracks.find(r=>r.id===track().id)?.peakDb;
@@ -483,6 +489,19 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
   function exportClip() {
     const e=excerpt();
     if(e && !exportBlocked() && m.current()?.id===e.id && m.rangeTarget(e.request)) void m.run("export-range",e.request);
+  }
+  function cueClip() {
+    const e=excerpt(), file=track().file, visit=selectedVisit;
+    if(!e || exportBlocked() || !m.rangeTarget(e.request)) return;
+    // This action is tied to the saved selected WAV, not the viewport or
+    // a stale inspector visit. State readback may replace snapshot objects.
+    void m.cueClip(e.request,()=>{
+      const now=excerpt();
+      return mounted && selectedVisit===visit && !!now && now.id===e.id && track().file===file &&
+        now.request.revision===e.request.revision && now.request.previewId===e.request.previewId &&
+        now.request.total===e.request.total && now.request.firstSample===e.request.firstSample &&
+        now.request.endSample===e.request.endSample;
+    });
   }
   const detail=()=>{
     const r=span(), t=track();
@@ -518,6 +537,10 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
             ", từ mẫu "+(excerpt()?.request.firstSample??0)+" đến trước mẫu "+(excerpt()?.request.endSample??0)+
             ". Giữ Tắt tiếng và Solo, không phải stem riêng."}
           disabled={exportBlocked()} run={exportClip}/>
+        <Action id="seek-clip-start" title="Tua đầu clip" icon="back"
+          hint={"Tua đầu clip "+channelLabel(m.tracks().findIndex(k=>k.id===track().id),track().name)+
+            ", mẫu "+(excerpt()?.request.firstSample??0)+". Giữ trạng thái phát hoặc tạm dừng."}
+          disabled={exportBlocked()} run={cueClip}/>
       </View>
     </If>
   </View>;

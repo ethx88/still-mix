@@ -448,7 +448,7 @@ export function session() {
       position.set(next);
     } catch { failAudio(); }
   }
-  type Cue={view:TimeView;frame:number;previewId:string;epoch:number;active:boolean;stillHere:()=>boolean};
+  type Cue={view:TimeView|SampleSpan;frame:number;previewId:string;epoch:number;active:boolean;stillHere:()=>boolean};
   let checkingCue:Cue|undefined;
   const currentCue=(cue:Cue)=>checkingCue===cue && !disposed && cue.epoch===transportEpoch &&
     cue.active===playing() && cue.stillHere() && cue.previewId===rangeTarget(cue.view)?.previewId;
@@ -457,11 +457,17 @@ export function session() {
     if(!Number.isSafeInteger(frame) || frame<view.first || frame>=view.end) return;
     const cue=checkingCue;
     if(cue && cue.view===view && currentCue(cue)) cue.frame=frame;
-    else seek(frame/48_000);
+    else {
+      // A newer manual ruler action cancels a pending clip-start cue. The
+      // pending read can still finish, but must not later seek the old clip.
+      if(cue && "firstSample" in cue.view) checkingCue=undefined;
+      seek(frame/48_000);
+    }
   }
-  // Recheck once before seeking. Only the same open view can replace the
-  // target during this read; other pending work still uses the normal lock.
-  async function cueWindow(v:TimeView,stillHere:()=>boolean) {
+  // Recheck once before seeking. Only the same open *window* can replace
+  // its target during this read. A selected clip is independent of the
+  // visible range and must keep its own confirmed interval and identity.
+  async function cueRange(v:TimeView|SampleSpan,stillHere:()=>boolean) {
     const target=rangeTarget(v);
     if(!target || locked() || starting() || peaksBusy()) return;
     const cue:Cue={view:v,frame:target.startFrame,previewId:target.previewId,
@@ -473,6 +479,8 @@ export function session() {
       if(checkingCue===cue) checkingCue=undefined;
     }
   }
+  const cueWindow=(v:TimeView,stillHere:()=>boolean)=>cueRange(v,stillHere);
+  const cueClip=(v:SampleSpan,stillHere:()=>boolean)=>cueRange(v,stillHere);
   function repeat() {
     loop.set(!loop());
     if(player) player.loop=loop();
@@ -864,6 +872,6 @@ export function session() {
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,exportUnverified,exportPath,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,rangeResult,rangeAckUnknown,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,missingStemProblem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,seekRuler,cueWindow,repeat,copyPath,copyingPath};
+    running,rangeBusy,rangeReady,rangeTarget,rangeResult,rangeAckUnknown,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,missingStemProblem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,seekRuler,cueWindow,cueClip,repeat,copyPath,copyingPath};
 }
 export type Session=ReturnType<typeof session>;
