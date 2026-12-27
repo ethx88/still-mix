@@ -3747,3 +3747,70 @@ test("trim sample draft: exact unit follows its track across navigation, backend
   expect(app.value("id:trim-out")).toBe("0,05");expect(app.accessibility("id:trim-out")?.label).toBe("Đến trước giây thứ");
   await app.press("id:trim-cancel");expect(posts().length).toBe(1);expect(app.audio()).toEqual([]);
 });
+
+test("Master exact gain retains the fader grid, finite decimal precision, bounds and history",async()=>{
+  const data=withStem();data.project.masterDb=-3.275;
+  const app=await fixture(data),button="id:master-db-exact",input="id:master-db-entry",save="id:master-db-save",cancel="id:master-db-cancel";
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const type=async(v:string)=>{await app.clear(input);if(v) await app.type(input,v);};
+  const tracks=JSON.stringify(data.project.tracks);
+  await app.setViewport(1024,660);
+  const base=app.layout("id:master")!;
+  for(const id of [button,"id:master-comp","id:master"]) expect(app.layout(id)?.clipped).toBe(false);
+  expect(app.accessibility(button)?.name).toBe("Nhập âm lượng chính xác của Master");
+  await app.press(button);expect(app.value(input)).toBe("-3,275");
+  expect(app.enabled(save)).toBe(false);
+  expect(app.enabled("id:master")).toBe(false);expect(app.enabled("id:master-comp")).toBe(false);
+  expect(app.accessibility(input)?.name).toBe("Âm lượng chính xác của Master (dB)");
+  for(const id of [input,save,cancel,"id:master","id:master-comp","id:nav-tasks"]) expect(app.layout(id)?.clipped).toBe(false);
+  await app.submit(input);await app.waitUntil(()=>!app.shows(input));
+  expect(posts()).toEqual([]);expect(data.project.masterDb).toBe(-3.275);
+  expect(app.layout("id:master")?.y).toBe(base.y);
+  await app.press(button);
+  for(const bad of ["","NaN","Infinity","1e1","−60.1","12,1","3.","2,,0","1 0","--1","12.00000000000000000001","−60.00000000000000000001","0."+"0".repeat(330)+"1","999999999999999999999999"]) {
+    await type(bad);expect(app.enabled(save)).toBe(false);await app.submit(input);expect(posts()).toEqual([]);
+  }
+  await type("−3.425");expect(app.enabled(save)).toBe(true);
+  await app.press(save);await app.waitUntil(()=>!app.shows(input));
+  expect(data.project.masterDb).toBe(-3.425);
+  await app.press("id:undo");expect(data.project.masterDb).toBe(-3.275);
+  await app.press("id:redo");expect(data.project.masterDb).toBe(-3.425);
+  for(const [text,v] of [["−60.000", -60],["+12,000",12],["-0,0",0]] as const) {
+    await app.press(button);await type(text);await app.submit(input);await app.waitUntil(()=>!app.shows(input));
+    expect(data.project.masterDb).toBe(v);
+  }
+  expect(posts()).toEqual([
+    {revision:7,trackId:"master",changes:{masterDb:-3.425}},
+    {revision:8,trackId:"master",changes:{masterDb:-3.275}},
+    {revision:9,trackId:"master",changes:{masterDb:-3.425}},
+    {revision:10,trackId:"master",changes:{masterDb:-60}},
+    {revision:11,trackId:"master",changes:{masterDb:12}},
+    {revision:12,trackId:"master",changes:{masterDb:0}},
+  ]);
+  expect(JSON.stringify(data.project.tracks)).toBe(tracks);
+  await app.setViewport(1440,900);await app.press("id:nav-arrange");await app.press(button);expect(app.value(input)).toBe("0");
+  await app.press(cancel);expect(app.layout("id:master-comp")?.clipped).toBe(false);
+});
+
+test("Master exact draft is global to the Master but drops with editor scope and blocks stale revision",async()=>{
+  const data=withStem();data.project.masterDb=-3.275;
+  const app=await fixture(data),button="id:master-db-exact",input="id:master-db-entry",save="id:master-db-save",cancel="id:master-db-cancel";
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const start=async()=>{await app.press(button);await app.clear(input);await app.type(input,"-3,4");};
+  await start();await app.press("id:select-stem");expect(app.value(input)).toBe("-3,4");expect(app.enabled(save)).toBe(true);
+  await app.keyboard.press("tab");expect(posts()).toEqual([]);
+  await app.press(cancel);expect(app.shows(input)).toBe(false);
+  await start();await app.press("id:nav-arrange");expect(app.shows(input)).toBe(false);
+  await start();await app.press("id:nav-output");expect(app.shows(input)).toBe(false);
+  await start();await app.press(cancel);expect(posts()).toEqual([]);
+  await app.press("id:nav-mix");await start();
+  data.revision++;data.project.masterDb=-2.1;
+  await app.press("id:refresh");await app.waitUntil(()=>!app.enabled(save));
+  expect(app.texts()).toContain("Dự án đã thay đổi. Hủy rồi nhập lại.");
+  expect(app.value(input)).toBe("-3,4");
+  expect(app.enabled(input)).toBe(false); // readonly inputs are not pressable in NSH headless
+  await app.keyboard.press("enter");expect(posts()).toEqual([]);
+  await app.press(cancel);await app.press(button);expect(app.value(input)).toBe("-2,1");
+  await app.press(cancel);expect(posts()).toEqual([]);
+});
+
