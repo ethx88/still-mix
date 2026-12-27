@@ -1,8 +1,8 @@
-import { Text, View, computed } from "nsh";
+import { Text, View, computed, effect, signal } from "nsh";
 import { Button } from "nsh/base";
 import { Action, Mark, accent, edge, focus, mono, row, soft, time } from "./controls";
 import { barFrame, clipSpan } from "./arrangement-geometry";
-import { fitClip, maxScale, timeView, type TimeView } from "./arrangement-view";
+import { fitClip, followPage, maxScale, timeView, type TimeView } from "./arrangement-view";
 import { sourceDisplay, type SourcePeaks } from "./clip-wave";
 import type { Session } from "./session";
 
@@ -11,17 +11,41 @@ export const rangeText=(v:Pick<TimeView,"first"|"end">)=>stamp(v.first)+" – "+
 export const rangeFrames=(first:number,end:number)=>"Mẫu ["+first+", "+end+")";
 
 export function navigation(m:Session,source:()=>SourcePeaks|null|undefined,invalidate:()=>void,
-  reveal:(id:string)=>void) {
+  reveal:(id:string)=>void,busy:()=>boolean) {
   const total=computed(()=>{const p=m.project()!; return barFrame(p,p.bars);});
   const view=computed(()=>{
     const remembered=m.timelineView();
     return remembered?.total===total()?remembered:timeView(total());
   });
-  const select=(next:TimeView)=>{
+  const owner=signal<string|null>(null);
+  const autoFollowing=()=>owner()!==null;
+  const stopFollow=()=>owner.set(null);
+  const blocked=()=>m.locked() || m.starting() || m.peaksBusy() || busy();
+  const setView=(next:TimeView)=>{
     if(next.first===view().first && next.count===view().count && next.total===view().total) return;
     invalidate(); // Revoke any pointer lease, even if a later pan restores it.
     m.timelineView.set(next.scale>1?next:null);
   };
+  const select=(next:TimeView)=>{stopFollow();setView(next);};
+  function toggleFollow() {
+    if(autoFollowing()) {stopFollow();return;}
+    const preview=m.preview();
+    if(preview && view().scale>1 && !blocked()) owner.set(preview);
+  }
+  // This option belongs only to the mounted timeline and its current
+  // preview. No progress subscription when off, and no page change inside
+  // the current window. A manual edit cancels before capturing its view.
+  effect(()=>{
+    const preview=owner();
+    if(!preview) return;
+    const v=view();
+    if(m.preview()!==preview || v.scale<=1) {stopFollow();return;}
+    if(!m.playing() || blocked()) return;
+    const frame=Math.round(m.position()*48_000);
+    if(!Number.isFinite(frame)) return;
+    const next=followPage(v,Math.max(0,Math.min(v.total-1,frame)));
+    if(next!==v) setView(next);
+  });
   const target=computed(()=>{
     const t=m.current();
     if(!t || t.instrument!=="wav") return null;
@@ -51,7 +75,7 @@ export function navigation(m:Session,source:()=>SourcePeaks|null|undefined,inval
     select(timeView(total(),view().scale*step,point));
   };
   const go=(frame:number)=>select(timeView(total(),view().scale,frame));
-  return {view,target,focus,zoom,go,home:()=>select(timeView(total())),
+  return {view,target,focus,zoom,go,autoFollowing,toggleFollow,stopFollow,home:()=>select(timeView(total())),
     pan:(d:number)=>go(center()+d*Math.floor(view().count/2)),follow:()=>go(player())};
 }
 
@@ -59,6 +83,9 @@ export type Navigation=ReturnType<typeof navigation>;
 export function ZoomBar(p:{nav:Navigation;m:Session;width:number}) {
   const n=p.nav, v=n.view, m=p.m;
   const available=()=>v().scale>1 && !!m.rangeTarget(v());
+  // Keep all full labels and hit heights inside a compact lane even with
+  // eight-digit sample bounds and the host's wider native font metrics.
+  const compact=()=>v().scale>1 && !!m.preview();
   return <View testID="zoom-bar" style={{...row,height:36,backgroundColor:"#15161b",borderTopWidth:1,borderColor:edge}}>
     <View style={{...row,width:p.width,justifyContent:"space-evenly",borderRightWidth:1,borderColor:edge}}>
       <Action id="pan-left" title="Dịch trái nửa khung" icon="back" hiddenLabel disabled={!v().first} run={()=>n.pan(-1)}/>
@@ -67,14 +94,19 @@ export function ZoomBar(p:{nav:Navigation;m:Session;width:number}) {
       <Action id="zoom-in" title="+" hint="Phóng to dòng thời gian" disabled={v().scale===maxScale(v().total)} run={()=>n.zoom(2)}/>
       <Action id="pan-right" title="Dịch phải nửa khung" icon="next" hiddenLabel disabled={v().end===v().total} run={()=>n.pan(1)}/>
     </View>
-    <View style={{...row,flex:1,paddingHorizontal:8,gap:6}}>
+    <View style={{...row,flex:1,paddingHorizontal:compact()?6:8,gap:compact()?3:6}}>
       <If when={!!n.target()}>
-        <Action id="zoom-clip" title={n.target()?.frames?"Vừa clip":"Mốc WAV"}
+        <Action id="zoom-clip" compact={compact()} title={n.target()?.frames?"Vừa clip":"Mốc WAV"}
           hint="Phóng tới clip WAV đang chọn" run={n.focus}/>
       </If>
       <If when={v().scale>1}>
-        <Action id="zoom-all" title="Cả bài" hint="Thu về toàn bài" run={n.home}/>
-        <If when={!!p.m.preview()}><Action id="zoom-player" title="Đầu phát" hint="Đưa vị trí phát vào giữa khung" run={n.follow}/></If>
+        <Action id="zoom-all" compact={compact()} title="Cả bài" hint="Thu về toàn bài" run={n.home}/>
+        <If when={!!p.m.preview()}>
+          <Action id="zoom-player" compact title="Đầu phát" hint="Đưa vị trí phát vào giữa khung" run={n.follow}/>
+          <Action id="auto-follow" compact title="Tự theo" hint="Tự theo đầu phát qua mép khung khi đang phát"
+            selected={n.autoFollowing()} webToggle
+            disabled={!n.autoFollowing() && (m.locked() || m.starting() || m.peaksBusy())} run={n.toggleFollow}/>
+        </If>
         <View style={{paddingHorizontal:2}}>
           <Text testID="zoom-range" style={{...mono,color:accent,fontSize:12}}>{rangeText(v())}</Text>
           <If when={available()}>

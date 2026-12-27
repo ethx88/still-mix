@@ -1,4 +1,4 @@
-# Stillmix 0.1.121 · bản thử NSH
+# Stillmix 0.1.122 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -17,6 +17,8 @@ Trên NSH Web, thanh âm lượng hoặc trái/phải giữ tiêu điểm qua l�
 Nếu đổi kênh hoặc đổi màn hình khi còn giữ thanh trượt, Stillmix bỏ thao tác đang kéo thay vì áp giá trị vào kênh vừa chọn. Kéo và thả bình thường vẫn lưu một lần.
 
 Khi bấm **Đo LUFS** và lần đồng bộ xác nhận bản WAV đã xuất không còn hợp lệ, Stillmix giữ chỉ dẫn xuất lại thay vì thay bằng thông báo chung. Khi không xác nhận được tình trạng, vẫn dùng thông báo chung.
+
+Trong **Dòng thời gian** khi phóng và có bản nghe thử hiện hành, bật **Tự theo** để khung tự dịch từng trang khi đầu phát ra khỏi khung. Mặc định tắt; không tua hay dựng lại. Dừng/tạm dừng hoặc chờ đồng bộ không tự dịch; thao tác phóng, dịch, Vừa clip, Đầu phát, thước, tổng quan hoặc bắt đầu kéo clip sẽ tắt Tự theo để người dùng chủ động chỉnh. Rời Dòng thời gian, thu về Cả bài hoặc bản nghe thử đổi/mất hiệu lực cũng tắt tùy chọn.
 
 Trong **Dòng thời gian** và **Bàn mix**, dùng Ctrl+Z (Command+Z trên bàn phím Apple theo NSH) để Hoàn tác, Ctrl+Shift+Z (Command+Shift+Z) để Làm lại. Nhãn trợ năng của nút ghi phím tương ứng nền tảng. Tooltip được cấu hình qua NSH; không thấy tooltip trên Web/Linux trong ca thử. Phím tắt chỉ hoạt động ngoài ô nhập, không lặp khi giữ phím, và dùng đúng lịch sử chỉnh mix đã lưu. Nút chuột vẫn dùng được; khóa đồng bộ hiện có có thể đưa tiêu điểm về vùng chính (BODY trên Web), không tự lấy lại tiêu điểm. Dựng lại để nghe sau mỗi lần đổi. Đã kiểm Web/Linux, chưa nghiệm thu phím native macOS.
 

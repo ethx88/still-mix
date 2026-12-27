@@ -70,7 +70,7 @@ function Playhead(p:{m:Session;view:TimeView}) {
     }}/>;
 }
 
-function Ruler(p:{m:Session;add:()=>void;snap:boolean;toggleSnap:()=>void;view:TimeView}) {
+function Ruler(p:{m:Session;add:()=>void;snap:boolean;toggleSnap:()=>void;view:TimeView;stopFollow:()=>void}) {
   const m=p.m;
   let width=0;
   const hasWav=()=>m.tracks().some(t=>t.instrument==="wav");
@@ -89,6 +89,7 @@ function Ruler(p:{m:Session;add:()=>void;snap:boolean;toggleSnap:()=>void;view:T
       style={{flex:1}} onLayout={e=>{width=e.bounds.size.width;}}
       onPress={e=>{if(width>0 && m.preview()) {
         const v=p.view;
+        p.stopFollow();
         m.seekRuler(v,axis(v,width).frame(e.position.x));
       }}}
       draw={(c,s)=>grid(c,s.width,s.height,m.project()!,p.view,true)}/>
@@ -382,6 +383,7 @@ function Overview(p:{m:Session;mixer:()=>void;nav:Navigation}) {
   cleanup(()=>{mounted=false;});
   const cue=()=>{
     const v=view();
+    p.nav.stopFollow();
     void m.cueWindow(v,()=>mounted && view()===v);
   };
   const peaks=()=>{
@@ -532,7 +534,8 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
   const height=()=>Math.max(81,Math.min(148,Math.floor(viewport()/Math.max(4,m.tracks().length))));
   const refs=new Map<string,LaneRefs>();
   const nav=navigation(m,()=>p.sourcePeaks,invalidate,
-    id=>refs.get(id)?.row?.reveal({vertical:"nearest",animated:false}));
+    id=>refs.get(id)?.row?.reveal({vertical:"nearest",animated:false}),()=>!!lease.cancel);
+  lease.beginManual=nav.stopFollow;
   const reveal=revealOnEntry(m.current()?.id);
   const scroll=signal(0);
   const top=()=>Math.max(0,Math.min(scroll(),height()*m.tracks().length-viewport()));
@@ -542,7 +545,7 @@ export function Arrangement(p:{m:Session;choose:(id:string)=>void;add:()=>void;m
     onTouchStartCapture={e=>{if(e.touches.length>1) invalidate();}}>
     <View style={{maxHeight:144}}><Scroll><ClipWarning m={m}/></Scroll></View>
     <View style={{flex:1}}>
-      <Ruler m={m} add={p.add} snap={p.snap} toggleSnap={p.toggleSnap} view={nav.view()}/>
+      <Ruler m={m} add={p.add} snap={p.snap} toggleSnap={p.toggleSnap} view={nav.view()} stopFollow={nav.stopFollow}/>
       <Scroll testID="lane-scroll" style={{flex:1}} onLayout={e=>viewport.set(e.bounds.size.height)}
         onScroll={e=>{scroll.set(e.offset.y);invalidate();}}>
         <Each of={m.tracks()} key={t=>t.id}>{(t,i)=>
