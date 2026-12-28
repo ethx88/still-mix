@@ -627,10 +627,12 @@ function RangeExportForm(p:{m:Session;samples?:boolean}) {
   </If>;
 }
 
-function Output(p:{m:Session}) {
+function Output(p:{m:Session;visit:()=>number;active:()=>boolean}) {
   const expanded=signal<"bars"|"samples"|null>(null);
   const m=p.m;
   let mounted=true;
+  const visit=p.visit();
+  const inRangeVisit=()=>mounted && p.active() && p.visit()===visit;
   cleanup(()=>{mounted=false;});
   const aboveTruePeak=()=>{
     const value=m.measurement()?.truePeakDbtp;
@@ -679,7 +681,7 @@ function Output(p:{m:Session}) {
         <Text testID="export-path" style={{...mono,userSelect:"text"}}>{m.exportPath()||""}</Text>
         <View style={{...row,gap:10}}>
           <Action title={m.copyingPath()?"Đang kiểm tra…":"Sao chép đường dẫn"} hint="Sao chép đường dẫn" id="copy"
-            disabled={m.copyingPath() || m.pending()} run={()=>{void m.copyPath(()=>mounted);}}/>
+            disabled={m.copyingPath() || m.copyingRangePath() || m.pending()} run={()=>{void m.copyPath(()=>mounted);}}/>
           <If when={!!m.measureId()}>
             <Action title={m.measuring()?"Đang đo…":"Đo LUFS & true peak"} id="measure"
               hint="Đo LUFS và true peak của tệp WAV đã xuất bằng FFmpeg trên máy"
@@ -732,6 +734,19 @@ function Output(p:{m:Session}) {
         <Text testID="range-saved" style={{...mono,color:green}}>{savedRange(m)}</Text>
         <Text style={{fontSize:13,color:soft}}>Trích từ bản nghe thử, giữ nguyên tắt tiếng và solo. Không bao gồm mốc kết thúc.</Text>
         <Text testID="range-path" style={{...mono,userSelect:"text"}}>{m.rangeResult()?.path||""}</Text>
+        <If when={!!m.rangeCopyArtifact()}>
+          <View style={{gap:6,alignItems:"flex-start"}}>
+            <Action id="copy-range" title={m.copyingRangePath()?"Đang kiểm tra…":"Sao chép đường dẫn đoạn WAV"}
+              hint="Sao chép đường dẫn đoạn WAV đã xác minh"
+              disabled={m.locked() || m.copyingRangePath() || m.copyingPath()} run={()=>{void m.copyRangePath(inRangeVisit);}}/>
+            <If when={!!m.rangeCopyFeedback()}>
+              <Text testID="range-copy-feedback" accessibilityLiveRegion="polite"
+                style={{fontSize:13,color:m.rangeCopyFeedback()?.error?accent:green}}>
+                {m.rangeCopyFeedback()?.text}
+              </Text>
+            </If>
+          </View>
+        </If>
       </View>
     </If>
     <If when={!!m.report()}>
@@ -809,7 +824,9 @@ function App() {
     return !t.solo && m.tracks().some(track=>track.solo)?
       "Kênh không nằm trong nhóm Solo. Bật Solo cho kênh hoặc tắt Solo ở các kênh khác.":"";
   };
+  let outputVisit=0;
   function navigate(id:string) {
+    if(id!==page() && (id==="output" || page()==="output")) ++outputVisit;
     if(page()==="sources" && id!=="sources") m.endBatchReadback();
     // The arrangement and mixer are two views of the same transport.
     if(id!=="mix" && id!=="arrange") { m.stop(); m.timelineView.set(null); }
@@ -891,7 +908,7 @@ function App() {
           <If when={page()==="sources" && !!m.project()}>
             <Sources m={m} back={()=>navigate("mix")} arrange={()=>navigate("arrange")}/>
           </If>
-          <If when={page()==="output" && m.tracks().length>0}><Output m={m}/></If>
+          <If when={page()==="output" && m.tracks().length>0}><Output m={m} visit={()=>outputVisit} active={()=>page()==="output"}/></If>
           <Each of={projectDocuments}>{d=><If when={page()===d().id}><Document id={d().id}/></If>}</Each>
         </View>
         <If when={!!m.project() && (workspace()?panel():page()==="output" || m.empty())}>

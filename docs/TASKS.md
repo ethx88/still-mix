@@ -202,3 +202,7 @@
 
 - [x] 0.1.130: kiểm thao tác gỡ không thể hoàn tác ở Nguồn WAV, hai kênh trùng tên/chung tệp, đường hàng đơn và hàng ngoài danh sách; mở/Hủy/Esc/bấm nền không ghi, chỉ xác nhận đúng ID, hộp cũ bị khóa khi revision/đích đổi, xung đột không tự thử lại, tiêu điểm bàn phím và hai kích thước. Kiểm master đã lưu, nguồn và các mẫu PCM có dấu của cùng thiết lập; không đổi DSP, API hoặc quyền.
 - [ ] Trên Mac, kiểm tiêu điểm và ngôn ngữ VoiceOver của hộp xác nhận Gỡ kênh, đóng bằng Esc và nút Hủy; không suy từ Web/Linux.
+
+
+- [x] 0.1.131: kiểm nút Sao chép đường dẫn đoạn WAV riêng Master, đúng chứng nhận do phiên phát hành kể cả khi đường dẫn xuống dòng, mỗi lượt thành công đọc 1 GET, không POST; click/Tab→Enter và Ctrl+V thật, giữ sentinel khi đọc trễ rồi rời/quay lại màn, đoạn đổi/mất phản hồi/409, không chép đường dẫn thay thế hoặc lịch sử chưa xác minh. Kiểm WAV24 có dấu, nguồn/project/master và hai kích thước.
+- [ ] Trên Mac, kiểm thao tác clipboard và VoiceOver của nút sao chép đoạn với đầu ra thực của thiết bị; không suy từ Web/Linux.

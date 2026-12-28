@@ -864,3 +864,143 @@ test("neutral channel reset preserves uncertain excerpt advice, real reset sends
   expect(app.enabled("id:undo")).toBe(true);
 });
 
+
+test("copy exact confirmed excerpt: one state verification, no mutation and receipt-specific feedback",async()=>{
+  let next:object=state;
+  const app=await open("./main.tsx",{...small,clipboard:"sentinel",network:{
+    "GET */api/state":()=>({body:next}),
+    "POST */api/export-range":()=>{next=done;return {body:next};}
+  }});
+  await app.waitFor(zoom);await app.press(zoom);await app.press(button);await app.waitUntil(()=>app.enabled(button));
+  await app.press("id:view-output");
+  const copy="id:copy-range", feedback="id:range-copy-feedback";
+  await app.waitFor(copy);
+  for(const [width,height] of [[1024,660],[1440,900]]) {
+    await app.setViewport(width,height);expect(app.layout(copy)?.clipped).toBe(false);
+    expect(app.accessibility(copy)?.name).toContain("Sao chép đường dẫn đoạn WAV");
+  }
+  expect(app.shows("id:copy")).toBe(true);
+  const before=app.requests().length;
+  await app.press(copy);await app.waitFor(feedback);
+  expect(app.clipboard()).toBe(path);
+  expect(app.requests().slice(before).map(q=>q.method)).toEqual(["GET"]);
+  expect(app.shows("Đã sao chép đường dẫn đoạn WAV.") || app.shows("Đã gửi yêu cầu sao chép đường dẫn đoạn WAV.")).toBe(true);
+  expect(app.shows("id:copy-feedback")).toBe(false);
+  expect(app.texts()).toContain(master);expect(app.texts()).toContain(path);
+  await app.press("id:nav-mix");await app.press("id:nav-output");await app.waitFor(copy);
+  expect(app.shows(feedback)).toBe(false);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([body]);
+  expect(app.audio()).toEqual([]);
+});
+
+test("copy excerpt never redirects to replacement, malformed, stale or disconnected receipts",async()=>{
+  const replacement={...result,path:path.replace("0123456789ab","abcdef012345")};
+  for(const reply of [
+    {body:{...done,rangeExport:replacement}},
+    {body:{...done,rangeExport:null,job:job("error","Đoạn WAV hoặc bản nghe thử đã thay đổi.")}},
+    {body:{...done,rangePreviewId:"4".repeat(32),previewUrl:url.replace("aaaaaaaaaaaa","bbbbbbbbbbbb")}},
+    {body:{...done,project:{...project,name:"Another project"}}},
+    {body:{...done,project:{...project,masterDb:-4}}},
+    {body:{...done,revision:8}},
+    {status:503,body:{error:"offline"}}
+  ]) {
+    let submitted=false;
+    const app=await open("./main.tsx",{...small,clipboard:"sentinel",network:{
+      "GET */api/state":()=>submitted?reply:{body:state},
+      "POST */api/export-range":()=>{submitted=true;return {body:done};}
+    }});
+    await app.waitFor(zoom);await app.press(zoom);await app.press(button);await app.waitUntil(()=>app.enabled(button));
+    await app.press("id:view-output");await app.waitFor("id:copy-range");
+    const before=app.requests().length;
+    await app.press("id:copy-range");await app.waitUntil(()=>app.requests().length===before+1 && app.enabled("id:refresh"));
+    expect(app.clipboard()).toBe("sentinel");
+    expect(app.shows("id:range-copy-feedback")).toBe(false);
+    expect(app.requests().slice(before).map(q=>q.method)).toEqual(["GET"]);
+    expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([body]);
+    expect(app.audio()).toEqual([]);
+  }
+});
+
+test("copy excerpt: leave and re-enter during held verification, no second request or late clipboard write",async()=>{
+  let next:object=state,hold=false,held=0;
+  const app=await open("./main.tsx",{...small,clipboard:"sentinel",network:{
+    "GET */api/state":()=>{if(hold){held++;return {body:next,delay:350};}return {body:next};},
+    "POST */api/export-range":()=>{next=done;return {body:next};}
+  }});
+  await app.waitFor(zoom);await app.press(zoom);await app.press(button);await app.waitUntil(()=>app.enabled(button));
+  await app.press("id:view-output");await app.waitFor("id:copy-range");
+  hold=true;await app.press("id:copy-range");await app.waitUntil(()=>held===1);
+  expect(app.enabled("id:copy-range")).toBe(false);expect(app.enabled("id:copy")).toBe(false);
+  await app.press("id:nav-mix");await app.press("id:nav-output");
+  await app.waitUntil(()=>app.enabled("id:copy-range"));
+  expect(app.clipboard()).toBe("sentinel");expect(held).toBe(1);
+  expect(app.shows("id:range-copy-feedback")).toBe(false);
+  hold=false;await app.press("id:copy-range");await app.waitFor("id:range-copy-feedback");
+  expect(app.clipboard()).toBe(path);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([body]);
+});
+
+test("copy excerpt: uncertain historical receipt and unissued range cannot authorize clipboard",async()=>{
+  let next:object=state,writes=0;
+  const app=await open("./main.tsx",{...small,clipboard:"sentinel",network:{
+    "GET */api/state":()=>({body:next}),
+    "POST */api/export-range":()=>{writes++;if(writes===1){next=done;return {body:done};}return {error:"offline"};}
+  }});
+  await app.waitFor(zoom);await app.press(zoom);await app.press(button);await app.waitUntil(()=>app.enabled(button));
+  await app.press("id:view-output");await app.waitFor("id:copy-range");
+  await app.press("id:nav-arrange");await app.press(zoom);await app.press(button);await app.waitFor(uncertain);
+  await app.press("id:refresh");await app.waitUntil(()=>app.enabled("id:refresh") && app.shows(uncertain));
+  await app.press("id:nav-output");
+  expect(app.shows("id:range-title")).toBe(true);
+  expect(app.shows("Đoạn WAV đã xác minh trước đó")).toBe(true);
+  expect(app.shows("id:copy-range")).toBe(false);
+  expect(app.clipboard()).toBe("sentinel");expect(writes).toBe(2);
+  const unsolicited=await open("./main.tsx",{...small,clipboard:"sentinel",network:{"GET */api/state":{body:done}}});
+  await unsolicited.waitFor(zoom);await unsolicited.press("id:nav-output");
+  expect(unsolicited.shows("id:copy-range")).toBe(false);
+  expect(unsolicited.clipboard()).toBe("sentinel");
+});
+
+test("copy excerpt requires actual range filename tied to revision and exact half-open sample bounds",async()=>{
+  for(const unsafe of [path.replace("-r7-","-r8-"),path.replace("-"+first+"-","-"+(first+1)+"-"),"/Test/Exports/Unknown.wav"]) {
+    const app=await open("./main.tsx",{...small,clipboard:"sentinel",network:{
+      "GET */api/state":{body:state},
+      "POST */api/export-range":{body:{...done,rangeExport:{...result,path:unsafe}}}
+    }});
+    await app.waitFor(zoom);await app.press(zoom);await app.press(button);await app.waitUntil(()=>app.enabled(button));
+    await app.press("id:view-output");await app.waitFor("id:range-path");
+    expect(app.texts()).toContain(unsafe);
+    expect(app.shows("id:copy-range")).toBe(false);
+    expect(app.clipboard()).toBe("sentinel");
+  }
+});
+
+test("copy excerpt conflict uses existing state recovery but never writes the clipboard",async()=>{
+  let submitted=false,reads=0;
+  const app=await open("./main.tsx",{...small,clipboard:"sentinel",network:{
+    "GET */api/state":()=>!submitted?{body:state}:++reads===1?{status:409,body:{error:"conflict"}}:{body:done},
+    "POST */api/export-range":()=>{submitted=true;return {body:done};}
+  }});
+  await app.waitFor(zoom);await app.press(zoom);await app.press(button);await app.waitUntil(()=>app.enabled(button));
+  await app.press("id:view-output");await app.waitFor("id:copy-range");
+  const before=app.requests().length;await app.press("id:copy-range");
+  await app.waitUntil(()=>reads===2 && app.enabled("id:refresh"));
+  expect(app.clipboard()).toBe("sentinel");expect(app.shows("id:range-copy-feedback")).toBe(false);
+  expect(app.requests().slice(before).map(q=>q.method)).toEqual(["GET","GET"]);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([body]);
+});
+
+test("copy confirmed excerpt without a full Master receipt uses only the excerpt path",async()=>{
+  const single={...state,exportPath:null,exportId:null,measurement:null};
+  let next:object=single;
+  const app=await open("./main.tsx",{...small,clipboard:"sentinel",network:{
+    "GET */api/state":()=>({body:next}),
+    "POST */api/export-range":()=>{next={...single,job:job("done"),rangeExport:result};return {body:next};}
+  }});
+  await app.waitFor(zoom);await app.press(zoom);await app.press(button);await app.waitUntil(()=>app.enabled(button));
+  await app.press("id:view-output");await app.waitFor("id:copy-range");
+  expect(app.shows("id:copy")).toBe(false);
+  const before=app.requests().length;await app.press("id:copy-range");await app.waitFor("id:range-copy-feedback");
+  expect(app.clipboard()).toBe(path);expect(app.requests().slice(before).map(q=>q.method)).toEqual(["GET"]);
+  expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([body]);
+});

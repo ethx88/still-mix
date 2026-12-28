@@ -1,4 +1,4 @@
-# Stillmix 0.1.130 · bản thử NSH
+# Stillmix 0.1.131 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -108,6 +108,8 @@ Khi chuyển giữa **Dòng thời gian** và **Bàn mix** trong cùng phiên, v
 ## Xuất đoạn theo ô nhịp
 
 Sau **Dựng thử**, mở **Bản xuất → Xuất theo ô nhịp**. Nhập **Từ ô** và **Đến hết ô**, xem lại mốc giờ và mẫu rồi bấm **Xuất đoạn bản phối**. Ví dụ, từ ô 2 đến hết ô 4 ở 96 BPM sẽ lấy từ 2,5 đến 10 giây, dài 7,5 giây. Không cần phóng dòng thời gian. Nếu muốn lấy đúng một ô, nhập cùng số ở hai ô nhập. Để lấy cả bài, dùng **Xuất WAV**.
+
+Trong **Bản xuất**, nút **Sao chép đường dẫn đoạn WAV** ở thẻ đoạn bản phối khác nút sao chép Master. Chỉ có với đoạn vừa được phiên này xác nhận và còn khớp. Mỗi lần sao chép kiểm lại trạng thái qua cầu nối trước khi đưa đúng đường dẫn đoạn vào clipboard; không tự xuất, dựng hay sao chép tệp thay thế. Nếu đoạn đã đổi, chưa xác nhận được kết quả hoặc đã rời Bản xuất trước khi kiểm xong, không gửi sao chép. Khi mất phản hồi xuất đoạn vẫn cần kiểm tra Exports/; không dùng nút cho đường dẫn lịch sử. Nếu lệnh clipboard đã được gửi tới hệ thống, thay đổi sau đó không hoàn tác lệnh, chỉ bỏ thông báo thành công đã cũ. Không sao chép nội dung WAV.
 
 ## Xuất đoạn đang xem
 
