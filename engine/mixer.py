@@ -197,11 +197,19 @@ class _Channel:
         if block is None:  # Entire block lies outside this WAV by construction.
             return
         x, y = block
-        self.eq_l.apply(x)
         if y is None:
+            self.eq_l.apply(x)
             y = x
         else:
-            self.eq_r.apply(y)
+            # Stereo balance is fixed for this offline render. At the
+            # exact hard endpoints one coefficient is zero for every
+            # block, so the discarded shelf history cannot contribute
+            # to dry, linked peak or post-pan room send. Mono still uses
+            # one shared filtered signal, including hard pan.
+            if self.left:
+                self.eq_l.apply(x)
+            if self.right:
+                self.eq_r.apply(y)
         a, b, send = self.left, self.right, self.send
         self.peak = max(self.peak, a * max(max(x), -min(x)), b * max(max(y), -min(y)))
         if send:
