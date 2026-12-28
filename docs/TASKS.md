@@ -212,3 +212,5 @@
 
 - [x] 0.1.133: kiểm Esc hủy nháp tempo/bar có tiêu điểm, blur/Tab và IME không hủy nhầm, Esc thường sau kết thúc composition, hủy nút/Enter/Lưu/Hoàn tác cũ và ô dB riêng; giữ cùng player đang phát không tua/dừng/nạp lại, không POST, rời workspace dọn binding, strict/Web hai cỡ và signed PCM/nguồn/Master trước.
 - [ ] Trên Mac, kiểm Esc, IME, focus native/VoiceOver ở ô tempo/Bars và điều khiển phát; không suy từ Web/Linux.
+
+- [x] 0.1.134: kiểm Hoàn tác/Làm lại trước thay thế cùng revision đã đọc, giữ lịch sử khi chỉ đổi thứ tự khóa JSON/inputs/media, xóa cả hai khi nội dung khác qua Đồng bộ hoặc lượt đọc định kỳ, không thêm POST hay phục hồi bước cũ; kiểm thao tác mới/lịch sử, PCM24 có dấu và nguồn/master cũ trên Web hai kích thước.

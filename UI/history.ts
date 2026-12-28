@@ -31,6 +31,21 @@ function read(project:Project,trackId:string,keys:string[]):Patch|null {
   return values;
 }
 
+// Authenticated project responses are immutable JSON snapshots. Object
+// property order is not content; track array order (and every field) is.
+// Comparing only while a stack exists keeps idle media polling cheap.
+function sameProject(a:unknown,b:unknown):boolean {
+  if(a===b) return true;
+  if(!a || !b || typeof a!=="object" || typeof b!=="object") return false;
+  if(Array.isArray(a) || Array.isArray(b))
+    return Array.isArray(a) && Array.isArray(b) && a.length===b.length &&
+      a.every((value,i)=>sameProject(value,b[i]));
+  const left=Object.keys(a), right=Object.keys(b);
+  return left.length===right.length && left.every(key=>
+    Object.prototype.hasOwnProperty.call(b,key) &&
+    sameProject((a as Record<string,unknown>)[key],(b as Record<string,unknown>)[key]));
+}
+
 export function mixHistory() {
   const past=signal<Entry[]>([]), future=signal<Entry[]>([]);
   const reset=()=>{ if(past().length) past.set([]); if(future().length) future.set([]); };
@@ -40,8 +55,19 @@ export function mixHistory() {
     if(item) return {trackId:item.trackId,direction,changes:direction==="undo"?item.before:item.after};
   }
 
+  // Only an observed same-revision project discontinuity invalidates both
+  // stacks here. A media-only/no-op response must keep the history.
+  function discontinuous(previous:Snapshot|null,next:Snapshot) {
+    return !!previous && next.revision===previous.revision &&
+      !!(past().length || future().length) && !sameProject(previous.project,next.project);
+  }
+
   function observe(previous:Snapshot|null,next:Snapshot,command?:MixCommand) {
-    if(!previous || next.revision===previous.revision) return;
+    if(!previous) return;
+    if(next.revision===previous.revision) {
+      if(discontinuous(previous,next)) reset();
+      return;
+    }
     // GETs, structural edits and revision jumps are never our single mix edit.
     // This also catches a concurrent commit between service write and readback.
     if(!command || next.revision!==previous.revision+1) return reset();
@@ -70,5 +96,5 @@ export function mixHistory() {
     past.set([...past().slice(1-limit),{trackId,before,after}]);
     future.set([]);
   }
-  return {observe,replay,has:(direction:Direction)=>!!top(direction)};
+  return {observe,discontinuous,replay,has:(direction:Direction)=>!!top(direction)};
 }
