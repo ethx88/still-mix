@@ -2046,6 +2046,54 @@ test("history: conflict or observed external revision clears both stacks without
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(7);
 });
 
+test("history: observed equal revision replacement clears both stacks, not reordered or media-only snapshots",async()=>{
+  let data=state();
+  const app=await open("./main.tsx",{...desktop,clock:{},network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":(q:StubRequest)=>{
+      const body=JSON.parse(q.body!);
+      if(body.revision!==data.revision) return {status:409};
+      const target=body.trackId==="master"?data.project:data.project.tracks.find(t=>t.id===body.trackId);
+      Object.assign(target!,body.changes);data.revision++;
+      return {body:data};
+    }}});
+  const posts=()=>app.requests().filter(q=>q.method==="POST");
+  const enabled=()=>app.enabled("id:undo") && app.enabled("id:redo");
+  const cleared=()=>!app.enabled("id:undo") && !app.enabled("id:redo");
+  const settled=(revision:number)=>app.enabled("id:refresh") && app.shows("Chưa có bản nghe thử cho r"+revision);
+  const press=async(id:string,next:number)=>{
+    const count=posts().length;
+    await app.press("id:"+id);
+    await app.waitUntil(()=>posts().length===count+1 && settled(next));
+  };
+  await app.waitUntil(()=>settled(7));
+  await press("bpm-up",8);await press("bars-up",9);await press("undo",10);
+  expect(enabled()).toBe(true);
+  // Same values/array order, but both top-level and track keys reordered.
+  const reverse=<T extends object>(obj:T)=>Object.fromEntries(Object.entries(obj).reverse()) as T;
+  data={...data,project:reverse({...data.project,tracks:data.project.tracks.map(reverse)})};
+  await app.press("id:refresh");await app.waitUntil(()=>settled(10));
+  expect(enabled()).toBe(true);
+  data={...data,inputs:[...data.inputs,"Other.wav"]};
+  await app.clock!.fastForward(5500);expect(enabled()).toBe(true);
+  expect(posts().length).toBe(3);
+  // An externally replaced current project at the same revision.
+  data={...data,project:{...data.project,bpm:130}};
+  await app.press("id:refresh");
+  await app.waitUntil(()=>settled(10) && app.shows("130 BPM"));
+  expect(cleared()).toBe(true);expect(posts().length).toBe(3);
+  // Fresh legitimate edit/Undo/Redo after the explicit readback.
+  await press("bpm-up",11);await press("undo",12);await press("redo",13);
+  await press("bars-up",14);await press("undo",15);
+  expect(enabled()).toBe(true);
+  // A background GET with the same revision, job, inputs and media.
+  const getCount=app.requests().filter(q=>q.method==="GET").length;
+  data={...data,project:{...data.project,bpm:111}};
+  await app.clock!.fastForward(5500);
+  await app.waitUntil(()=>app.requests().filter(q=>q.method==="GET").length>getCount && app.shows("111 BPM"));
+  expect(cleared()).toBe(true);expect(posts().length).toBe(8);
+});
+
 test("history: structural imports and removals are not replayable",async()=>{
   const data=state();
   const stem={...data.project.tracks[0],id:"stem",name:"Stem",instrument:"wav",file:"Inputs/Stem.wav"};

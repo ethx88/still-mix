@@ -642,7 +642,10 @@ export function session() {
     try {
       const next=await request("state");
       if(ticket!==serial || disposed || !inspectBatchReadback(next) || !inspectFullExport(next)) return;
-      if(rangeReadbackPending() || running() || next.revision!==state()?.revision || next.previewUrl!==preview() ||
+      if(rangeReadbackPending() || running() || next.revision!==state()?.revision ||
+         // A same-revision replacement may have no media/job change to
+         // trigger apply(). Observe it before stale history can be replayed.
+         history.discontinuous(state(),next) || next.previewUrl!==preview() ||
          next.job.state!==state()?.job.state || next.job.kind!==state()?.job.kind ||
          next.job.code!==state()?.job.code ||
          (missingStemJob(next.job) && next.job.message!==state()?.job.message) ||
