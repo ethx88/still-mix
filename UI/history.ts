@@ -33,7 +33,7 @@ function read(project:Project,trackId:string,keys:string[]):Patch|null {
 
 // Authenticated project responses are immutable JSON snapshots. Object
 // property order is not content; track array order (and every field) is.
-// Comparing only while a stack exists keeps idle media polling cheap.
+// Compare only after other idle-poll fields have not already changed.
 function sameProject(a:unknown,b:unknown):boolean {
   if(a===b) return true;
   if(!a || !b || typeof a!=="object" || typeof b!=="object") return false;
@@ -46,6 +46,12 @@ function sameProject(a:unknown,b:unknown):boolean {
     sameProject((a as Record<string,unknown>)[key],(b as Record<string,unknown>)[key]));
 }
 
+// A same-revision semantic readback is important even with empty history:
+// the next edit must use the newly confirmed project as its before value.
+export function sameRevisionProjectChanged(previous:Snapshot|null,next:Snapshot) {
+  return !!previous && next.revision===previous.revision && !sameProject(previous.project,next.project);
+}
+
 export function mixHistory() {
   const past=signal<Entry[]>([]), future=signal<Entry[]>([]);
   const reset=()=>{ if(past().length) past.set([]); if(future().length) future.set([]); };
@@ -55,17 +61,10 @@ export function mixHistory() {
     if(item) return {trackId:item.trackId,direction,changes:direction==="undo"?item.before:item.after};
   }
 
-  // Only an observed same-revision project discontinuity invalidates both
-  // stacks here. A media-only/no-op response must keep the history.
-  function discontinuous(previous:Snapshot|null,next:Snapshot) {
-    return !!previous && next.revision===previous.revision &&
-      !!(past().length || future().length) && !sameProject(previous.project,next.project);
-  }
-
   function observe(previous:Snapshot|null,next:Snapshot,command?:MixCommand) {
     if(!previous) return;
     if(next.revision===previous.revision) {
-      if(discontinuous(previous,next)) reset();
+      if((past().length || future().length) && sameRevisionProjectChanged(previous,next)) reset();
       return;
     }
     // GETs, structural edits and revision jumps are never our single mix edit.
@@ -96,5 +95,5 @@ export function mixHistory() {
     past.set([...past().slice(1-limit),{trackId,before,after}]);
     future.set([]);
   }
-  return {observe,discontinuous,replay,has:(direction:Direction)=>!!top(direction)};
+  return {observe,replay,has:(direction:Direction)=>!!top(direction)};
 }
