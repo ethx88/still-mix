@@ -1,7 +1,7 @@
 import { expect, open, test, type OpenOptions, type StubRequest } from "nsh/test";
 import { bridgePort } from "./connection";
 import { seekFrame, stereoPeaks, validHeader, waveZoom } from "./wave";
-import { clipTails, estimatedTails, emptyTrims } from "./clip-warning";
+import { clipTails, estimatedTails, emptyTrims, outsideClips } from "./clip-warning";
 import type { Track } from "./session";
 
 const host="http://127.0.0.1:"+bridgePort;
@@ -3928,4 +3928,99 @@ test("remove review: fresh readbacks, observed changed revision and equal revisi
   await app.press("id:unlisted-remove-review-b");await app.waitFor(review);
   expect(app.enabled(confirm)).toBe(true);await stop();
   expect(posts().length).toBe(0);
+});
+
+// The project end at 137 BPM is 84088 frames (round the absolute beat).
+// Placement advice is independent of source length and render measurements.
+function outsideFixture() {
+  const base=state(), common={...base.project.tracks[0],name:"Jazz",instrument:"wav",file:"Inputs/Shared.wav",solo:true,mute:false};
+  const total=84088;
+  const tracks=[
+    {...common,id:"in",name:"Inside",startFrame:1001},
+    {...common,id:"equal",startFrame:total},
+    {...common,id:"after",startFrame:total+17},
+    {...common,id:"last",startFrame:total-1},
+    {...common,id:"muted",startFrame:total,mute:true},
+    {...common,id:"non-solo",startFrame:total+99,solo:false},
+    {...common,id:"empty",name:"Empty cut",startFrame:1201,trimInFrame:10}
+  ];
+  return {...base,project:{...base.project,bpm:137,bars:1,tracks},
+    preflightTails:[{id:"last",frames:11}],preflightEmptyTrims:[{id:"empty",sourceFrames48:6}]};
+}
+const outsideId="id:outside-clip-warning";
+const outsideBoth="Kênh 2 · Jazz; Kênh 3 · Jazz: Vị trí bắt đầu clip WAV ở hoặc sau cuối bản phối.";
+
+test("whole outside placement: exact end, last sample, muted and Solo routing, no source inference",()=>{
+  const p=outsideFixture().project;
+  const ids=(tracks:Track[]=p.tracks)=>outsideClips({...p,tracks}).map(({id,number})=>[id,number]);
+  expect(ids()).toEqual([["equal",2],["after",3]]);
+  expect(ids(p.tracks.map(t=>({...t,solo:false})))).toEqual([["equal",2],["after",3],["non-solo",6]]);
+  // Even muted Solo controls the routing rule; no other lanes are eligible.
+  expect(ids(p.tracks.map(t=>({...t,solo:t.id==="muted"})))).toEqual([]);
+  // A wholly outside Synth is not a WAV placement.
+  expect(ids(p.tracks.map(t=>t.id==="after"?{...t,instrument:"piano"}:t))).toEqual([["equal",2]]);
+  for(const startFrame of [-1,84087,84087.5,84088.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1])
+    expect(ids([{...p.tracks[1],startFrame}])).toEqual([]);
+  expect(ids([{...p.tracks[1],trimInFrame:8_640_000}])).toEqual([["equal",1]]);
+  expect(ids([p.tracks[1],p.tracks[1]])).toEqual([]);
+  expect(ids([{...p.tracks[1],mute:undefined} as unknown as Track])).toEqual([]);
+  for(const patch of [{bars:0},{bars:65},{bpm:59},{bpm:201},{bpm:137.5},{bpm:NaN}])
+    expect(outsideClips({...p,...patch})).toEqual([]);
+});
+
+test("Output-only whole outside placement advisory coexists with partial and empty warnings at both widths",async()=>{
+  const data=outsideFixture();
+  const app=await open("./main.tsx",{...desktop,platform:"linux",width:1024,height:660,network:{"GET */api/state":{body:data}}});
+  await app.waitFor("id:clip-warning");expect(app.shows(outsideId)).toBe(false);
+  await app.press("id:nav-mix");expect(app.shows(outsideId)).toBe(false);
+  await app.press("id:nav-output");await app.waitFor(outsideId);
+  expect(app.shows(outsideBoth)).toBe(true);
+  expect(app.accessibility(outsideId)?.label).toBe(outsideBoth);
+  expect(app.shows("Kênh 7 · Empty cut: Điểm bắt đầu cắt đã tới hoặc vượt cuối WAV.")).toBe(true);
+  expect(app.shows("Ước tính trước khi dựng · Kênh 4 · Jazz: <1 ms cuối clip nằm ngoài bản phối.")).toBe(true);
+  for(const [w,h] of [[1024,660],[1440,900]]) {
+    await app.setViewport(w,h);
+    for(const id of [outsideId,"id:outside-clip-advice","id:clip-warning","id:empty-trim-warning","id:export"])
+      expect(app.layout(id)?.clipped).toBe(false);
+    expect(app.enabled("id:export")).toBe(true);
+  }
+  expect(app.requests().map(x=>x.method)).toEqual(["GET"]);expect(app.audio()).toEqual([]);
+});
+
+test("outside advisory retires while confirming and after route/placement changes or failed read",async()=>{
+  const base=outsideFixture();let next:object=base,hold=false,fail=false;
+  const app=await open("./main.tsx",{...desktop,platform:"linux",width:1024,height:660,network:{
+    "GET */api/state":()=>fail?{status:503,body:{error:"offline"}}:{body:next,delay:hold?350:0}
+  }});
+  await app.waitFor("id:ruler");await app.press("id:nav-output");await app.waitFor(outsideId);
+  expect(app.shows(outsideBoth)).toBe(true);
+  next={...base,revision:8,project:{...base.project,tracks:base.project.tracks.map(t=>t.id==="equal"?{...t,mute:true}:t)}};
+  hold=true;await app.press("id:refresh");expect(app.shows(outsideId)).toBe(false);
+  await app.waitFor(outsideId);expect(app.accessibility(outsideId)?.label).toBe("Kênh 3 · Jazz: Vị trí bắt đầu clip WAV ở hoặc sau cuối bản phối.");
+  hold=false;next={...base,revision:9,project:{...base.project,tracks:base.project.tracks.map(t=>t.id==="non-solo"?{...t,solo:true}:t)}};
+  await app.press("id:refresh");await app.waitFor(outsideId);
+  expect(app.accessibility(outsideId)?.label).toBe("Kênh 2 · Jazz; Kênh 3 · Jazz; Kênh 6 · Jazz: Vị trí bắt đầu clip WAV ở hoặc sau cuối bản phối.");
+  next={...base,revision:10,project:{...base.project,bars:2},preflightTails:[]};
+  await app.press("id:refresh");await app.waitUntil(()=>app.enabled("id:refresh"));expect(app.shows(outsideId)).toBe(false);
+  next={...base,revision:11};await app.press("id:refresh");await app.waitFor(outsideId);
+  fail=true;await app.press("id:refresh");await app.waitUntil(()=>app.enabled("id:refresh"));expect(app.shows(outsideId)).toBe(false);
+  fail=false;await app.press("id:refresh");await app.waitFor(outsideId);
+  expect(app.shows(outsideBoth)).toBe(true);
+  next={...base,revision:11,job:{state:"error",kind:"export",message:"Không xuất được WAV."}};
+  await app.press("id:refresh");await app.waitUntil(()=>app.enabled("id:refresh"));expect(app.shows(outsideId)).toBe(false);
+  expect(app.shows("Không xuất được WAV.")).toBe(true);
+  expect(app.requests().every(x=>x.method==="GET")).toBe(true);expect(app.audio()).toEqual([]);
+});
+
+test("outside advice names all stable ordinals, bounded visible names, full AX, compact hit geometry",async()=>{
+  const data=outsideFixture(), common=data.project.tracks[1];
+  const tracks=Array.from({length:16},(_,i)=>({...common,id:"long-"+i,name:"W".repeat(94)+String(i).padStart(2,"0")}));
+  const app=await open("./main.tsx",{...desktop,platform:"linux",width:1024,height:660,network:{
+    "GET */api/state":{body:{...data,project:{...data.project,tracks},preflightTails:[],preflightEmptyTrims:[]}}
+  }});
+  await app.waitFor("id:ruler");await app.press("id:nav-output");await app.waitFor(outsideId);
+  const label=tracks.map((t,i)=>"Kênh "+(i+1)+" · "+t.name).join("; ")+": Vị trí bắt đầu clip WAV ở hoặc sau cuối bản phối.";
+  expect(app.accessibility(outsideId)?.label).toBe(label);
+  expect(app.layout(outsideId)?.clipped).toBe(false);expect(app.layout("id:outside-clip-advice")?.clipped).toBe(false);
+  expect(app.enabled("id:export")).toBe(true);expect(app.requests().map(x=>x.method)).toEqual(["GET"]);
 });
