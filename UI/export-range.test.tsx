@@ -301,7 +301,7 @@ test("bars 2 through 4 at 96 BPM: non-zoom interval, compact, one explicit expor
   expect(app.shows(label)).toBe(true);
   expect(app.enabled(barButton)).toBe(true);
   expect(app.shows("Xuất đoạn bản phối")).toBe(true);
-  expect(app.shows("Lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo.")).toBe(true);
+  expect(app.shows("Lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo. Enter để xuất khoảng hợp lệ.")).toBe(true);
   expect(app.accessibility(barButton)?.label).toContain("Giữ nguyên Tắt tiếng và Solo.");
   expect(app.accessibility(barButton)?.label).toContain("Mẫu [120000, 480000)");
   for(const [width,height] of [[1440,960],[1024,660]]) {
@@ -1004,3 +1004,49 @@ test("copy confirmed excerpt without a full Master receipt uses only the excerpt
   expect(app.clipboard()).toBe(path);expect(app.requests().slice(before).map(q=>q.method)).toEqual(["GET"]);
   expect(app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!))).toEqual([body]);
 });
+
+// Direct keyboard submission belongs to the numeric input's focus lifetime;
+// it is not an application command. The same half-open range and service
+// action used by the button must remain authoritative.
+for(const testCase of [
+  {kind:"samples",open:samplePanel,from:sampleFrom,through:sampleThrough,button:sampleButton,
+    a:"8191",b:"8200",wholeA:"0",wholeB:"480000",start:8191,end:8200},
+  {kind:"bars",open:panel,from,through,button:barButton,
+    a:"2",b:"4",wholeA:"1",wholeB:"4",start:120000,end:480000},
+]){
+  test("range field Enter "+testCase.kind+": focused exact submit only, invalid/whole/close/leave do not export",async()=>{
+    let next:object=four;
+    const range={previewId,startFrame:testCase.start,endFrame:testCase.end,path:"/Test/Exports/Keyboard.wav"};
+    const app=await open("./main.tsx",{...small,network:{
+      "GET */api/state":()=>({body:next}),
+      "POST */api/export-range":()=>{next={...four,job:job("done"),rangeExport:range};return {body:next,delay:90};}
+    }});
+    const writes=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+    const set=async(id:string,text:string)=>{await app.clear(id);if(text) await app.type(id,text);};
+    const valid=async()=>{await set(testCase.from,testCase.a);await set(testCase.through,testCase.b);};
+    await app.waitFor("id:zoom-in");await app.press("id:nav-output");await app.press(testCase.open);
+    await set(testCase.from,testCase.a);await set(testCase.through,"0");
+    expect(app.enabled(testCase.button)).toBe(false);
+    await app.keyboard.press("enter");expect(writes()).toEqual([]);
+    await set(testCase.from,testCase.wholeA);await set(testCase.through,testCase.wholeB);
+    expect(app.enabled(testCase.button)).toBe(false);
+    await app.keyboard.press("enter");expect(writes()).toEqual([]);
+    await valid();expect(app.enabled(testCase.button)).toBe(true);
+    await app.keyboard.press("shift+enter");expect(writes()).toEqual([]);
+    await app.press(testCase.open);expect(app.shows(testCase.from)).toBe(false);
+    await app.keyboard.press("enter");expect(writes()).toEqual([]);
+    if(app.shows(testCase.from)) await app.press(testCase.open);
+    await app.press(testCase.open);expect(app.value(testCase.from)).toBe("");expect(app.value(testCase.through)).toBe("");
+    await valid();await app.press("id:nav-mix");await app.keyboard.press("enter");expect(writes()).toEqual([]);
+    await app.press("id:nav-output");await app.press(testCase.open);
+    await set(testCase.from,testCase.a);await set(testCase.through,testCase.b);
+    expect(app.enabled(testCase.button)).toBe(true);
+    await app.keyboard.press("enter");
+    await app.waitFor(saved);
+    expect(writes()).toEqual([{revision:7,previewId,startFrame:testCase.start,endFrame:testCase.end}]);
+    expect(app.shows("Mẫu ["+testCase.start+", "+testCase.end+")") || (app.texts().some(t=>t.includes("Mẫu ["+testCase.start+", "+testCase.end+")")))).toBe(true);
+    expect(app.shows(master)).toBe(true);
+    expect(app.shows("Độ lớn tích hợp: -16.0 LUFS")).toBe(true);
+    expect(app.audio()).toEqual([]);
+  });
+}

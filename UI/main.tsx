@@ -574,6 +574,38 @@ function RangeExportForm(p:{m:Session;samples?:boolean}) {
       {...identity,fromBar:number(fields().from),throughBar:number(fields().through),bpm:m.project()!.bpm,bars:bars()};
   };
   const target=()=>m.rangeTarget(span());
+  function submitRange() {
+    if(busy() || !m.rangeReady()) return;
+    const requested=span();
+    if(m.rangeTarget(requested)) void m.run("export-range",requested);
+  }
+  // An Enter from either numeric field is the same explicit action as the
+  // button. A focus-owned non-repeating binding is important here: unlike a
+  // mix edit, the same valid excerpt can intentionally be exported again.
+  type Field="from"|"through";
+  let focusedField:Field|undefined, composing=false, unbindEnter:(()=>void)|undefined;
+  function releaseEnter() {unbindEnter?.();unbindEnter=undefined;}
+  function bindEnter() {
+    releaseEnter();
+    const field=focusedField;
+    if(field && !composing && m.rangeReady())
+      unbindEnter=keymap.bind("enter",()=>{
+        if(focusedField===field && !composing) submitRange();
+      },{when:"always",forFocus:true,overFocused:true,repeat:false});
+  }
+  function fieldFocus(field:Field) {focusedField=field;composing=false;bindEnter();}
+  function fieldBlur(field:Field) {
+    if(focusedField!==field) return;
+    focusedField=undefined;composing=false;releaseEnter();
+  }
+  function fieldComposition(field:Field,active:boolean) {
+    if(focusedField!==field) return;
+    composing=active;bindEnter();
+  }
+  effect(()=>{
+    if(!m.rangeReady()) {focusedField=undefined;composing=false;releaseEnter();}
+  });
+  cleanup(()=>{focusedField=undefined;releaseEnter();});
   const detail=()=>{
     const t=target();
     if(t) {
@@ -609,19 +641,25 @@ function RangeExportForm(p:{m:Session;samples?:boolean}) {
       <Text style={{fontSize:13,color:ink}}>{samples?"Từ mẫu":"Từ ô"}</Text>
       <Input testID={prefix+"-from"} accessibilityLabel={samples?"Từ mẫu trên bản phối 48 kHz":"Từ ô nhịp"} value={fields().from} placeholder={samples?"0":"1"}
         onChange={e=>type("from",e.value)} autoCorrect={false} autoCapitalize="none" selectTextOnFocus
+        accessibilityHint="Enter xuất đoạn khi cả hai mốc hợp lệ."
+        onFocus={()=>fieldFocus("from")} onBlur={()=>fieldBlur("from")}
+        onCompositionChange={e=>fieldComposition("from",e.composing)}
         readonly={busy()} style={field} focusStyle={{borderColor:accent}}/>
       <Text style={{fontSize:13,color:ink}}>{samples?"Đến trước mẫu":"Đến hết ô"}</Text>
       <Input testID={prefix+"-through"} accessibilityLabel={samples?"Đến trước mẫu trên bản phối 48 kHz":"Đến hết ô nhịp"} value={fields().through} placeholder={String(samples?total():bars())}
         onChange={e=>type("through",e.value)} autoCorrect={false} autoCapitalize="none" selectTextOnFocus
+        accessibilityHint="Enter xuất đoạn khi cả hai mốc hợp lệ."
+        onFocus={()=>fieldFocus("through")} onBlur={()=>fieldBlur("through")}
+        onCompositionChange={e=>fieldComposition("through",e.composing)}
         readonly={busy()} style={field} focusStyle={{borderColor:accent}}/>
       <View style={{flex:1}}/>
       <Action id={prefix+"-export"} title="Xuất đoạn bản phối" primary icon="output"
         disabled={busy() || !target()} hint={"Xuất đoạn WAV của bản phối. Giữ nguyên Tắt tiếng và Solo. "+detail()}
-        run={()=>{if(!busy() && target()) void m.run("export-range",span());}}/>
+        run={submitRange}/>
     </View>
     <Text testID={prefix+"-info"} accessibilityLiveRegion="polite"
       style={{...mono,color:target()?accent:soft,fontSize:12}}>{detail()}</Text>
-    <Text testID={prefix+"-note"} style={{fontSize:12,color:soft}}>Lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo.</Text>
+    <Text testID={prefix+"-note"} style={{fontSize:12,color:soft}}>Lấy từ bản nghe thử hiện tại, giữ nguyên Tắt tiếng và Solo. Enter để xuất khoảng hợp lệ.</Text>
     <If when={samples}><Text style={{fontSize:12,color:soft}}>Mốc 48 kHz tuyệt đối từ 0; không lấy mẫu ở mốc đến. Không phụ thuộc Bám phách hay mức phóng.</Text></If>
   </View>
   </If>;
