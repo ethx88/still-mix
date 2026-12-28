@@ -209,3 +209,6 @@
 
 - [x] 0.1.132: kiểm cảnh báo Bản xuất về clip WAV đặt tại/sau cuối bài, mốc 137 BPM và trước cuối một mẫu, số/tên kênh trùng, quy tắc Mute/Solo, không nguồn/độ dài suy đoán; ẩn lúc khóa/lỗi/mất kết nối, giữ cảnh báo phần cuối và điểm cắt rỗng, 16 tên dài/compact, không chặn xuất, PCM và nguồn/Master cũ giữ nguyên sau chỉnh định tuyến/Hoàn tác.
 - [ ] Trên Mac, kiểm cách đọc nhãn số/tên kênh và cảnh báo tại Bản xuất, cuộn khi nhiều tên dài; không suy từ Web/Linux.
+
+- [x] 0.1.133: kiểm Esc hủy nháp tempo/bar có tiêu điểm, blur/Tab và IME không hủy nhầm, Esc thường sau kết thúc composition, hủy nút/Enter/Lưu/Hoàn tác cũ và ô dB riêng; giữ cùng player đang phát không tua/dừng/nạp lại, không POST, rời workspace dọn binding, strict/Web hai cỡ và signed PCM/nguồn/Master trước.
+- [ ] Trên Mac, kiểm Esc, IME, focus native/VoiceOver ở ô tempo/Bars và điều khiển phát; không suy từ Web/Linux.

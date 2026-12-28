@@ -1,4 +1,4 @@
-# Stillmix 0.1.132 · bản thử NSH
+# Stillmix 0.1.133 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -122,6 +122,8 @@ Sau khi **Dựng thử**, phóng timeline tới đoạn cần lấy và bấm **
 Nếu bản nghe thử không còn hiệu lực, xuất đoạn nhắc anh **Dựng thử** lại thay vì dùng bản cũ. Khi chưa xác nhận được kết quả xuất, kiểm tra Exports trước khi thử lại. App không tự gửi lại lệnh xuất.
 
 ## Độ dài bản phối
+
+Khi đang nhập trực tiếp **Tempo BPM** hoặc **Số ô nhịp**, nhấn Esc trong ô nhập để hủy phần chưa lưu, Enter hoặc Lưu vẫn xác nhận như trước. Nếu đã chuyển tiêu điểm sang nút khác, dùng Hủy để đóng; phím Esc không tự hủy ô khác, không cắt bản nghe thử đang phát hay đổi dự án.
 
 Có thể đặt tối đa 64 ô nhịp, tương ứng 128 giây ở 120 BPM hoặc 256 giây ở 60 BPM. Bộ trộn vẫn dựng theo lô, không phải hiệu ứng thời gian thực. Bản dài có nhiều kênh cần đổi tần số sẽ mất lâu hơn; Stillmix kiểm tra dung lượng trước khi dựng và dừng lượt chưa xong nếu ứng dụng đóng bình thường. Số track tối đa vẫn là 16.
 

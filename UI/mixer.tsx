@@ -153,6 +153,36 @@ export function Transport(p:{m:Session;panel:boolean;toggle:()=>void}) {
   };
   const stale=()=>!!draft() && draft()?.revision!==m.state()?.revision;
   const valid=()=>!stale() && (editingBpm()?proposed()>=60 && proposed()<=200:proposed()>=1 && proposed()<=maxBars);
+  // Only the currently focused numeric Input may cancel its draft by Esc.
+  // Leave IME composition and keys in other controls to the host.
+  let focusedField:Field|undefined, composing=false, numberEscape:(()=>void)|undefined;
+  function releaseNumberEscape() {numberEscape?.();numberEscape=undefined;}
+  function cancelNumber() {
+    if(m.pending()) return;
+    releaseNumberEscape();
+    focusedField=undefined;composing=false;draft.set(null);
+  }
+  function bindNumberEscape() {
+    releaseNumberEscape();
+    const field=focusedField;
+    if(field && !composing && draft()?.field===field)
+      numberEscape=keymap.bind("escape",()=>{
+        if(focusedField===field && !composing && draft()?.field===field) cancelNumber();
+      },{when:"always",forFocus:true,overFocused:true,repeat:false});
+  }
+  function numberFocus(field:Field) {
+    focusedField=field;composing=false;bindNumberEscape();
+  }
+  function numberBlur(field:Field) {
+    if(focusedField!==field) return;
+    focusedField=undefined;composing=false;releaseNumberEscape();
+  }
+  function numberComposition(field:Field,active:boolean) {
+    if(focusedField!==field) return;
+    composing=active;bindNumberEscape();
+  }
+  effect(()=>{if(!draft()) {focusedField=undefined;composing=false;releaseNumberEscape();}});
+  cleanup(releaseNumberEscape);
   function editNumber(field:Field) {
     const current=m.state();
     if(current && !m.locked() && !draft()) draft.set({revision:current.revision,text:"",field});
@@ -192,7 +222,9 @@ export function Transport(p:{m:Session;panel:boolean;toggle:()=>void}) {
     <If when={editingBpm()}>
       <View style={{...row,gap:9}}>
         <Text style={mono}>Tempo BPM</Text>
-        <Input testID="bpm-input" accessibilityLabel="Tempo BPM từ 60 đến 200" autoFocus
+        <Input testID="bpm-input" accessibilityLabel="Tempo BPM từ 60 đến 200" accessibilityHint="Enter lưu, Esc hủy khi ô đang được chọn." autoFocus
+          onFocus={()=>numberFocus("bpm")} onBlur={()=>numberBlur("bpm")}
+          onCompositionChange={e=>numberComposition("bpm",e.composing)}
           value={draft()?.text??""} placeholder={String(bpm())} autoCorrect={false} autoCapitalize="none"
           readonly={m.locked() || stale()} submitBehavior="submit" onSubmit={()=>{void applyNumber("bpm");}}
           onChange={({value})=>{const d=draft();if(d?.field==="bpm" && !m.locked() && !stale()) draft.set({...d,text:value});}}
@@ -200,16 +232,18 @@ export function Transport(p:{m:Session;panel:boolean;toggle:()=>void}) {
             borderWidth:1,borderColor:edge,placeholderColor:soft,caretColor:accent}} focusStyle={{borderColor:accent}}/>
         <Text testID="bpm-hint" accessibilityLiveRegion="polite"
           style={{flex:1,fontSize:13,color:stale() || (draft()?.text && !valid())?accent:soft}}>
-          {stale()?"Dự án đã thay đổi. Nhấn Hủy rồi nhập lại.":"60–200, số nguyên. WAV giữ mốc giây, không kéo giãn."}
+          {stale()?"Dự án đã thay đổi. Nhấn Hủy rồi nhập lại.":"60–200, số nguyên. WAV giữ mốc giây, không kéo giãn. Esc hủy."}
         </Text>
         <Action id="bpm-apply" title="Lưu" hint="Lưu tempo BPM" primary disabled={m.locked() || !valid()} run={()=>{void applyNumber("bpm");}}/>
-        <Action id="bpm-cancel" title="Hủy" hint="Hủy nhập tempo BPM" disabled={m.pending()} run={()=>draft.set(null)}/>
+        <Action id="bpm-cancel" title="Hủy" hint="Hủy nhập tempo BPM" disabled={m.pending()} run={cancelNumber}/>
       </View>
     </If>
     <If when={editingBars()}>
       <View style={{...row,gap:9}}>
         <Text style={mono}>Số ô nhịp</Text>
-        <Input testID="bars-input" accessibilityLabel="Số ô nhịp từ 1 đến 64" autoFocus
+        <Input testID="bars-input" accessibilityLabel="Số ô nhịp từ 1 đến 64" accessibilityHint="Enter lưu, Esc hủy khi ô đang được chọn." autoFocus
+          onFocus={()=>numberFocus("bars")} onBlur={()=>numberBlur("bars")}
+          onCompositionChange={e=>numberComposition("bars",e.composing)}
           value={draft()?.text??""} placeholder={String(bars())} autoCorrect={false} autoCapitalize="none"
           readonly={m.locked() || stale()} submitBehavior="submit" onSubmit={()=>{void applyNumber("bars");}}
           onChange={({value})=>{const d=draft();if(d?.field==="bars" && !m.locked() && !stale()) draft.set({...d,text:value});}}
@@ -217,10 +251,10 @@ export function Transport(p:{m:Session;panel:boolean;toggle:()=>void}) {
             borderWidth:1,borderColor:edge,placeholderColor:soft,caretColor:accent}} focusStyle={{borderColor:accent}}/>
         <Text testID="bars-hint" accessibilityLiveRegion="polite"
           style={{flex:1,fontSize:13,color:stale() || (draft()?.text && !valid())?accent:soft}}>
-          {stale()?"Dự án đã thay đổi. Nhấn Hủy rồi nhập lại.":"Nhập số nguyên từ 1 đến 64."}
+          {stale()?"Dự án đã thay đổi. Nhấn Hủy rồi nhập lại.":"Nhập số nguyên từ 1 đến 64. Esc hủy."}
         </Text>
         <Action id="bars-apply" title="Lưu" hint="Lưu số ô nhịp" primary disabled={m.locked() || !valid()} run={()=>{void applyNumber("bars");}}/>
-        <Action id="bars-cancel" title="Hủy" hint="Hủy nhập số ô nhịp" disabled={m.pending()} run={()=>draft.set(null)}/>
+        <Action id="bars-cancel" title="Hủy" hint="Hủy nhập số ô nhịp" disabled={m.pending()} run={cancelNumber}/>
       </View>
     </If>
   </View>;
