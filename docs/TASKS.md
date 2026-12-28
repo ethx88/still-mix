@@ -206,3 +206,6 @@
 
 - [x] 0.1.131: kiểm nút Sao chép đường dẫn đoạn WAV riêng Master, đúng chứng nhận do phiên phát hành kể cả khi đường dẫn xuống dòng, mỗi lượt thành công đọc 1 GET, không POST; click/Tab→Enter và Ctrl+V thật, giữ sentinel khi đọc trễ rồi rời/quay lại màn, đoạn đổi/mất phản hồi/409, không chép đường dẫn thay thế hoặc lịch sử chưa xác minh. Kiểm WAV24 có dấu, nguồn/project/master và hai kích thước.
 - [ ] Trên Mac, kiểm thao tác clipboard và VoiceOver của nút sao chép đoạn với đầu ra thực của thiết bị; không suy từ Web/Linux.
+
+- [x] 0.1.132: kiểm cảnh báo Bản xuất về clip WAV đặt tại/sau cuối bài, mốc 137 BPM và trước cuối một mẫu, số/tên kênh trùng, quy tắc Mute/Solo, không nguồn/độ dài suy đoán; ẩn lúc khóa/lỗi/mất kết nối, giữ cảnh báo phần cuối và điểm cắt rỗng, 16 tên dài/compact, không chặn xuất, PCM và nguồn/Master cũ giữ nguyên sau chỉnh định tuyến/Hoàn tác.
+- [ ] Trên Mac, kiểm cách đọc nhãn số/tên kênh và cảnh báo tại Bản xuất, cuộn khi nhiều tên dài; không suy từ Web/Linux.

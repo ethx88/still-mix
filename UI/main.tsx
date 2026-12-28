@@ -724,7 +724,7 @@ function Output(p:{m:Session;visit:()=>number;active:()=>boolean}) {
         <Text testID="copy-feedback" accessibilityLiveRegion="polite"
           style={{color:m.copyFeedback()?.error?accent:green,fontSize:13,lineHeight:19}}>{m.copyFeedback()?.text}</Text>
       </If>
-      <ClipWarning m={m}/>
+      <ClipWarning m={m} includeOutside/>
     </View>
     <If when={!!m.rangeResult()}>
       <View style={{...card,padding:20,gap:10}}>

@@ -78,6 +78,30 @@ export function emptyTrims(project:Project,raw:unknown) {
   return rows;
 }
 
+// Placement alone can establish that no retained frame is inside the
+// project's half-open [0,total) interval. No source/report is required and
+// this is not a statement that the WAV exists, has audio or has a known length.
+export function outsideClips(project:Project) {
+  const rows:{id:string;name:string;number:number}[]=[];
+  if(!project || !whole(project.bars) || project.bars<1 || project.bars>64 ||
+     !whole(project.bpm) || project.bpm<60 || project.bpm>200 ||
+     !Array.isArray(project.tracks) || project.tracks.length>16 ||
+     project.tracks.some(t=>!t || typeof t.id!=="string" || !/^[A-Za-z0-9_-]{1,64}$/.test(t.id) || t.id==="master" ||
+       typeof t.name!=="string" || !t.name.trim() || Array.from(t.name).length>96 ||
+       typeof t.mute!=="boolean" || typeof t.solo!=="boolean" ||
+       (t.instrument==="wav" && t.startFrame!==undefined &&
+         (!whole(t.startFrame) || t.startFrame>64*4*rate-1))) ||
+     new Set(project.tracks.map(t=>t.id)).size!==project.tracks.length) return rows;
+  const total=barFrame(project,project.bars), solo=project.tracks.some(t=>t.solo);
+  if(!whole(total) || !total) return rows;
+  project.tracks.forEach((t,index)=>{
+    const start=t.startFrame??0;
+    if(t.instrument==="wav" && !t.mute && (!solo || t.solo) && whole(start) && start>=total)
+      rows.push({id:t.id,name:t.name,number:index+1});
+  });
+  return rows;
+}
+
 function lengthText(frames:number,spoken=false) {
   if(frames<48) return spoken?"dưới 1 mili giây":"<1 ms";
   const ms=frames<rate;
@@ -85,7 +109,7 @@ function lengthText(frames:number,spoken=false) {
   return String(n).replace(".",",")+(ms?(spoken?" mili giây":" ms"):(spoken?" giây":" s"));
 }
 
-export function ClipWarning(p:{m:Session}) {
+export function ClipWarning(p:{m:Session;includeOutside?:boolean}) {
   const m=p.m, expanded=signal(false);
   const notice=computed(()=>{
     const s=m.state();
@@ -101,6 +125,20 @@ export function ClipWarning(p:{m:Session}) {
     if(!s || m.locked() || m.problem() || s.job.state==="error") return [];
     return emptyTrims(s.project,s.preflightEmptyTrims).filter(t=>!tails().some(r=>r.id===t.id));
   });
+  // Output has no channel lanes or selected clip inspector. Keep its separate
+  // placement advisory local to this view; editor notices remain as before.
+  const outside=computed(()=>{
+    const s=m.state();
+    return p.includeOutside && s && !m.locked() && !m.problem() && s.job.state!=="error"?outsideClips(s.project):[];
+  });
+  const outsideTitle=(spoken=false)=>{
+    const labels=outside().map(t=>{
+      const chars=Array.from(t.name);
+      const name=!spoken && chars.length>24?chars.slice(0,23).join("")+"…":t.name;
+      return "Kênh "+t.number+" · "+name;
+    });
+    return labels.length?labels.join("; ")+": Vị trí bắt đầu clip WAV ở hoặc sau cuối bản phối.":"";
+  };
   const emptyTitle=(spoken=false)=>{
     const rows=empty(), first=rows[0];
     if(!first) return "";
@@ -137,8 +175,17 @@ export function ClipWarning(p:{m:Session}) {
   };
   const advice=()=>tails().some(t=>t.movable)?
     "Có thể thêm ô nhịp hoặc đưa clip vào sớm hơn.":"Có thể thêm ô nhịp để giữ trọn phần đã chọn.";
-  return <If when={empty().length>0 || tails().length>0}>
+  return <If when={outside().length>0 || empty().length>0 || tails().length>0}>
     <View style={{gap:6,borderRadius:9,backgroundColor:"#30251f",paddingHorizontal:12,paddingVertical:8}}>
+      <If when={outside().length>0}>
+        <View style={{gap:3}}>
+          <Text testID="outside-clip-warning" accessibilityLiveRegion="polite" accessibilityLabel={outsideTitle(true)}
+            style={{fontSize:13,lineHeight:17,fontWeight:620,color:accent}}>{outsideTitle()}</Text>
+          <Text testID="outside-clip-advice" accessibilityLiveRegion="polite" style={{fontSize:12,lineHeight:16,color:soft}}>
+            Các vị trí này nằm ngoài khoảng WAV toàn bài. Ở Dòng thời gian, chỉnh Vị trí hoặc tăng số ô nhịp nếu muốn đưa clip vào bản phối.
+          </Text>
+        </View>
+      </If>
       <If when={empty().length>0}>
         <View style={{gap:3}}>
           <Text testID="empty-trim-warning" accessibilityLiveRegion="polite" accessibilityLabel={emptyTitle(true)}
