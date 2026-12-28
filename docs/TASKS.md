@@ -224,3 +224,6 @@
 
 - [x] 0.1.137: tối ưu EQ riêng phía stereo có hệ số cân bằng cố định đúng 0, kiểm cả cực/gần cực, mono và stereo nội khoảng, signed zero/tiny/raw L/R/aux/Room/đỉnh, đuôi/hủy, cùng WAV/báo cáo; A/A và A/B luân phiên CPU offline có ngưỡng, giữ đối chứng nội khoảng nhiễu, actual Web hai cỡ với Undo và nguồn/master.
 - [ ] Trên Mac, đo lại fixture stereo hardpan và nội khoảng, phân biệt CPU dựng offline với phát thiết bị; không suy từ phép đo Linux.
+
+
+- [x] 0.1.138: kiểm cảnh báo định tuyến toàn bài khi không có kênh được phối, tất cả tắt tiếng và Solo bị tắt tiếng (có kênh không Solo vẫn bật tiếng), đối chứng có kênh hoạt động và báo cáo đỉnh mẫu bằng 0, dự án rỗng/khóa/lỗi/mất xác nhận, Dòng thời gian/Bàn mix/Bản xuất, bố cục hai cỡ, không tự ghi/chặn xuất; PCM24 có dấu, nguồn/master và Hoàn tác.

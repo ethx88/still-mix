@@ -855,6 +855,22 @@ function App() {
   const workspace=()=>editing() && m.tracks().length>0;
   // Solo affects a new full export, not just monitoring or a prior receipt.
   const exportKeepsSolo=()=>!m.offline() && m.tracks().some(track=>track.solo);
+  // This advisory describes routing of the next full mix, not the
+  // amplitude of any rendered or previously exported file. Keep it local
+  // to a confirmed project and never change Mute/Solo or block an export.
+  const exportNoRoutes=computed(()=>{
+    const s=m.state(), tracks=s?.project.tracks;
+    if(!s || !m.canExport() || m.problem() || s.job.state==="error" ||
+       !Array.isArray(tracks) || !tracks.length ||
+       tracks.some(t=>!t || typeof t.mute!=="boolean" || typeof t.solo!=="boolean")) return false;
+    const solo=tracks.some(t=>t.solo);
+    return !tracks.some(t=>!t.mute && (!solo || t.solo));
+  });
+  const exportHint=()=>{
+    const solo=exportKeepsSolo();
+    const label=solo?"Xuất WAV · Giữ trạng thái Solo của bản phối":"Xuất WAV";
+    return exportNoRoutes()?label+" · Không có kênh được định tuyến. Kiểm tra Tắt tiếng/Solo.":solo?label:undefined;
+  };
   const sourcePeaksRoutingNote=()=>{
     const t=m.current();
     if(!t || m.locked() || m.peaksBusy() || m.sourcePeaksOutside()) return "";
@@ -917,11 +933,17 @@ function App() {
           <If when={editing() || page()==="output"}>
             <View style={{alignItems:"stretch",gap:1}}>
               <Action id="export" title="Xuất WAV" icon="output" primary
-                hint={exportKeepsSolo()?"Xuất WAV · Giữ trạng thái Solo của bản phối":undefined}
+                hint={exportHint()}
                 disabled={!m.canExport()} run={()=>{void m.run("export");}}/>
               <If when={exportKeepsSolo()}>
                 <Text testID="export-solo-cue" accessibilityElementsHidden
-                  style={{textAlign:"center",color:accent,fontSize:11,lineHeight:13}}>WAV giữ Solo</Text>
+                  style={{textAlign:"center",color:accent,fontSize:11,lineHeight:13}}>
+                  {exportNoRoutes()?"Solo · 0 kênh mix":"WAV giữ Solo"}
+                </Text>
+              </If>
+              <If when={!exportKeepsSolo() && exportNoRoutes()}>
+                <Text testID="export-route-cue" accessibilityElementsHidden
+                  style={{textAlign:"center",color:accent,fontSize:11,lineHeight:13}}>0 kênh vào mix</Text>
               </If>
             </View>
           </If>
