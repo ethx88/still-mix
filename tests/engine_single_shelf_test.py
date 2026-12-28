@@ -129,3 +129,92 @@ class SingleShelfTests(unittest.TestCase):
             self.assertFalse(dest.exists())
             self.assertEqual(p.read_bytes(), before)
             self.assertEqual(old.read_bytes(), b"existing fixture")
+
+    def test_hardpan_stereo_skips_only_discarded_history_and_preserves_raw_mix(self):
+        # Fixed offline coefficients, exact endpoints only. The reference
+        # always advances both stereo histories, then independently mixes.
+        apply = mixer._Tone.apply
+        for stereo in (False, True):
+            for pan in (-1, math.nextafter(-1., 0.), -.99, 0, .99, math.nextafter(1., 0.), 1):
+                with self.subTest(stereo=stereo, pan=pan):
+                    track = dict(lowDb=3.5, highDb=-2., gainDb=-6., pan=pan, send=.25)
+                    blocks = [(values(n), [v * .5 for v in reversed(values(n))] if stereo else None)
+                              for n in (13, CHUNK, 31, CHUNK)]
+                    blocks[2] = ([-0.] * 31, [0.] * 31 if stereo else None)
+                    test = mixer._Channel(track, ((x[:], y[:] if y is not None else None) for x,y in blocks), stereo)
+                    ref_l, ref_r = mixer._Tone(track), mixer._Tone(track)
+                    gain = 10 ** (track["gainDb"] / 20)
+                    if stereo:
+                        a = gain * math.cos(max(0, pan) * math.pi / 2)
+                        b = gain * math.cos(min(0, pan) * math.pi / 2)
+                    else:
+                        a = gain * math.cos((1 + pan) * math.pi / 4)
+                        b = gain * math.sin((1 + pan) * math.pi / 4)
+                    if pan == 1:
+                        a = 0.
+                    if pan == -1:
+                        b = 0.
+                    peak = 0.
+                    for x, y in blocks:
+                        u = x[:]
+                        apply(ref_l, u)
+                        if stereo:
+                            v = y[:]
+                            apply(ref_r, v)
+                        else:
+                            v = u
+                        count = len(u)
+                        left, right, aux = [0.] * count, [0.] * count, [0.] * count
+                        # Previous finite channel contribution survives the
+                        # discarded side's exact zero additions.
+                        left[7], right[9] = -.0625, .125
+                        expected_l, expected_r, expected_aux = left[:], right[:], aux[:]
+                        for i, (xl, yr) in enumerate(zip(u,v)):
+                            pl, pr = xl*a, yr*b
+                            expected_l[i] += pl
+                            expected_r[i] += pr
+                            expected_aux[i] += (pl+pr)*track["send"]*.5
+                            peak = max(peak, abs(pl), abs(pr))
+                        calls = []
+                        def witness(tone, data):
+                            calls.append(tone)
+                            apply(tone, data)
+                        with patch.object(mixer._Tone, "apply", witness):
+                            test.add(left, right, aux)
+                        want = [test.eq_l] if not stereo else [
+                            tone for coefficient, tone in ((a,test.eq_l),(b,test.eq_r)) if coefficient != 0.]
+                        self.assertEqual(calls, want)
+                        for actual, expected in ((left,expected_l),(right,expected_r),(aux,expected_aux)):
+                            self.assertEqual(struct.pack(f"<{count}d", *actual),
+                                             struct.pack(f"<{count}d", *expected))
+                        self.assertEqual(test.peak, peak)
+                        # Only the unused stereo state is allowed to differ.
+                        lstate = (test.eq_l.lo_state, test.eq_l.hi_state)
+                        rstate = (test.eq_r.lo_state, test.eq_r.hi_state)
+                        self.assertEqual(lstate, (ref_l.lo_state,ref_l.hi_state) if not stereo or a else (0.,0.))
+                        self.assertEqual(rstate, (ref_r.lo_state,ref_r.hi_state) if stereo and b else (0.,0.))
+
+    def test_hardpan_stereo_cancel_after_active_eq_keeps_sources_and_prior_master(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            src, prior, dest = root/"stereo.wav", root/"prior.wav", root/"new.wav"
+            with wave.open(str(src), "wb") as wav:
+                wav.setparams((2,2,48000,0,"NONE",""))
+                wav.writeframes(struct.pack("<hh",-4096,3072) * (CHUNK+17))
+            original = src.read_bytes()
+            prior.write_bytes(b"prior durable fixture")
+            project = dict(name="Cancel hard stereo",bpm=120,bars=1,masterDb=0,
+                           tracks=[dict(id="stem",instrument="wav",file=src.name,pan=1,
+                                        lowDb=3.5,highDb=-2.,send=.25)])
+            apply = mixer._Tone.apply
+            calls = []
+            def observed(tone, data):
+                calls.append(tone)
+                apply(tone,data)
+            with patch.object(mixer._Tone,"apply",observed):
+                with self.assertRaises(mixer.RenderCancelled):
+                    mixer.render(project,dest,asset_root=root,cancel=lambda:bool(calls))
+            self.assertEqual(len(calls),1)
+            self.assertFalse(dest.exists())
+            self.assertEqual(src.read_bytes(),original)
+            self.assertEqual(prior.read_bytes(),b"prior durable fixture")

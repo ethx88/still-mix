@@ -220,3 +220,7 @@
 
 - [x] 0.1.136: kiểm Enter theo tiêu điểm trong hai bảng xuất đoạn (ô nhịp/mẫu), đúng khoảng và chứng nhận, nháp sai/toàn bài/tổ hợp phím/IME/blur/đóng/rời màn, lặp lúc chờ và sau ACK, mất ACK rồi Đồng bộ không tự gửi lại; nút click/Tab cũ, nguồn/project/Master và signed PCM nửa mở ở hai kích thước.
 - [ ] Trên Mac, kiểm hành vi phím Enter, focus của ô mốc, trình nhập ký tự và VoiceOver ở Bản xuất; không suy từ Web/Linux.
+
+
+- [x] 0.1.137: tối ưu EQ riêng phía stereo có hệ số cân bằng cố định đúng 0, kiểm cả cực/gần cực, mono và stereo nội khoảng, signed zero/tiny/raw L/R/aux/Room/đỉnh, đuôi/hủy, cùng WAV/báo cáo; A/A và A/B luân phiên CPU offline có ngưỡng, giữ đối chứng nội khoảng nhiễu, actual Web hai cỡ với Undo và nguồn/master.
+- [ ] Trên Mac, đo lại fixture stereo hardpan và nội khoảng, phân biệt CPU dựng offline với phát thiết bị; không suy từ phép đo Linux.
