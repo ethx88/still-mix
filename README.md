@@ -1,8 +1,10 @@
-# Stillmix 0.1.137 · bản thử NSH
+# Stillmix 0.1.138 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
 Trong **Bản xuất → Xuất theo mẫu / Xuất theo ô nhịp**, khi cả hai mốc hợp lệ, nhấn Enter ngay trong một ô số để xuất đoạn bằng cùng lệnh với nút **Xuất đoạn bản phối**. Phím chỉ có hiệu lực khi ô đó có tiêu điểm; Tab, đổi màn, đóng bảng, ghép ký tự và tổ hợp phím giữ hành vi cũ. Không lặp lần xuất khi giữ Enter, không tự dựng hoặc xuất toàn bài; nếu mất phản hồi vẫn phải kiểm tra Exports/. Đã kiểm Web/Linux, chưa kiểm native macOS.
+
+Cạnh **Xuất WAV** toàn bài, Stillmix báo **0 kênh vào mix** nếu tất cả kênh đã xác nhận đều tắt tiếng, hoặc **Solo · 0 kênh mix** khi các kênh Solo đều tắt tiếng và các kênh còn lại bị loại. Kiểm tra Tắt tiếng/Solo trước khi xuất. Đây là lời nhắc định tuyến cho lượt xuất tiếp theo, không phải phép đo âm thanh hay nhận xét tệp cũ; vẫn cho phép xuất chủ động. Có kênh trong mix chưa bảo đảm có tiếng. Không đổi Mute/Solo, nguồn hoặc DSP; ẩn lời nhắc khi chưa xác nhận hoặc lỗi.
 
 Khi dựng ngoại tuyến kênh WAV stereo đặt Trái/phải đúng cực ±1, Stillmix bỏ xử lý EQ của phía có hệ số cân bằng bằng 0 cố định trong lần dựng. Giữ nguyên phía còn lại, lịch sử của EQ có ích, Room stereo, đỉnh mẫu, hủy và WAV xuất; mono và mọi pan chưa tới cực không dùng đường bỏ này. Không thay âm thanh, không đọc ít nguồn hơn và không cam kết tốc độ phát trực tiếp.
 

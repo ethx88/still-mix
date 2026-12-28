@@ -39,15 +39,16 @@ test("full WAV discloses acknowledged Solo across all export surfaces, even when
     "GET */api/state":()=>({body:current})
   }});
   await app.waitFor("id:ruler");
-  const check=async(solo:boolean)=>{
+  const check=async(solo:boolean,noRoutes=false)=>{
     for(const view of ["arrange","mix","output"]) {
       await app.press("id:nav-"+view);
       expect(app.enabled("id:export")).toBe(true);
+      const title=solo?"Xuất WAV · Giữ trạng thái Solo của bản phối":"Xuất WAV";
       expect(app.accessibility("id:export")?.name).toBe(
-        solo?"Xuất WAV · Giữ trạng thái Solo của bản phối":"Xuất WAV");
+        noRoutes?title+" · Không có kênh được định tuyến. Kiểm tra Tắt tiếng/Solo.":title);
       expect(app.shows("id:export-solo-cue")).toBe(solo);
       if(solo) {
-        expect(app.texts()).toContain("WAV giữ Solo");
+        expect(app.texts()).toContain(noRoutes?"Solo · 0 kênh mix":"WAV giữ Solo");
         expect(app.layout("id:export-solo-cue")?.clipped).toBe(false);
       }
     }
@@ -62,9 +63,69 @@ test("full WAV discloses acknowledged Solo across all export surfaces, even when
   };
   await check(false);
   await acknowledge(true,false);await check(true);
-  await acknowledge(true,true);await check(true);
+  await acknowledge(true,true);await check(true,true);
   await acknowledge(false,true);await check(false);
   expect(app.requests().every(q=>q.method==="GET")).toBe(true);
+});
+
+test("full WAV route advisory: nonempty all-muted, active channel, no silent inference, locked/error/offline/empty, both sizes",async()=>{
+  const base=state();
+  const muted={...base,project:{...base.project,tracks:base.project.tracks.map(t=>({...t,mute:true}))}};
+  let current:object=muted, offline=false;
+  const app=await open("./main.tsx",{...desktop,platform:"linux",width:1024,height:660,clock:{},network:{
+    "GET */api/state":()=>offline?{delay:500,error:"offline"}:{delay:100,body:current}
+  }});
+  const cue="id:export-route-cue", exportButton="id:export";
+  const advice="Xuất WAV · Không có kênh được định tuyến. Kiểm tra Tắt tiếng/Solo.";
+  const check=async()=>{
+    for(const view of ["arrange","mix","output"]) {
+      await app.press("id:nav-"+view);
+      expect(app.enabled(exportButton)).toBe(true);
+      expect(app.accessibility(exportButton)?.name).toBe(advice);
+      expect(app.shows(cue)).toBe(true);
+      expect(app.texts()).toContain("0 kênh vào mix");
+      expect(app.layout(cue)?.clipped).toBe(false);
+      expect(app.layout(exportButton)?.clipped).toBe(false);
+    }
+  };
+  const sync=async(next:object)=>{
+    current=next;
+    await app.press("id:refresh");
+    expect(app.shows(cue)).toBe(false);
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+  };
+  await app.waitFor("id:ruler");
+  for(const [w,h] of [[1024,660],[1440,900]]) {
+    await app.setViewport(w,h);
+    await check();
+  }
+  // Active route is not evidence of sound, irrespective of a null/zero
+  // sample peak, a quiet source or placement. No measured-silence inference.
+  const silent={frames:480_000,duration:10,sampleRate:48_000,channels:2,bits:24,peakDb:null,
+    overSamples:0,clippedSamples:0,reductionDb:0,peaks:Array(96).fill(0),
+    tracks:base.project.tracks.map(t=>({id:t.id,peakDb:null,active:true}))};
+  await sync({...base,revision:8,report:silent});
+  expect(app.accessibility(exportButton)?.name).toBe("Xuất WAV");
+  expect(app.shows(cue)).toBe(false);
+  await sync({...muted,revision:9});
+  expect(app.shows(cue)).toBe(true);
+  offline=true;
+  await sync({...muted,revision:9});
+  expect(app.enabled(exportButton)).toBe(false);
+  expect(app.shows(cue)).toBe(false);
+  offline=false;
+  await sync({...muted,revision:9,job:{state:"error",kind:"preview",message:"Lỗi thử nghiệm"}});
+  expect(app.shows("Lỗi thử nghiệm")).toBe(true);
+  expect(app.shows(cue)).toBe(false);
+  await sync({...muted,revision:9,job:{state:"running",kind:"export",message:""}});
+  expect(app.enabled(exportButton)).toBe(false);
+  expect(app.shows(cue)).toBe(false);
+  await sync({...muted,revision:10});
+  expect(app.shows(cue)).toBe(true);
+  await sync({...base,revision:11,project:{...base.project,tracks:[]}});
+  expect(app.enabled(exportButton)).toBe(false);
+  expect(app.shows(cue)).toBe(false);
+  expect(app.requests().every(q=>q.method==="GET" && q.url===host+"/api/state")).toBe(true);
 });
 
 test("layout: all controls fit at the default size; compact window can scroll",async()=>{
