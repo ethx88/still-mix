@@ -225,3 +225,50 @@ test("web: shortcut leaves text editing and non-editing views alone, and history
     {revision:9,trackId:"guitar",changes:{mute:true}}
   ]);
 });
+
+test("web: transport Escape cancels only a focused numeric draft without writing; blur and view ownership stay distinct",async()=>{
+  for(const [width,height] of [[1024,660],[1440,900]]) {
+    const data=arrangementState(), edits:unknown[]=[];
+    const app=await open("./main.tsx",{...compact,width,height,network:{
+      "GET */api/state":()=>({body:data}),
+      "POST */api/mix":q=>{
+        const command=JSON.parse(q.body!);edits.push(command);
+        expect(command.revision).toBe(data.revision);
+        Object.assign(data.project,command.changes);data.revision++;
+        return {body:data};
+      }
+    }});
+    await app.waitFor("id:select-guitar");
+    for(const [field,value] of [["bpm","137"],["bars","3"]] as const) {
+      await app.press("id:"+field+"-edit");await app.type("id:"+field+"-input",value);
+      expect(app.enabled("id:"+field+"-apply")).toBe(true);
+      for(const id of [field+"-input",field+"-hint",field+"-apply",field+"-cancel","play","clock","inspector"])
+        expect(app.layout("id:"+id)?.clipped).toBe(false);
+      await app.keyboard.press("escape");
+      expect(app.shows("id:"+field+"-input")).toBe(false);expect(edits).toEqual([]);
+      await app.press("id:"+field+"-edit");await app.type("id:"+field+"-input",value);
+      await app.keyboard.press("tab");await app.keyboard.press("escape");
+      expect(app.shows("id:"+field+"-input")).toBe(true);
+      expect(app.enabled("id:"+field+"-apply")).toBe(true);
+      await app.press("id:"+field+"-cancel");expect(app.shows("id:"+field+"-input")).toBe(false);
+    }
+    // Unmount a draft, then exercise the established independent gain editor.
+    await app.press("id:bpm-edit");await app.type("id:bpm-input","137");
+    await app.press("id:nav-output");await app.keyboard.press("escape");
+    await app.press("id:nav-mix");expect(app.shows("id:bpm-input")).toBe(false);
+    await app.press("id:gain-exact");await app.clear("id:gain-entry");await app.type("id:gain-entry","-4.2");
+    await app.keyboard.press("escape");expect(app.shows("id:gain-entry")).toBe(false);
+    expect(edits).toEqual([]);
+    await app.press("id:bpm-edit");await app.type("id:bpm-input","137");await app.submit("id:bpm-input");
+    await app.waitFor("137 BPM");await app.press("id:undo");await app.waitFor("96 BPM");
+    await app.press("id:bars-edit");await app.type("id:bars-input","3");await app.submit("id:bars-input");
+    await app.waitFor("3 ô nhịp");await app.press("id:undo");await app.waitFor("4 ô nhịp");
+    expect(edits).toEqual([
+      {revision:7,trackId:"master",changes:{bpm:137}},
+      {revision:8,trackId:"master",changes:{bpm:96}},
+      {revision:9,trackId:"master",changes:{bars:3}},
+      {revision:10,trackId:"master",changes:{bars:4}}
+    ]);
+    expect(app.requests().filter(q=>q.method==="POST")).toHaveLength(4);
+  }
+});
