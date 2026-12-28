@@ -227,10 +227,15 @@ export function session() {
     clearBatchReadback();
   }
   const problem=signal(""), selected=signal("");
-  const copyingPath=signal(false);
+  const copyingPath=signal(false), copyingRangePath=signal(false);
   const copyNotice=signal<{text:string;error:boolean;isCurrent:()=>boolean}|null>(null);
   const copyFeedback=()=>{
     const notice=copyNotice();
+    return notice?.isCurrent()?notice:null;
+  };
+  const rangeCopyNotice=signal<{text:string;error:boolean;isCurrent:()=>boolean}|null>(null);
+  const rangeCopyFeedback=()=>{
+    const notice=rangeCopyNotice();
     return notice?.isCurrent()?notice:null;
   };
   let copyEpoch=0;
@@ -373,6 +378,23 @@ export function session() {
     return {previewId:rangeOwner.id,startFrame:v.first,endFrame:v.end};
   };
   const rangeResult=()=>!rangeReadbackPending() && rangeReady() && issued?.path?state()?.rangeExport??null:null;
+  // A selectable path is not enough to authorize clipboard handoff. Require
+  // the very receipt issued by our own successful range write, not history
+  // after an uncertain acknowledgement or a subsequently observed range.
+  const rangeCopyArtifact=()=>{
+    const s=state(), r=rangeResult();
+    if(!s || !r || rangeAckUnknown() || !issued?.path ||
+       r.path!==issued.path || r.previewId!==issued.previewId ||
+       r.startFrame!==issued.startFrame || r.endFrame!==issued.endFrame ||
+       !Number.isSafeInteger(s.revision) || s.revision<0 ||
+       !clipCueTarget({firstSample:r.startFrame,endSample:r.endFrame,
+         total:s.report?.frames??0,revision:s.revision,previewId:r.previewId}) ||
+       (r.startFrame===0 && r.endFrame===s.report?.frames) ||
+       !r.path.startsWith("/") || /[\\\p{C}]/u.test(r.path) || r.path.includes(bridgeToken) ||
+       r.path.includes("/../") || r.path.includes("/./") || r.path===s.exportPath ||
+       !new RegExp("/Exports/Stillmix-range-r"+s.revision+"-"+r.startFrame+"-"+r.endFrame+"-[a-f0-9]{12}\\.wav$").test(r.path)) return null;
+    return r;
+  };
   function observeRange(s:State,submitted?:RangeRequest) {
     const id=s.rangePreviewId, result=s.rangeExport;
     if(typeof id==="string" && /^[a-f0-9]{32}$/.test(id) && s.previewUrl && id!==rangeOwner?.id)
@@ -683,7 +705,7 @@ export function session() {
     ++serial;
     clearTimeout(timer);
     ++copyEpoch;
-    copyNotice.set(null);
+    copyNotice.set(null); rangeCopyNotice.set(null);
     pending.set(true); problem.set(""); batchSourceChanged.set(false); batchInvalidWav.set(null);
     try {
       const payload=slice??(exportId?{exportId}:command?{trackId:command.trackId,changes:command.changes}:params);
@@ -829,7 +851,7 @@ export function session() {
   }
   async function copyPath(inOutput:()=>boolean) {
     const before=state(), path=exportPath();
-    if(disposed || copyingPath() || pending() || !before || !path) return;
+    if(disposed || copyingPath() || copyingRangePath() || pending() || !before || !path) return;
     const artifact=exportArtifact(before);
     copyNotice.set(null);
     function tell(text:string,error=false) {
@@ -876,9 +898,40 @@ export function session() {
       if(!disposed) copyingPath.set(false);
     }
   }
+  async function copyRangePath(inOutput:()=>boolean) {
+    const before=state(), artifact=rangeCopyArtifact();
+    if(disposed || !inOutput() || locked() || copyingPath() || copyingRangePath() || !before || !artifact) return;
+    const {path,previewId,startFrame,endFrame}=artifact, stamp=JSON.stringify(before.project);
+    const same=()=>{
+      const current=state(), r=rangeCopyArtifact();
+      return !disposed && inOutput() && !locked() && current?.revision===before.revision &&
+        current.previewUrl===before.previewUrl &&
+        (current.project===before.project || JSON.stringify(current.project)===stamp) &&
+        r?.path===path && r.previewId===previewId && r.startFrame===startFrame && r.endFrame===endFrame;
+    };
+    copyingRangePath.set(true);
+    rangeCopyNotice.set(null);
+    let ticket=copyEpoch;
+    try {
+      // One authenticated readback. A change to the receipt or Output visit
+      // cancels before the clipboard write; never copy a replacement path.
+      const verification=run("state");
+      ticket=copyEpoch;
+      if(!await verification || ticket!==copyEpoch || !same()) return;
+      const outcome=await Clipboard.writeText(path);
+      if(ticket!==copyEpoch || !same()) return;
+      if(outcome==="failed") throw Error();
+      rangeCopyNotice.set({text:outcome==="written"?"Đã sao chép đường dẫn đoạn WAV.":
+        "Đã gửi yêu cầu sao chép đường dẫn đoạn WAV.",error:false,isCurrent:same});
+    } catch {
+      if(ticket===copyEpoch && same()) rangeCopyNotice.set({text:"Không sao chép được đường dẫn đoạn WAV.",error:true,isCurrent:same});
+    } finally {
+      if(!disposed) copyingRangePath.set(false);
+    }
+  }
   cleanup(()=>{ summaries.clear(); disposed=true; ++serial; clearTimeout(timer); zoom.follow(null,0); stop(); });
   void run("state");
   return {state,project,tracks,zoom,timelineView,currentBounce,trimEpoch,empty,canRender,canExport,exportUnverified,exportPath,fullExportReadback,canUndo,canRedo,replay,current,trimDraft,setTrimDraft,selected,preview,duration,report,pending,locked,offline,
-    running,rangeBusy,rangeReady,rangeTarget,clipCueTarget,rangeResult,rangeAckUnknown,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,missingStemProblem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,seekRuler,cueWindow,cueClip,repeat,copyPath,copyingPath};
+    running,rangeBusy,rangeReady,rangeTarget,clipCueTarget,rangeResult,rangeAckUnknown,rangeCopyArtifact,rangeCopyFeedback,measureId,measuring,measurement,loadSourcePeaks,sourcePeaks,sourcePeaksOutside,sourcePeaksNote,peaksBusy,needsPlaybackSync,batchSourceChanged,batchInvalidWav,batchPresent,dismissBatchPresent,endBatchReadback,problem,missingStemProblem,copyFeedback,playing,starting,position,loop,run,mix,toggle,stop,seek,seekRuler,cueWindow,cueClip,repeat,copyPath,copyingPath,copyRangePath,copyingRangePath};
 }
 export type Session=ReturnType<typeof session>;
