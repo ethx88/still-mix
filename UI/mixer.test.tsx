@@ -2094,6 +2094,55 @@ test("history: observed equal revision replacement clears both stacks, not reord
   expect(cleared()).toBe(true);expect(posts().length).toBe(8);
 });
 
+test("history: first edit uses the accepted same-revision idle project even when history was empty",async()=>{
+  let data=state();data.revision=10;data.project.tracks[0].gainDb=0;
+  const other={...data.project.tracks[1]};
+  const app=await open("./main.tsx",{...desktop,width:1024,height:660,clock:{},network:{
+    "GET */api/state":()=>({body:data}),
+    "POST */api/mix":(q:StubRequest)=>{
+      const body=JSON.parse(q.body!);
+      if(body.revision!==data.revision) return {status:409};
+      const target=data.project.tracks.find(t=>t.id===body.trackId);
+      Object.assign(target!,body.changes);data.revision++;
+      return {body:data};
+    }}});
+  const writes=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const reads=()=>app.requests().filter(q=>q.method==="GET"&&q.url.endsWith("/api/state")).length;
+  const empty=()=>!app.enabled("id:undo")&&!app.enabled("id:redo");
+  const poll=async()=>{const old=reads();await app.clock!.fastForward(5500);await app.waitUntil(()=>reads()>old);expect(reads()).toBe(old+1);};
+  await app.press("id:nav-mix");await app.waitFor("id:row-guitar");
+  expect(app.texts()).toContain("0.0 dB");expect(empty()).toBe(true);
+  // Equal and key-reordered snapshots plus a media-only/input change do
+  // not discard a focused unsaved draft or create a mix request.
+  await app.press("id:gain-exact");await app.clear("id:gain-entry");await app.type("id:gain-entry","-5");
+  await poll();expect(app.value("id:gain-entry")).toBe("-5");
+  const reverse=<T extends object>(o:T)=>Object.fromEntries(Object.entries(o).reverse()) as T;
+  data={...data,project:reverse({...data.project,tracks:data.project.tracks.map(reverse)})};
+  await poll();expect(app.value("id:gain-entry")).toBe("-5");
+  data={...data,inputs:[...data.inputs,"Other.wav"]};
+  await poll();expect(app.value("id:gain-entry")).toBe("-5");
+  await app.press("id:gain-exact-cancel");expect(empty()).toBe(true);expect(writes()).toEqual([]);
+  // Same revision and every other idle field unchanged, both stacks empty.
+  data={...data,project:{...data.project,tracks:data.project.tracks.map(t=>t.id==="guitar"?{...t,gainDb:1.5}:t)}};
+  await poll();
+  await app.waitUntil(()=>app.texts().includes("+1.5 dB"));
+  expect(empty()).toBe(true);expect(writes()).toEqual([]);
+  await app.setViewport(1440,900);
+  await app.press("id:gain-exact");expect(app.value("id:gain-entry")).toBe("1,5");
+  await app.clear("id:gain-entry");await app.type("id:gain-entry","-3");await app.press("id:gain-exact-save");
+  await app.waitUntil(()=>!app.shows("id:gain-entry")&&data.revision===11);
+  expect(app.enabled("id:undo")).toBe(true);
+  await app.press("id:undo");await app.waitUntil(()=>data.revision===12&&app.enabled("id:refresh"));
+  expect(data.project.tracks[0].gainDb).toBe(1.5);expect(app.texts()).toContain("+1.5 dB");
+  await app.press("id:redo");await app.waitUntil(()=>data.revision===13&&app.enabled("id:refresh"));
+  expect(data.project.tracks[0].gainDb).toBe(-3);expect(data.project.tracks[1]).toEqual(other);
+  expect(writes()).toEqual([
+    {revision:10,trackId:"guitar",changes:{gainDb:-3}},
+    {revision:11,trackId:"guitar",changes:{gainDb:1.5}},
+    {revision:12,trackId:"guitar",changes:{gainDb:-3}}
+  ]);
+});
+
 test("history: structural imports and removals are not replayable",async()=>{
   const data=state();
   const stem={...data.project.tracks[0],id:"stem",name:"Stem",instrument:"wav",file:"Inputs/Stem.wav"};

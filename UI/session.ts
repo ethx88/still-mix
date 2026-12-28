@@ -1,6 +1,6 @@
 import { AudioPlayer, Clipboard, cleanup, computed, signal } from "nsh";
 import { bridgePort, bridgeToken } from "./connection";
-import { mixHistory, type MixCommand } from "./history";
+import { mixHistory, sameRevisionProjectChanged, type MixCommand } from "./history";
 import { waveZoom } from "./wave";
 import type { TimeView } from "./arrangement-view";
 import { barFrame, clipSpan } from "./arrangement-geometry";
@@ -642,10 +642,7 @@ export function session() {
     try {
       const next=await request("state");
       if(ticket!==serial || disposed || !inspectBatchReadback(next) || !inspectFullExport(next)) return;
-      if(rangeReadbackPending() || running() || next.revision!==state()?.revision ||
-         // A same-revision replacement may have no media/job change to
-         // trigger apply(). Observe it before stale history can be replayed.
-         history.discontinuous(state(),next) || next.previewUrl!==preview() ||
+      if(rangeReadbackPending() || running() || next.revision!==state()?.revision || next.previewUrl!==preview() ||
          next.job.state!==state()?.job.state || next.job.kind!==state()?.job.kind ||
          next.job.code!==state()?.job.code ||
          (missingStemJob(next.job) && next.job.message!==state()?.job.message) ||
@@ -660,7 +657,10 @@ export function session() {
          JSON.stringify(next.preflightEmptyTrims)!==JSON.stringify(state()?.preflightEmptyTrims) ||
          JSON.stringify(next.preflightTails)!==JSON.stringify(state()?.preflightTails) ||
          JSON.stringify(next.measurement)!==JSON.stringify(state()?.measurement) ||
-         JSON.stringify(next.inputs)!==JSON.stringify(state()?.inputs)) apply(next);
+         JSON.stringify(next.inputs)!==JSON.stringify(state()?.inputs) ||
+         // Even an empty history needs the accepted current project for
+         // the first edit's before value. No extra request or equal-state apply.
+         sameRevisionProjectChanged(state(),next)) apply(next);
     } catch(e) {
       if(ticket!==serial || disposed) return;
       stop(); zoom.follow(null,0); offline.set(true);

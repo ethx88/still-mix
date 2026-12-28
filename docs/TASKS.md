@@ -214,3 +214,5 @@
 - [ ] Trên Mac, kiểm Esc, IME, focus native/VoiceOver ở ô tempo/Bars và điều khiển phát; không suy từ Web/Linux.
 
 - [x] 0.1.134: kiểm Hoàn tác/Làm lại trước thay thế cùng revision đã đọc, giữ lịch sử khi chỉ đổi thứ tự khóa JSON/inputs/media, xóa cả hai khi nội dung khác qua Đồng bộ hoặc lượt đọc định kỳ, không thêm POST hay phục hồi bước cũ; kiểm thao tác mới/lịch sử, PCM24 có dấu và nguồn/master cũ trên Web hai kích thước.
+
+- [x] 0.1.135: kiểm GET định kỳ cùng revision cập nhật dự án trước chỉnh đầu tiên khi lịch sử trống, đối chứng Đồng bộ, Hoàn tác trở đúng giá trị vừa đọc, giữ nháp/tiêu điểm qua GET bằng nhau, lịch sử khi media-only, revision và lịch sử mới; hai cỡ Web, PCM/source/master, đối chứng 16 kênh poll clock mô phỏng A/A và A/B.
