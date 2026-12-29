@@ -155,6 +155,65 @@ test("arrangement: a saved WAV marker becomes a confirmed placed interval, not a
   expect(app.requests().filter(q=>q.method==="POST").length).toBe(1);
 });
 
+test("selected source clock discloses only explicit verified conversion, same names and compact row",async()=>{
+  const a={...track("a","wav"),name:"Jazz",file:"Inputs/A.wav",startFrame:37,trimInFrame:31,trimOutFrame:4001},
+    b={...track("b","wav"),name:"Jazz",file:"Inputs/B.wav",startFrame:8191},
+    c={...track("c","wav"),name:"Jazz",file:"Inputs/C.wav",startFrame:14000};
+  const p={...demo(),bars:1,bpm:120,tracks:[a,b,c]};
+  const base=state(p), rows:Report["tracks"]=[
+    {id:"a",peakDb:-20,active:true,sourceSampleRate:44100,sourceFrames:5513,convertedFrames:6001,
+      startFrame:37,trimInFrame:31,trimOutFrame:4001,placedFrames:3970,paddedFrames:92030},
+    {id:"b",peakDb:-20,active:true,sourceSampleRate:96000,sourceFrames:12503,convertedFrames:6252,
+      startFrame:8191,placedFrames:6252,paddedFrames:89748},
+    {id:"c",peakDb:-20,active:true,sourceFrames:5841,startFrame:14000,placedFrames:5841,paddedFrames:90159}
+  ];
+  const measured:Report={...report,frames:96000,duration:2,tracks:rows};
+  const ready={...base,previewUrl:preview,report:measured};
+  let snapshot:object=base, offline=false;
+  const app=await open("./main.tsx",{...compact,platform:"linux",clock:{},network:{
+    "GET */api/state":()=>offline?{delay:500,error:"offline"}:{delay:100,body:snapshot}
+  }});
+  const source="id:selection-source";
+  const check=async(id:string,text:string,hz?:string)=>{
+    await app.press("id:select-"+id);
+    if(app.layout(source)?.clipped) await app.scroll("id:inspector-scroll",700);
+    expect(app.texts()).toContain(text);
+    expect(app.accessibility(source)?.label).toBe(hz?"WAV nguồn "+hz+" kHz; mốc mẫu quy đổi 48 kHz theo bản dựng đã xác nhận.":text);
+    expect(app.layout(source)?.clipped).toBe(false);
+  };
+  const sync=async(next:object)=>{
+    snapshot=next;await app.press("id:refresh");
+    expect(app.shows("WAV · 44,1 → 48 kHz")).toBe(false);
+    expect(app.shows("WAV · 96 → 48 kHz")).toBe(false);
+    await app.waitUntil(()=>app.enabled("id:refresh"));
+  };
+  await app.waitFor("id:region-a");
+  expect(app.texts()).toContain("WAV");
+  await sync(ready);
+  for(const [w,h] of [[1024,660],[1440,900]]) {
+    await app.setViewport(w,h);
+    await check("a","WAV · 44,1 → 48 kHz","44,1");
+    await check("b","WAV · 96 → 48 kHz","96");
+    await check("c","WAV");
+  }
+  const muted={...b,mute:true}, pm={...p,tracks:[a,muted,c]};
+  await sync({...ready,project:pm,report:{...measured,tracks:[rows[0],{...rows[1],active:false},rows[2]]}});
+  await check("b","WAV · 96 → 48 kHz","96");
+  await sync({...ready,report:{...measured,tracks:[rows[0],{...rows[1],convertedFrames:6251},rows[2]]}});
+  await check("b","WAV");
+  await sync({...ready,revision:8});await check("a","WAV"); // old URL
+  await sync({...ready,previewUrl:null,exportPath:"Exports/legacy.wav"});await check("a","WAV");
+  const master={...ready,previewUrl:null,exportPath:"/Fixture/Exports/Current.wav",exportId:"a".repeat(32)};
+  await sync(master);await check("a","WAV · 44,1 → 48 kHz","44,1");
+  await sync({...master,revision:8});await check("a","WAV"); // same opaque receipt is not current
+  await sync({...ready,job:{state:"error",kind:"preview",message:"Lỗi thử nghiệm"}});await check("a","WAV");
+  await sync(ready);await check("a","WAV · 44,1 → 48 kHz","44,1");
+  offline=true;await sync(ready);await check("a","WAV");
+  offline=false;await sync(ready);await check("b","WAV · 96 → 48 kHz","96");
+  expect(app.requests().every(q=>q.method==="GET" && q.url.endsWith("/api/state"))).toBe(true);
+  expect(app.audio()).toEqual([]);
+});
+
 test("arrangement: 64 bars at 60 BPM, 16 tracks scroll while the ruler stays in place",async()=>{
   const tracks=Array.from({length:16},(_,i)=>track("wav"+i,"wav"));
   tracks[15].startFrame=12_287_999;

@@ -227,3 +227,6 @@
 
 
 - [x] 0.1.138: kiểm cảnh báo định tuyến toàn bài khi không có kênh được phối, tất cả tắt tiếng và Solo bị tắt tiếng (có kênh không Solo vẫn bật tiếng), đối chứng có kênh hoạt động và báo cáo đỉnh mẫu bằng 0, dự án rỗng/khóa/lỗi/mất xác nhận, Dòng thời gian/Bàn mix/Bản xuất, bố cục hai cỡ, không tự ghi/chặn xuất; PCM24 có dấu, nguồn/master và Hoàn tác.
+
+
+- [x] 0.1.139: kiểm dòng Nguồn của Vùng đã chọn, cặp tần số dương 44,1/96 kHz và độ dài quy đổi 48 kHz chính xác, native48/thiếu/malformed/cũ/legacy/khóa/lỗi, mốc cắt/vị trí, kênh trùng tên và Mute/Solo, nhãn trợ năng và bố cục hai cỡ, không đọc tệp/POST tự động; đối chiếu signed PCM24 và giữ nguồn/Master trước.
