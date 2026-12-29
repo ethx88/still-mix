@@ -4182,3 +4182,78 @@ test("outside advice names all stable ordinals, bounded visible names, full AX, 
   expect(app.layout(outsideId)?.clipped).toBe(false);expect(app.layout("id:outside-clip-advice")?.clipped).toBe(false);
   expect(app.enabled("id:export")).toBe(true);expect(app.requests().map(x=>x.method)).toEqual(["GET"]);
 });
+
+test("rename canonical: NFC/NFD no-op preserves raw saved spellings; valid real differences and invalid raw length stay distinct",async()=>{
+  const data=state(), nfc="Đàn đệm ấm", nfd=nfc.normalize("NFD"), long="ấ".repeat(40), rawLong=long.normalize("NFD");
+  expect(Array.from(nfc)).toHaveLength(10);expect(Array.from(nfd)).toHaveLength(15);
+  expect(Array.from(rawLong)).toHaveLength(120);
+  data.project.tracks[0].name=nfc;data.project.tracks[1].name=nfd;
+  data.project.tracks[2].name="Tên ①";data.project.tracks[3].name=long;
+  const app=await fixture(data), input="id:rename-input";
+  const posts=()=>app.requests().filter(q=>q.method==="POST").map(q=>JSON.parse(q.body!));
+  const start=async(id:string,raw:string)=>{
+    await app.press("id:select-"+id);await app.press("id:rename-channel");
+    await app.clear(input);await app.type(input,raw);expect(app.value(input)).toBe(raw);
+  };
+  await app.setViewport(1024,660);
+  // Both directions, same visible label on two stable IDs, and no history
+  // or normalization of the persisted value.
+  for(const [id,typed,saved] of [["guitar",nfd,nfc],["piano",nfc,nfd]] as const) {
+    await start(id,typed);
+    expect(app.enabled("id:rename-save")).toBe(false);
+    await app.submit(input);expect(app.shows(input)).toBe(false);
+    expect(data.project.tracks.find(t=>t.id===id)?.name).toBe(saved);
+    expect(posts()).toEqual([]);expect(data.revision).toBe(7);
+    expect(app.enabled("id:undo")).toBe(false);expect(app.enabled("id:redo")).toBe(false);
+  }
+  // Preserve the existing raw length check even if a canonically equal
+  // shorter spelling would fit. Enter must not silently cancel an invalid draft.
+  await start("bass",rawLong);
+  expect(app.enabled("id:rename-save")).toBe(false);
+  expect(app.shows("Tên từ 1 đến 96 ký tự in được.")).toBe(true);
+  await app.submit(input);expect(app.value(input)).toBe(rawLong);
+  expect(data.project.tracks[3].name).toBe(long);expect(posts()).toEqual([]);
+  await app.press("id:rename-cancel");
+  await app.setViewport(1440,900);
+  const edits=[
+    ["guitar","Đan đệm ấm",nfc], // different accent
+    ["guitar",nfc+" ",nfc], // existing allowed ASCII space policy
+    ["drums","Tên 1","Tên ①"], // compatibility equivalent only, not NFC
+    ["piano",(nfc+" · Trái").normalize("NFD"),nfd] // real change, keep incoming raw form
+  ] as const;
+  const expected:unknown[]=[];let revision=7;
+  for(const [id,typed,saved] of edits) {
+    await start(id,typed);expect(app.enabled("id:rename-save")).toBe(true);
+    await app.press("id:rename-save");
+    await app.waitUntil(()=>!app.shows(input));
+    expect(data.project.tracks.find(t=>t.id===id)?.name).toBe(typed);
+    expected.push({revision,trackId:id,changes:{name:typed}});revision++;
+    await app.press("id:undo");
+    expect(data.project.tracks.find(t=>t.id===id)?.name).toBe(saved);
+    expected.push({revision,trackId:id,changes:{name:saved}});revision++;
+    expect(posts()).toEqual(expected);
+  }
+  expect(data.project.tracks[0].name).toBe(nfc);
+  expect(data.project.tracks[1].name).toBe(nfd);
+});
+
+test("rename canonical: an observed same-revision exact raw-name replacement still makes a draft stale",async()=>{
+  const data=state(),nfc="Đàn đệm ấm",nfd=nfc.normalize("NFD");
+  data.project.tracks[0].name=nfc;
+  const app=await fixture(data),input="id:rename-input";
+  await app.press("id:rename-channel");await app.clear(input);await app.type(input,nfc+" · Nháp");
+  expect(app.enabled("id:rename-save")).toBe(true);
+  // A different raw saved name is still a stale owner snapshot even when
+  // it has the same NFC. Equality is only used for the local no-op decision.
+  data.project.tracks[0].name=nfd;
+  await app.press("id:refresh");
+  await app.waitUntil(()=>app.shows("Dự án đã thay đổi. Nhấn Hủy rồi mở lại."));
+  expect(app.value(input)).toBe(nfc+" · Nháp");
+  expect(app.enabled("id:rename-save")).toBe(false);
+  await app.keyboard.press("enter");
+  expect(app.requests().filter(q=>q.method==="POST")).toEqual([]);
+  expect(data.revision).toBe(7);
+  await app.press("id:rename-cancel");await app.press("id:rename-channel");
+  expect(app.value(input)).toBe(nfd);
+  await app.press("id:rename-cancel");
+});

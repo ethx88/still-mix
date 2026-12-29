@@ -736,7 +736,11 @@ export function InspectorHeading(p:{m:Session;scope:string}) {
       chars.every(ch=>ch===" " || !/[\p{C}\p{Z}]/u.test(ch));
   };
   const valid=()=>!stale() && validName(draft()?.text??"");
-  const dirty=()=>draft()?.text!==draft()?.base;
+  // Compare only the display-name draft to its exact saved spelling.
+  // Do not rewrite either value, fold compatibility/accents/spacing, or
+  // normalize the owner/stale checks or the raw 96-code-point validator.
+  const sameName=(a:string,b:string)=>a===b || a.normalize("NFC")===b.normalize("NFC");
+  const dirty=()=>{const d=draft();return !!d && !sameName(d.text,d.base);};
   // A channel-name draft owns Escape only while its Input has focus.
   // Do not take the host's composition keys, or leave a binding behind
   // when selection, view or focus moves elsewhere. The shared cancel
@@ -773,7 +777,7 @@ export function InspectorHeading(p:{m:Session;scope:string}) {
   async function save() {
     const d=draft();
     if(!d || !own(d) || m.locked() || !valid()) return;
-    if(d.text===d.base || await m.mix(d.id,{name:d.text})) {
+    if(sameName(d.text,d.base) || await m.mix(d.id,{name:d.text})) {
       if(draft()===d) draft.set(null);
     }
   }
