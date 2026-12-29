@@ -236,3 +236,6 @@
 
 - [x] 0.1.141: kiểm tên tiếng Việt NFC/NFD với clipboard thật và code point gốc, kênh trùng tên/ID, no-op literal và hai chiều tương đương canonical, nháp quá 96 code point dù NFC ngắn, dấu/khoảng trắng/ký tự tương thích khác, giữ chính xác chủ/revision/tên gốc, Enter/Lưu/Hủy/Hoàn tác/Làm lại. Giữ cùng player đang phát và chứng nhận bản nghe thử/Master khi chỉ đổi dạng mã; đối chiếu signed PCM24, nguồn/Master trước và hai kích thước Web thật.
 - [ ] Trên Mac, kiểm clipboard NFC/NFD, tiêu điểm/IME hệ điều hành và trình phát native; không suy từ Web/Linux.
+
+- [x] 0.1.142: kiểm PCM Extensible 24 bit hiệu dụng căn trái trong ô 32, giữ các tần số/kênh/mask cũ, giá trị signed cực trị và ±1, qua biên khối/đổi tần số/cắt, đối chiếu WAV/báo cáo/dạng sóng với PCM24 đóng gói, kiểm 32 bit đủ hiệu dụng có byte thấp bất kỳ, float/mask/khối thiếu, tiêu đề không quét mẫu, bit đệm lỗi khi đọc và trường hợp chưa đọc/tắt/trim, hủy và không công bố tệp dở, thật hai kích thước có nhập/dựng/xuất/Hoàn tác, giữ nguồn/Master trước.
+- [ ] Trên Mac, kiểm nguồn WAV Extensible 24-in-32 từ DAW và thiết bị cụ thể; không suy tương thích từ Web/Linux hoặc cách FFmpeg tự nhận định dạng.

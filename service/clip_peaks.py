@@ -55,13 +55,15 @@ def select(snap, track_id):
     return None
 
 
-def _pcm_peak(stream, channels, bits, frames):
+def _pcm_peak(stream, channels, bits, frames, *, valid_bits=None):
     # Only used with the checked PCM header and small blocks. Keep the
     # mixer decoder untouched and normalize one sample magnitude per block.
     size = frames * channels * (bits // 8)
     raw = stream.read(size)
     if len(raw) != size:
         raise ValueError("WAV data truncated during waveform read")
+    if valid_bits is not None:
+        pcm.check_padding(raw, bits, valid_bits)
     # Integer PCM silence is all-zero bytes at every supported width.
     # The full checked read has already completed; avoid expanding and
     # scanning signed words for that block. Boundaries and cancel checks
@@ -101,6 +103,7 @@ def read(root, item, cancelled):
     with pcm.open_wav("Inputs/" + item.asset[0], asset_root=root, header_guard=check) as (stream, info):
         source_rate = info["sampleRate"]
         channels, bits = info["channels"], info["bits"]
+        valid_bits = info.get("validBits")
         available = frame_count(info["frames"], source_rate)
         placed = item.placed(available)
         if not 0 < placed <= RATE * MAX_SECONDS:
@@ -125,7 +128,10 @@ def read(root, item, cancelled):
                 if cancelled():
                     raise RenderCancelled("Đã dừng đọc dạng sóng.")
                 size = min(end - cursor, BLOCK_FRAMES)
-                peak = max(peak, _pcm_peak(stream, channels, bits, size))
+                if valid_bits is None:
+                    peak = max(peak, _pcm_peak(stream, channels, bits, size))
+                else:
+                    peak = max(peak, _pcm_peak(stream, channels, bits, size, valid_bits=valid_bits))
                 cursor += size
             bins.append(peak)
         check(os.fstat(stream.fileno()))

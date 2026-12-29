@@ -137,7 +137,11 @@ def blocks(stream, info, frames, chunk, *, first_output=0, isolate_start=False):
             take = min(available, needed) - min(available, end)
             pad = [0.] * (needed - end - take)
             if take:
-                raw = pcm.samples(stream, channels, info["bits"], take)
+                valid_bits = info.get("validBits")
+                if valid_bits is None:
+                    raw = pcm.samples(stream, channels, info["bits"], take)
+                else:
+                    raw = pcm.samples(stream, channels, info["bits"], take, valid_bits=valid_bits)
                 if right is None:
                     left.extend(raw)
                 else:

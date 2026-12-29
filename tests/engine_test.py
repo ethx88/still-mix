@@ -21,6 +21,20 @@ def decode(data):
     return [int.from_bytes(data[i:i+3], "little", signed=True) for i in range(0, len(data), 3)]
 
 
+def extensible(raw, *, channels=2, rate=48000, bits=32, valid=24,
+               layout=None, guid=bytes.fromhex("0100000000001000800000aa00389b71"),
+               extra=22):
+    """Independent RIFF construction with declared container vs valid bits."""
+    align = channels * (bits // 8)
+    if layout is None:
+        layout = 4 if channels == 1 else 3
+    fmt = struct.pack("<HHIIHHHHI16s", 0xfffe, channels, rate, rate * align,
+                      align, bits, extra, valid, layout, guid)
+    body = (b"WAVEfmt " + struct.pack("<I", len(fmt)) + fmt + b"data"
+            + struct.pack("<I", len(raw)) + raw + (b"\0" if len(raw) & 1 else b""))
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
 class MixTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -163,6 +177,145 @@ class MixTests(unittest.TestCase):
             self.source(bytes(24), **settings)
             with self.assertRaises(ValueError):
                 inspect_wav(self.fixture, asset_root=self.root)
+
+    def test_extensible_24_in_32_matches_packed_signed_pcm_and_source_peaks(self):
+        from engine import pcm as wave_pcm
+        from service import clip_peaks
+        from service.project import identity
+
+        frames = 8194
+        values = (-8388608, 8388607, -1, 1, 0, 345678, -234567)
+        for rate in (44100, 48000, 96000):
+            for channels in (1, 2):
+                with self.subTest(rate=rate, channels=channels):
+                    words = [0] * (frames * channels)
+                    for i, frame in enumerate((0, 1, 4095, 4096, 8191, 8192, 8193)):
+                        for c in range(channels):
+                            words[frame * channels + c] = values[(i + 2*c) % len(values)]
+                    path = self.source(b"".join(pcm(v, 3) for v in words),
+                                       bits=24, channels=channels, rate=rate)
+                    packed = path.read_bytes()
+                    project = self.project(gainDb=-6, trimInFrame=1,
+                                           trimOutFrame=round((frames-1)*48000/rate))
+                    ref = self.run_mix(project)
+                    selection = lambda: clip_peaks.Selection("voice", (path.name, *identity(path.stat())),
+                                                             1, project["tracks"][0]["trimOutFrame"], 57600)
+                    peak_ref = clip_peaks.read(self.root, selection(), lambda: False)
+                    for mask in (0, 4 if channels == 1 else 3):
+                        with self.subTest(mask=mask):
+                            ext = extensible(b"".join(pcm(v << 8, 4) for v in words),
+                                             channels=channels, rate=rate, layout=mask)
+                            path.write_bytes(ext)
+                            meta = inspect_wav(self.fixture, asset_root=self.root)
+                            self.assertEqual(meta, {"sampleRate": rate, "channels": channels,
+                                                    "bits": 32, "validBits": 24, "frames": frames,
+                                                    "duration": frames/rate})
+                            with wave_pcm.open_wav(self.fixture, asset_root=self.root) as (stream, info):
+                                self.assertEqual(wave_pcm.samples(stream, channels, info["bits"], frames,
+                                                                  valid_bits=info["validBits"]),
+                                                 [v / 8388608 for v in words])
+                            self.assertEqual(ref, self.run_mix(project))
+                            peak_ext = clip_peaks.read(self.root, selection(), lambda: False)
+                            self.assertEqual((peak_ref.frames, peak_ref.bins),
+                                             (peak_ext.frames, peak_ext.bins))
+                            self.assertEqual(path.read_bytes(), ext)
+                    self.assertNotEqual(packed, ext)
+
+    def test_extensible_24_in_32_rejects_bad_format_and_keeps_ordinary_32(self):
+        from engine import pcm as wave_pcm
+        from service import clip_peaks
+        import io
+
+        raw = b"".join(pcm(v, 4) for v in (-2147483647, 2147483647, -1, 1))
+        path = self.root / self.fixture
+        # Ordinary and equal-valid 32-bit paths may have real nonzero low bytes.
+        for ext in (False, True):
+            if ext:
+                path.write_bytes(extensible(raw, valid=32))
+            else:
+                self.source(raw, bits=32, channels=2)
+            with wave_pcm.open_wav(self.fixture, asset_root=self.root) as (f, info):
+                self.assertNotIn("validBits", info)
+                self.assertEqual(wave_pcm.samples(f, 2, info["bits"], 2),
+                                 [-2147483647/(1<<31), 2147483647/(1<<31), -1/(1<<31), 1/(1<<31)])
+            self.assertEqual(clip_peaks._pcm_peak(io.BytesIO(raw), 2, 32, 2), 2147483647/(1<<31))
+        good = bytes(16)
+        for bad in (extensible(good, valid=23), extensible(good, valid=33),
+                    extensible(good, valid=16), extensible(good, extra=21),
+                    extensible(good, layout=6), extensible(good, rate=32000),
+                    extensible(good, guid=bytes.fromhex("0300000000001000800000aa00389b71")),
+                    extensible(good[:-1]), extensible(good)[:-1]):
+            path.write_bytes(bad)
+            with self.assertRaises(ValueError):
+                inspect_wav(self.fixture, asset_root=self.root)
+
+    def test_extensible_24_in_32_padding_fails_only_when_consumed(self):
+        from engine import pcm as wave_pcm
+        from service import clip_peaks
+        from service.project import Store, identity
+
+        frames = 8194
+        path = self.root / self.fixture
+        raw_ok = bytearray(frames * 8)
+        raw_ok[0:4] = pcm(-1 << 8, 4)
+        raw_ok[-4:] = pcm(1 << 8, 4)
+        path.write_bytes(extensible(raw_ok))
+        _, trimmed = self.run_mix(self.project(trimOutFrame=8192))
+        # Header-only import remains bounded and accepts a syntactically valid
+        # descriptor; bad padding is observed only when its sample is read.
+        for rate, index in ((48000, 0), (48000, 8191), (48000, 8192),
+                            (48000, 8193), (44100, 8192), (96000, 8192)):
+            with self.subTest(rate=rate, index=index):
+                raw = bytearray(raw_ok)
+                raw[index*8+4] = 0x01
+                bad = extensible(raw, rate=rate)
+                path.write_bytes(bad)
+                self.assertEqual(inspect_wav(self.fixture, asset_root=self.root)["validBits"], 24)
+                if rate == 48000 and index == 8192:
+                    store = Store(self.root, initialize=True, new_empty=True)
+                    before = store.read()
+                    changed = store.edit("import", {"name":path.name, "revision":before.revision})
+                    self.assertEqual(changed.revision, before.revision + 1)
+                    self.assertEqual(changed.project["tracks"][0]["file"], self.fixture)
+                    # Explicitly trimmed-out bad padding is not read in the
+                    # native-rate path; an inactive track is not scanned.
+                    self.assertEqual(self.run_mix(self.project(trimOutFrame=8192))[1], trimmed)
+                    safe = clip_peaks.Selection("voice", (path.name, *identity(path.stat())), 0, 8192, 57600)
+                    self.assertEqual(max(clip_peaks.read(self.root, safe, lambda: False).bins), 1/8388608)
+                selection = clip_peaks.Selection("voice", (path.name, *identity(path.stat())),
+                                                  0, None, 57600)
+                with self.assertRaisesRegex(ValueError, "bit đệm thấp khác 0"):
+                    clip_peaks.read(self.root, selection, lambda: False)
+                failed = self.root / "failed.wav"
+                with self.assertRaisesRegex(ValueError, "bit đệm thấp khác 0"):
+                    render(self.project(), failed, asset_root=self.root)
+                self.assertFalse(failed.exists())
+                with wave_pcm.open_wav(self.fixture, asset_root=self.root) as (f, info):
+                    with self.assertRaisesRegex(ValueError, "bit đệm thấp khác 0"):
+                        wave_pcm.samples(f, 2, 32, frames, valid_bits=info["validBits"])
+                self.assertFalse(any(self.run_mix(self.project(mute=True))[1]))
+                self.assertEqual(path.read_bytes(), bad)
+
+    def test_extensible_24_in_32_cancel_keeps_prior_file(self):
+        from engine.mixer import RenderCancelled
+        path = self.root / self.fixture
+        raw = b"".join(pcm(v << 8, 4) for v in (-1, 1)) * 16385
+        before = extensible(raw)
+        path.write_bytes(before)
+        kept = self.root / "kept.wav"
+        render(self.project(), kept, asset_root=self.root)
+        kept_raw = kept.read_bytes()
+        calls = 0
+        def cancel():
+            nonlocal calls
+            calls += 1
+            return calls > 5
+        out = self.root / "cancelled.wav"
+        with self.assertRaises(RenderCancelled):
+            render(self.project(), out, asset_root=self.root, cancel=cancel)
+        self.assertFalse(out.exists())
+        self.assertEqual(kept.read_bytes(), kept_raw)
+        self.assertEqual(path.read_bytes(), before)
 
     def test_untrusted_paths_rejected(self):
         path = self.source(bytes(8))

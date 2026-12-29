@@ -191,7 +191,7 @@ function SourceName(p:{name:string}) {
   </View>;
 }
 
-const inputWavFormat="WAV PCM số nguyên 16/24/32-bit · mono/stereo · 44,1 / 48 / 96 kHz. Không hỗ trợ 32-bit float.";
+const inputWavFormat="WAV PCM số nguyên 16/24/32-bit · mono/stereo · 44,1 / 48 / 96 kHz. Không hỗ trợ 32-bit float. Extensible 24 bit trong ô 32 bit: 8 bit đệm thấp bằng 0 (kiểm khi đọc mẫu).";
 const removeChannelWarning="Gỡ kênh sẽ mất các chỉnh sửa của kênh. Thao tác này không xóa tệp WAV gốc; Hoàn tác không khôi phục kênh.";
 const removeChannelSuffix=" khỏi bản phối. Không xóa tệp WAV gốc; mất các chỉnh sửa của kênh. Hoàn tác không khôi phục kênh.";
 

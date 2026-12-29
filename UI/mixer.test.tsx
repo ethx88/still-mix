@@ -1036,10 +1036,11 @@ test("batch: a typed WAV error is local to its checked selection",async()=>{
     "POST */api/import-batch":denial
   }});
   const toggle=(name:string)=>"id:batch-toggle-"+name;
-  const format="WAV PCM số nguyên 16/24/32-bit · mono/stereo · 44,1 / 48 / 96 kHz. Không hỗ trợ 32-bit float.";
+  const format="WAV PCM số nguyên 16/24/32-bit · mono/stereo · 44,1 / 48 / 96 kHz. Không hỗ trợ 32-bit float. Extensible 24 bit trong ô 32 bit: 8 bit đệm thấp bằng 0 (kiểm khi đọc mẫu).";
   await app.press("id:nav-sources");
   await app.waitFor("id:wav-input-format");
   expect(app.accessibility("id:wav-input-format")?.name?.includes(format)).toBe(true);
+  expect(app.accessibility("id:wav-input-format")?.name?.includes("Extensible 24 bit trong ô 32 bit: 8 bit đệm thấp bằng 0 (kiểm khi đọc mẫu).")).toBe(true);
   await app.press("id:batch-start");
   await app.waitFor(format);
   expect(app.layout("id:wav-input-format")?.clipped).toBe(false);
