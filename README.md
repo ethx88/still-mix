@@ -1,6 +1,8 @@
-# Stillmix 0.1.138 · bản thử NSH
+# Stillmix 0.1.139 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
+
+Trong **Dòng thời gian → Vùng đã chọn**, dòng **Nguồn** nêu **WAV · 44,1 → 48 kHz** hoặc **WAV · 96 → 48 kHz** nếu bản dựng hiện hành đã xác nhận rõ tần số gốc và độ dài quy đổi cho đúng clip. Đây là hai đồng hồ mẫu, không phải đổi tốc độ hay khẳng định mọi mẫu nguồn đã phát (kênh tắt vẫn có metadata). Khi thiếu/cũ/lỗi/chưa xác nhận dữ liệu, giữ nhãn WAV chung, không suy từ việc thiếu trường rằng nguồn là 48 kHz. Không đọc thêm tệp, dựng, ghi hoặc đổi nguồn.
 
 Trong **Bản xuất → Xuất theo mẫu / Xuất theo ô nhịp**, khi cả hai mốc hợp lệ, nhấn Enter ngay trong một ô số để xuất đoạn bằng cùng lệnh với nút **Xuất đoạn bản phối**. Phím chỉ có hiệu lực khi ô đó có tiêu điểm; Tab, đổi màn, đóng bảng, ghép ký tự và tổ hợp phím giữ hành vi cũ. Không lặp lần xuất khi giữ Enter, không tự dựng hoặc xuất toàn bài; nếu mất phản hồi vẫn phải kiểm tra Exports/. Đã kiểm Web/Linux, chưa kiểm native macOS.
 

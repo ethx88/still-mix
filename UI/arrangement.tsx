@@ -2,7 +2,7 @@ import { Canvas, Scroll, Text, View, cleanup, computed, effect, fontScale, keyma
 import { Button } from "nsh/base";
 import { Action, Fader, Mark, TrackToggle, accent, channelLabel, db, edge, faint, focus, green, ink, label,
   mono, panText, revealOnEntry, row, soft, time, tint } from "./controls";
-import { arrangeSeek, barFrame, clipSpan, score } from "./arrangement-geometry";
+import { arrangeSeek, barFrame, clipSpan, score, sourceConversionRate } from "./arrangement-geometry";
 import { axis, timeView, type TimeView } from "./arrangement-view";
 import { navigation, rangeFrames, rangeText, ZoomBar, type Navigation } from "./arrangement-navigation";
 import { ghostCount } from "./drag-geometry";
@@ -509,10 +509,17 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
         now.request.endSample===e.request.endSample;
     });
   }
+  const sourceHz=computed(()=>{
+    const s=m.state(), t=m.current();
+    if(!s || !t || t.id!==track().id || t.file!==track().file || !m.trimEpoch() ||
+       m.problem() || s.job.state==="error") return null;
+    return sourceConversionRate(s.project,t,report());
+  });
+  const sourceRateText=()=>sourceHz()===44_100?"44,1":"96";
   const detail=()=>{
     const r=span(), t=track();
     return [
-      ["Nguồn",t.instrument==="wav"?"WAV":"Synth"],
+      ["Nguồn",t.instrument==="wav"?sourceHz()?"WAV · "+sourceRateText()+" → 48 kHz":"WAV":"Synth"],
       ["Bắt đầu",seconds(r.start)],
       ["Kết thúc",r.outside?"Ngoài bản phối":r.count===null?"Chưa rõ":seconds(r.start+r.count)],
       ["Thời lượng",r.outside?"0 s":r.count===null?"Chưa rõ":seconds(r.count)],
@@ -525,7 +532,10 @@ export function SelectionInfo(p:{m:Session;t:Track}) {
     <Each of={detail()}>{item=>
       <View style={{...row,justifyContent:"space-between"}}>
         <Text style={{fontSize:12,color:soft}}>{item()[0]}</Text>
-        <Text style={{...mono,fontSize:12}}>{item()[1]}</Text>
+        <Text testID={item()[0]==="Nguồn"?"selection-source":undefined}
+          accessibilityLabel={item()[0]==="Nguồn"?(sourceHz()?
+            "WAV nguồn "+sourceRateText()+" kHz; mốc mẫu quy đổi 48 kHz theo bản dựng đã xác nhận.":item()[1]):undefined}
+          style={{...mono,fontSize:12}}>{item()[1]}</Text>
       </View>
     }</Each>
     <If when={!!fade()}>

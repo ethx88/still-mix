@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { arrangeSeek, barFrame, clipSpan, score, transportBeat } from "./arrangement-geometry";
+import { arrangeSeek, barFrame, clipSpan, score, transportBeat, sourceConversionRate } from "./arrangement-geometry";
 import type { Project, Report, Track } from "./session";
 
 function lane(instrument:string,edit:Partial<Track>={}):Track {
@@ -42,6 +42,46 @@ test("arrangement: native and converted clock widths exclude intentional trims, 
   const late={...edit,startFrame:16_000,trimOutFrame:46_000};
   expect(clipSpan(p,lane("wav",late),report({...src,...late,placedFrames:41_600,paddedFrames:16_000})).count).toBe(41_600);
   expect(clipSpan(p,lane("wav",edit),report({...edit,sourceFrames:99,placedFrames:0})).count).toBe(0);
+});
+
+test("explicit source conversion clock: exact native/converted pair, saved scope and safe fallback",()=>{
+  const wav=lane("wav",{file:"Inputs/A.wav",startFrame:13,trimInFrame:100,trimOutFrame:40000});
+  const other=lane("piano");
+  const p={...project(1,200),tracks:[other,wav]};
+  const rateRow={sourceFrames:44101,sourceSampleRate:44100,convertedFrames:48002,
+    startFrame:13,trimInFrame:100,trimOutFrame:40000,placedFrames:39900,paddedFrames:17700};
+  const row=report(rateRow);
+  // The original helper's other row is named 'other'; keep this fixture
+  // ordered and complete, as returned by the current renderer.
+  const ready:Report={...row,tracks:[{...row.tracks[0],id:"piano"},row.tracks[1]]};
+  const source=(patch:object={})=>({...ready,tracks:[ready.tracks[0],{...ready.tracks[1],...patch}]});
+  expect(sourceConversionRate(p,wav,ready)).toBe(44100);
+  expect(sourceConversionRate(p,wav,source({sourceFrames:96001,sourceSampleRate:96000,convertedFrames:48001}))).toBe(96000);
+  const muted={...wav,mute:true}, pm={...p,tracks:[other,muted]};
+  expect(sourceConversionRate(pm,muted,source({active:false}))).toBe(44100);
+  expect(sourceConversionRate(pm,muted,ready)).toBe(null);
+  const solo={...other,solo:true};
+  expect(sourceConversionRate({...p,tracks:[solo,wav]},wav,source({active:false}))).toBe(44100);
+  expect(sourceConversionRate({...p,tracks:[solo,wav]},wav,ready)).toBe(null);
+  const outside={...wav,startFrame:57600};
+  expect(sourceConversionRate({...p,tracks:[other,outside]},outside,
+    source({startFrame:57600,placedFrames:0,paddedFrames:57600}))).toBe(44100);
+  for(const patch of [{sourceSampleRate:undefined,convertedFrames:undefined},{sourceSampleRate:48000},{sourceSampleRate:32000},
+    {sourceSampleRate:"44100"},{sourceFrames:undefined},{sourceFrames:0},{sourceFrames:1.5},{sourceFrames:NaN},
+    {sourceFrames:Infinity},{sourceFrames:2**31},{sourceFrames:"44101"},{convertedFrames:undefined},
+    {convertedFrames:48001},{convertedFrames:48003},{convertedFrames:NaN},{convertedFrames:"48002"},
+    {active:undefined},{active:1},{startFrame:14},{trimInFrame:101},{trimOutFrame:39999},
+    {placedFrames:39901},{paddedFrames:undefined},{paddedFrames:17699}]) {
+    expect(sourceConversionRate(p,wav,source(patch))).toBe(null);
+  }
+  for(const bad of [null,{...ready,sampleRate:44100},{...ready,channels:1},{...ready,bits:16},
+    {...ready,frames:57601},{...ready,duration:1.2001},{...ready,tracks:[ready.tracks[1],ready.tracks[0]]},
+    {...ready,tracks:[ready.tracks[1],ready.tracks[1]]},{...ready,tracks:[ready.tracks[1]]}]) {
+    expect(sourceConversionRate(p,wav,bad)).toBe(null);
+  }
+  expect(sourceConversionRate(p,{...wav,file:"Inputs/B.wav"},ready)).toBe(null);
+  expect(sourceConversionRate(p,{...wav,startFrame:14},ready)).toBe(null);
+  expect(sourceConversionRate(p,other,ready)).toBe(null);
 });
 
 test("arrangement: last-frame clip, off-grid saved placement, and both click edges",()=>{
