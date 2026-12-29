@@ -1,4 +1,4 @@
-# Stillmix 0.1.141 · bản thử NSH
+# Stillmix 0.1.142 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -18,7 +18,9 @@ Nếu mất phản hồi sau khi thêm nhiều WAV, khi đọc lại thấy đ�
 
 Nếu rời **Nguồn WAV** khi đang thêm một tệp, bản phối vẫn nhận tệp khi lần thêm thành công, nhưng không tự đổi kênh đang chỉnh. Nếu vẫn ở đúng màn đã gửi lệnh, kênh mới được chọn như trước.
 
-Khi nhập nhiều tệp, một WAV không đọc được sẽ chặn cả nhóm. **Nguồn WAV** nêu tên tệp để bỏ chọn hoặc gợi ý xuất thành tệp WAV mới (PCM 24-bit, 48 kHz). Hướng dẫn định dạng luôn hiện cả khi chọn nhiều. Lỗi này không theo sang Dòng thời gian.
+Khi nhập nhiều tệp, một WAV không qua kiểm tra định dạng và tệp trước khi ghi sẽ chặn cả nhóm. **Nguồn WAV** nêu tên tệp để bỏ chọn hoặc gợi ý xuất thành tệp WAV mới (PCM 24-bit, 48 kHz). Hướng dẫn định dạng luôn hiện cả khi chọn nhiều. Lỗi này không theo sang Dòng thời gian.
+
+**Nguồn WAV** còn nhận PCM số nguyên WAVE_FORMAT_EXTENSIBLE có 24 bit hợp lệ căn trái trong ô 32 bit, cùng giới hạn mono/stereo, 44,1/48/96 kHz và bố trí kênh hiện có. 8 bit đệm thấp phải bằng 0. Bước thêm kênh vẫn chỉ kiểm tra định dạng/nguồn, không quét toàn bộ tệp; khi dựng/đổi tần số hoặc đọc dạng sóng, nếu thấy bit đệm khác 0 trong khối mẫu thực sự đọc thì báo lỗi, không công bố bản dựng/xuất mới. Không khẳng định phần bị tắt tiếng, bị cắt bỏ hoặc ngoài bài đã được đọc. Không sửa nguồn hay nhận thêm float/dạng nén/chiều rộng hiệu dụng khác. Bản xuất vẫn là PCM24 stereo 48 kHz đóng gói 3 byte/mẫu.
 
 Nút **Đặt lại pan, EQ và vang** chỉ bật khi ít nhất một trong bốn giá trị của đúng kênh đã xác nhận (pan, âm trầm, âm cao, vang) khác 0. Kênh đã trung tính không tạo lệnh mix thừa hoặc làm mất lời nhắc kiểm tra Exports/ sau một lần xuất đoạn chưa xác nhận. Vẫn đặt lại giá trị rất nhỏ dù phần hiển thị được làm tròn; không đổi gain, Tắt tiếng, Solo, nguồn, quyền hay DSP.
 

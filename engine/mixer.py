@@ -33,8 +33,9 @@ def _db(peak):
     return round(20 * math.log10(peak), 5) if peak else None
 
 
-def _read_block(stream, channels, bits, count, length):
-    raw = pcm.samples(stream, channels, bits, count)
+def _read_block(stream, channels, bits, count, length, *, valid_bits=None):
+    raw = (pcm.samples(stream, channels, bits, count) if valid_bits is None else
+           pcm.samples(stream, channels, bits, count, valid_bits=valid_bits))
     raw.extend([0.] * ((length - count) * channels))
     return (raw[::2], raw[1::2]) if channels == 2 else (raw, None)
 
@@ -42,12 +43,16 @@ def _read_block(stream, channels, bits, count, length):
 def _split(stream, info, frames):
     remaining = info["frames"]
     channels = info["channels"]
+    valid_bits = info.get("validBits")
     for start in range(0, frames, _CHUNK):
         length = min(frames - start, _CHUNK)
         count = min(length, remaining)
         remaining -= count
         # A suspended track must not retain the decoded interleaved block.
-        yield _read_block(stream, channels, info["bits"], count, length)
+        if valid_bits is None:
+            yield _read_block(stream, channels, info["bits"], count, length)
+        else:
+            yield _read_block(stream, channels, info["bits"], count, length, valid_bits=valid_bits)
 
 
 def _pad_tail(source, placed, remaining, stereo):
