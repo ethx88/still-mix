@@ -1,4 +1,4 @@
-# Stillmix 0.1.139 · bản thử NSH
+# Stillmix 0.1.140 · bản thử NSH
 
 Stillmix là một bàn mix âm thanh cục bộ hướng tới macOS, tách riêng với Stillframe. Dự án có bản mẫu tổng hợp guitar, piano, trống và bass, nên có thể thử mà không cần thu âm hay tải nhạc lên. [PRD](docs/PRD.md) · [Nhật ký](docs/JOURNAL.md) · [Công việc](docs/TASKS.md)
 
@@ -37,6 +37,8 @@ Trong **Dòng thời gian** và **Bàn mix**, dùng Ctrl+Z (Command+Z trên bàn
 Nếu Đồng bộ hoặc lượt đọc trạng thái định kỳ xác nhận nội dung dự án khác dù revision giữ nguyên, Stillmix cập nhật thiết lập đã đọc ngay cả khi chưa có lần chỉnh nào, để lần Hoàn tác đầu tiên trở về đúng giá trị trước lần chỉnh mới. Nếu đang có lịch sử Hoàn tác/Làm lại, bỏ cả hai lịch sử cũ để không áp dụng bước của trạng thái trước. Chỉ đổi bản nghe thử, chứng nhận xuất/đo hoặc thứ tự khóa JSON không xóa lịch sử. Đây là bảo vệ sau khi đọc được thay đổi, không khóa tệp trước một thao tác bên ngoài chưa được đọc; các chỉnh sửa mới vẫn tạo lịch sử bình thường.
 
 Trong **Bàn mix**, chọn kênh nguồn rồi bấm **Chép mix**, chọn kênh đích và bấm **Dán mix**. Chỉ chép năm thiết lập âm lượng, pan, hai dải EQ và độ vang; giữ Tắt tiếng/Solo, tên, tệp, mốc đặt, cắt và fade của đích. Bản chép là ảnh chụp các giá trị tại revision đã hiện, không có liên kết với kênh nguồn, không dùng clipboard hệ thống và mất khi rời Bàn mix. Không ghi khi chép hay khi đích đã cùng thiết lập; Dán thay đổi một lần qua lệnh mix và có thể Hoàn tác/Làm lại.
+
+Ở đầu bảng Chỉnh kênh, nút bút chì **Đổi tên** đổi tên hiển thị của đúng kênh. Enter/Lưu ghi tên hợp lệ, Esc khi ô đang giữ tiêu điểm ngoài composition hoặc Hủy bỏ nháp không ghi; Esc ở điều khiển khác không hủy nhầm. Không hủy lệnh đã gửi khi đang chờ xác nhận. Hoàn tác/Làm lại như cũ; không đổi tệp nguồn hoặc tự dựng.
 
 Trong **Dòng thời gian** và **Bàn mix**, chọn đúng kênh rồi bấm **dB** cạnh tên kênh ở đầu bảng chỉnh để nhập âm lượng từ −60 đến +12 dB, bước 0,1 dB (dấu phẩy hoặc chấm). Enter/Lưu áp dụng một lần, Esc/Hủy không ghi. Thanh trượt bước 0,5 dB vẫn dùng được; đây là gain của kênh, không phải đỉnh dBFS. Dựng lại để nghe sau khi lưu.
 

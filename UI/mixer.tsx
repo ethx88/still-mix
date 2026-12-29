@@ -737,12 +737,34 @@ export function InspectorHeading(p:{m:Session;scope:string}) {
   };
   const valid=()=>!stale() && validName(draft()?.text??"");
   const dirty=()=>draft()?.text!==draft()?.base;
+  // A channel-name draft owns Escape only while its Input has focus.
+  // Do not take the host's composition keys, or leave a binding behind
+  // when selection, view or focus moves elsewhere. The shared cancel
+  // guard continues to reject cancellation while a save is pending.
+  let focusedRename=false, composingRename=false, renameEscape:(()=>void)|undefined;
+  function releaseRenameEscape() {renameEscape?.();renameEscape=undefined;}
+  function blurRename() {focusedRename=false;composingRename=false;releaseRenameEscape();}
+  function cancelRename() {
+    if(m.pending()) return;
+    blurRename();draft.set(null);
+  }
+  function bindRenameEscape() {
+    releaseRenameEscape();
+    const d=draft();
+    if(focusedRename && !composingRename && d && own(d))
+      renameEscape=keymap.bind("escape",()=>{
+        const current=draft();
+        if(focusedRename && !composingRename && current && own(current)) cancelRename();
+      },{when:"always",forFocus:true,overFocused:true,repeat:false});
+  }
   effect(()=>{
     const d=draft();
     // Leaving a channel or editor view discards its local unsaved text,
     // even if the user later comes back to the same channel.
     if(d && !own(d)) draft.set(null);
+    if(!draft()) blurRename();
   });
+  cleanup(blurRename);
   function open() {
     const t=m.current(), s=m.state();
     if(t && s && !m.locked() && !draft() && !gainDraft())
@@ -793,7 +815,11 @@ export function InspectorHeading(p:{m:Session;scope:string}) {
     </If>
     <If when={!!draft()}>
       <View style={{paddingHorizontal:15,paddingBottom:8,gap:6}}>
-        <Input testID="rename-input" accessibilityLabel="Tên hiển thị của kênh" autoFocus autoCorrect={false}
+        <Input testID="rename-input" accessibilityLabel="Tên hiển thị của kênh"
+          accessibilityHint="Enter lưu, Esc hủy khi ô đang được chọn." autoFocus autoCorrect={false}
+          onFocus={()=>{focusedRename=true;composingRename=false;bindRenameEscape();}}
+          onBlur={blurRename}
+          onCompositionChange={e=>{if(focusedRename) {composingRename=e.composing;bindRenameEscape();}}}
           autoCapitalize="none" submitBehavior="submit" onSubmit={()=>{void save();}}
           value={draft()?.text??""} readonly={m.locked() || stale()}
           onChange={({value})=>{const d=draft();if(d && own(d) && !m.locked() && !stale()) draft.set({...d,text:value});}}
@@ -801,11 +827,11 @@ export function InspectorHeading(p:{m:Session;scope:string}) {
             borderWidth:1,borderColor:edge,caretColor:accent}} focusStyle={{borderColor:accent}}/>
         <Text testID="rename-hint" accessibilityLiveRegion="polite"
           style={{fontSize:11,lineHeight:15,color:stale() || !valid()?accent:soft}}>
-          {stale()?"Dự án đã thay đổi. Nhấn Hủy rồi mở lại.":!valid()?"Tên từ 1 đến 96 ký tự in được.":"Chỉ đổi tên hiển thị. Dựng thử lại sau khi lưu."}
+          {stale()?"Dự án đã thay đổi. Nhấn Hủy rồi mở lại.":!valid()?"Tên từ 1 đến 96 ký tự in được.":"Chỉ đổi tên hiển thị. Esc hủy. Dựng thử lại sau khi lưu."}
         </Text>
         <View style={{...row,gap:6,justifyContent:"flex-end"}}>
           <Action id="rename-save" title="Lưu" hint="Lưu tên kênh" primary disabled={m.locked() || !valid() || !dirty()} run={()=>{void save();}}/>
-          <Action id="rename-cancel" title="Hủy" hint="Hủy đổi tên kênh" disabled={m.pending()} run={()=>draft.set(null)}/>
+          <Action id="rename-cancel" title="Hủy" hint="Hủy đổi tên kênh" disabled={m.pending()} run={cancelRename}/>
         </View>
       </View>
     </If>
