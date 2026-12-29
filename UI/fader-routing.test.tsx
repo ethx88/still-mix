@@ -272,3 +272,56 @@ test("web: transport Escape cancels only a focused numeric draft without writing
     expect(app.requests().filter(q=>q.method==="POST")).toHaveLength(4);
   }
 });
+
+test("web: channel rename Escape cancels only a focused name draft; blur, selection, view and ordinary save stay independent",async()=>{
+  for(const [width,height] of [[1024,660],[1440,900]]) {
+    const data=arrangementState(), edits:unknown[]=[];
+    data.project.tracks[0].name=data.project.tracks[1].name="Jazz";
+    const app=await open("./main.tsx",{...compact,width,height,network:{
+      "GET */api/state":()=>({body:data}),
+      "POST */api/mix":q=>{
+        const command=JSON.parse(q.body!);edits.push(command);
+        expect(command.revision).toBe(data.revision);
+        Object.assign(data.project.tracks.find(t=>t.id===command.trackId)!,command.changes);
+        data.revision++;return {body:data};
+      }
+    }});
+    const input="id:rename-input", start=async(text:string)=>{
+      await app.press("id:rename-channel");
+      await app.clear(input);await app.type(input,text);
+      expect(app.value(input)).toBe(text);
+    };
+    await app.waitFor("id:select-guitar");
+    await app.press("id:nav-mix");await app.press("id:select-piano");
+    await start("Jazz nháp");
+    expect(app.layout(input)?.clipped).toBe(false);
+    expect(app.layout("id:rename-cancel")?.clipped).toBe(false);
+    await app.keyboard.press("escape");
+    expect(app.shows(input)).toBe(false);
+    await app.keyboard.press("escape");
+    expect(edits).toEqual([]);
+    await start("Jazz blur");
+    await app.keyboard.press("tab");await app.keyboard.press("escape");
+    expect(app.value(input)).toBe("Jazz blur");
+    await app.press("id:rename-cancel");
+    await start("Bỏ khi đổi kênh");
+    await app.press("id:select-guitar");await app.press("id:select-piano");
+    expect(app.shows(input)).toBe(false);
+    await start("Bỏ khi đổi màn");
+    await app.press("id:nav-arrange");await app.keyboard.press("escape");
+    expect(app.shows(input)).toBe(false);
+    await app.press("id:nav-mix");
+    expect(edits).toEqual([]);
+    await start("Jazz Tín");
+    await app.submit(input);
+    await app.waitUntil(()=>!app.shows(input));
+    expect(data.project.tracks[0].name).toBe("Jazz");
+    expect(data.project.tracks[1].name).toBe("Jazz Tín");
+    await app.press("id:undo");
+    expect(data.project.tracks[1].name).toBe("Jazz");
+    expect(edits).toEqual([
+      {revision:7,trackId:"piano",changes:{name:"Jazz Tín"}},
+      {revision:8,trackId:"piano",changes:{name:"Jazz"}}
+    ]);
+  }
+});
